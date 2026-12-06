@@ -175,4 +175,41 @@ void main() {
     );
     expect(host.asked, isEmpty);
   });
+
+  test('a #id reference resolves to the contained resource it names', () async {
+    // Java engine: funcResolve walks the root resource's contained values
+    // and answers the one whose id matches. With two contained resources
+    // getChildByName('contained') threw "Too many values"; with one, the
+    // answer was a string, not the resource.
+    final engine = await FHIRPathEngine.create(
+      _TypedStubWorkerContext(),
+      _TypeFromString(),
+    );
+    StubNode patient(String id) => StubNode(
+          'Patient',
+          children: {
+            'id': [StubNode('id', value: id)],
+          },
+        );
+    final withTwo = StubNode(
+      'Observation',
+      children: {
+        'contained': [patient('p1'), patient('p2')],
+        'subject': [
+          StubNode(
+            'Reference',
+            children: {
+              'reference': [StubNode('string', value: '#p2')],
+            },
+          ),
+        ],
+      },
+    );
+    final resolved = await engine.evaluate(
+      withTwo,
+      engine.parse('Observation.subject.resolve()'),
+    );
+    expect(resolved.map((n) => n.fhirType), ['Patient']);
+    expect(resolved.single.getChildByName('id')?.primitiveValue, 'p2');
+  });
 }
