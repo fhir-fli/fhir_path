@@ -1883,18 +1883,20 @@ class FhirPathFunctions {
       if (s != null) {
         FhirNode? res;
         if (s.startsWith('#')) {
-          final property =
-              execContext.rootResource?.getChildByName('contained');
-          if (property != null) {
-            for (final c in property.listChildrenNames()) {
-              final val = property.getChildByName(c);
-              // Both Element.id and Resource.id are the 'id' child, read via
-              // the node contract rather than casting to a FHIR base type.
-              final id = val?.getChildByName('id')?.primitiveValue;
-              if (id != null && chompHash(s) == chompHash(id)) {
-                res = fpContext.factory.string(c, disallowExtensions: false);
-                break;
-              }
+          // The contained resource whose id the reference names, as the
+          // Java engine finds it (org.hl7.fhir.r5 FHIRPathEngine.funcResolve,
+          // hapifhir/org.hl7.fhir.core 89a4df6d: `for (Base c :
+          // p.getValues()) { if (t.equals(c.getIdBase())) { res = c;`).
+          // getChildByName('contained') threw with more than one contained
+          // resource, and a match answered the child's name as a string.
+          final contained =
+              execContext.rootResource?.getChildrenByName('contained') ??
+                  const <FhirNode>[];
+          for (final c in contained) {
+            final id = c.getChildByName('id')?.primitiveValue;
+            if (id != null && chompHash(s) == chompHash(id)) {
+              res = c;
+              break;
             }
           }
         } else if (fpContext.hostServices != null && refContext != null) {

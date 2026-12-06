@@ -1,3 +1,7 @@
+## 0.15.4
+
+- **`resolve()` finds a contained resource.** A `#id` reference threw "Too many values for contained found" when the resource held more than one contained resource, and with one it answered the child's name as a string. It now answers the contained resource whose id matches, as HL7's FHIRPathEngine.funcResolve does (hapifhir/org.hl7.fhir.core). Found by validating the R4B examples: apd-1 (`formOf.resolve().route`) could not be evaluated on the MedicinalProductDefinition co-packaged example.
+
 ## 0.15.3
 
 - `ElementConstraint` gains `key`, `severity` and `isBestPractice` (the `elementdefinition-bestpractice` extension set to true). A validator needs all three to report a failed constraint as HL7's validator does: an `error` constraint as an error, a `warning` as a warning, a best-practice constraint at a level its settings choose.
