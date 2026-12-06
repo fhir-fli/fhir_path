@@ -1,3 +1,7 @@
+## 0.15.5
+
+- **`hasValue()` is false for a complex item.** Only a primitive's text was meant to count; every complex item had a non-blank text, so `hasValue()` was true for any single complex item and ele-1 (`hasValue() or (children().count() > id.count())`) held for an element with nothing but an id. As HL7's FHIRPathEngine.funcHasValue (hapifhir/org.hl7.fhir.core): a primitive's text, else the item's primitive value.
+
 ## 0.15.4
 
 - **`resolve()` finds a contained resource.** A `#id` reference threw "Too many values for contained found" when the resource held more than one contained resource, and with one it answered the child's name as a string. It now answers the contained resource whose id matches, as HL7's FHIRPathEngine.funcResolve does (hapifhir/org.hl7.fhir.core). Found by validating the R4B examples: apd-1 (`formOf.resolve().route`) could not be evaluated on the MedicinalProductDefinition co-packaged example.

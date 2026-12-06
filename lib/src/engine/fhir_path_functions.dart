@@ -1964,7 +1964,14 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) {
     if (focus.length == 1) {
-      final s = utilities.convertToString(focus.first);
+      // Only something with a primitive value has a value. As HL7's
+      // FHIRPathEngine.funcHasValue (hapifhir/org.hl7.fhir.core 89a4df6d):
+      // `b.isPrimitive() ? convertToString(b) : b.hasPrimitiveValue() ?
+      // b.primitiveValue() : null`. convertToString gave every complex item
+      // a non-blank text, so ele-1 (`hasValue() or (children().count() >
+      // id.count())`) held for an element with nothing but an id.
+      final b = focus.first;
+      final s = b.isPrimitive ? utilities.convertToString(b) : b.primitiveValue;
       return [
         fpContext.factory
             .boolean(!Utilities.noString(s), disallowExtensions: false),
