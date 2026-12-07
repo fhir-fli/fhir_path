@@ -81,6 +81,20 @@ abstract class FhirModelBinding extends ResourceModel<FhirNode> {
   @override
   Map<String, dynamic> toJson(FhirNode node);
 
+  /// The JSON of [node], a node of this model or one over plain JSON (a
+  /// [JsonNode]): a resource cache may hold either, and a model's own
+  /// [toJson] converts only its own nodes. A JsonNode over a map is that
+  /// map; over anything else, it is `{'value': value}`, the shape a
+  /// primitive's JSON has. Every conversion the engine makes goes through
+  /// here.
+  Map<String, dynamic> jsonOf(FhirNode node) {
+    if (node is JsonNode) {
+      final value = node.value;
+      return value is Map<String, dynamic> ? value : {'value': value};
+    }
+    return toJson(node);
+  }
+
   /// Whether [typeName] names a type of this model (primitive, data type,
   /// backbone, quantity or resource), so a type check needs no definition
   /// loaded.
