@@ -17,7 +17,7 @@ class FhirWorkerContext implements IWorkerContext {
     this.txClient,
     ResourceCache? resourceCache,
   })  : resourceCache = resourceCache ?? CanonicalResourceCache(),
-        txCache = TerminologyCache('lock', null, toJson: binding.toJson);
+        txCache = TerminologyCache('lock', null, toJson: binding.jsonOf);
 
   /// What the model supplies.
   final FhirModelBinding binding;
@@ -954,7 +954,7 @@ class FhirWorkerContext implements IWorkerContext {
       } else if (options.vsAsUrl) {
         _params(pin).add({'name': 'url', if (url != null) 'valueString': url});
       } else {
-        _params(pin).add({'name': 'valueSet', 'resource': binding.toJson(vs)});
+        _params(pin).add({'name': 'valueSet', 'resource': binding.jsonOf(vs)});
         if (url != null) cached.add('$url|$version');
       }
       cache = true;
@@ -1021,7 +1021,7 @@ class FhirWorkerContext implements IWorkerContext {
           await fetchResource(uri: canonical.primitiveValue, type: 'ValueSet');
       if (vs != null) {
         _params(pin)
-            .add({'name': 'tx-resource', 'resource': binding.toJson(vs)});
+            .add({'name': 'tx-resource', 'resource': binding.jsonOf(vs)});
         final url = _s(vs, 'url');
         if (isTxCaching && cacheId == null || !cached.contains(url)) {
           if (url != null) cached.add(url);
@@ -1032,7 +1032,7 @@ class FhirWorkerContext implements IWorkerContext {
     }
     final cs = await fetchResource(uri: _s(inc, 'system'), type: 'CodeSystem');
     if (cs != null) {
-      _params(pin).add({'name': 'tx-resource', 'resource': binding.toJson(cs)});
+      _params(pin).add({'name': 'tx-resource', 'resource': binding.jsonOf(cs)});
       final url = _s(cs, 'url');
       if (isTxCaching && cacheId == null || !cached.contains(url)) {
         if (url != null) cached.add(url);

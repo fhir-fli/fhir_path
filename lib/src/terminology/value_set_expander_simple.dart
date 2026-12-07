@@ -44,7 +44,7 @@ class ValueSetExpanderSimple implements ValueSetExpander {
       );
     }
     try {
-      final result = Map<String, dynamic>.from(context.binding.toJson(source));
+      final result = Map<String, dynamic>.from(context.binding.jsonOf(source));
       final excludeNested = getParameterBool(parameters, 'excludeNested', true);
       final includeDefinition =
           getParameterBool(parameters, 'includeDefinition', false);
@@ -289,7 +289,7 @@ class ValueSetExpanderSimple implements ValueSetExpander {
       final first = propValue.getChildrenByName('coding').firstOrNull;
       strValue = first?.getChildByName('code')?.primitiveValue ?? '';
     } else {
-      strValue = context.binding.toJson(propValue).toString();
+      strValue = context.binding.jsonOf(propValue).toString();
     }
     switch (op) {
       case '=':
@@ -339,7 +339,7 @@ class ValueSetExpanderSimple implements ValueSetExpander {
         if (include) {
           newExpansion = _withContains(newExpansion, [
             ..._containsOf(newExpansion),
-            context.binding.toJson(item),
+            context.binding.jsonOf(item),
           ]);
         } else {
           newExpansion = removeCodeFromExpansion(
@@ -406,7 +406,7 @@ class ValueSetExpanderSimple implements ValueSetExpander {
       'code': code,
       if (display != null) 'display': display,
       if (includeDefinition && designation.isNotEmpty)
-        'designation': [for (final d in designation) context.binding.toJson(d)],
+        'designation': [for (final d in designation) context.binding.jsonOf(d)],
     };
     return _withContains(expansion, [..._containsOf(expansion), item]);
   }

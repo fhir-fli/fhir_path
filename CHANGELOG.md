@@ -1,3 +1,7 @@
+## 0.15.6
+
+- **A value set the resource cache holds as plain JSON works with any binding.** `memberOf`, code validation and expansion threw "type 'JsonNode' is not a subtype of type 'FhirBase'" when the value set (or code system) came from the cache as a `JsonNode`, which is how fhir_validation loads every package: the engine handed it to the binding's `toJson`, and the fhir_r4/r5/r6 bindings convert only their own model's nodes. Every conversion now goes through the new `FhirModelBinding.jsonOf`: a `JsonNode` is its own JSON, anything else goes to `toJson`, so the 0.15 bindings work unchanged. Found by checking lipidprofile's slices, whose LDL slice tests its code with `memberOf` against a required value set.
+
 ## 0.15.5
 
 - **`hasValue()` is false for a complex item.** Only a primitive's text was meant to count; every complex item had a non-blank text, so `hasValue()` was true for any single complex item and ele-1 (`hasValue() or (children().count() > id.count())`) held for an element with nothing but an id. As HL7's FHIRPathEngine.funcHasValue (hapifhir/org.hl7.fhir.core): a primitive's text, else the item's primitive value.
