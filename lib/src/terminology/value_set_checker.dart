@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/fhir_path.dart';
+import 'package:fhir_path/src/terminology/concept_filter.dart';
 
 /// Checks codes against a ValueSet, and against the CodeSystems the worker
 /// context can reach, reading every resource by element name.
@@ -241,29 +242,72 @@ class ValueSetChecker {
     return false;
   }
 
+  /// Whether [system]#[code] meets one include or exclude [component],
+  /// after HL7's ValueSetValidator.inComponent (hapifhir/org.hl7.fhir.core
+  /// 89a4df6d, read 2026-12-08): the code must be in every value set the
+  /// component imports, from the component's system, meet every filter,
+  /// and be one of the listed concepts when there are any. R4B
+  /// ValueSet.compose.include (StructureDefinition-ValueSet.json): "If one
+  /// or more filters are listed, all of the filters must apply. If one or
+  /// more value sets are listed, the codes must be in all the value sets."
+  /// Null when it cannot say: a code system or value set it needs is not
+  /// available, or a filter it cannot evaluate.
   Future<bool?> _inComponent(
     FhirNode component,
     String? system,
     String? code,
   ) async {
-    if (system == null) return false;
-    if (code == null) return null;
+    for (final import in component.getChildrenByName('valueSet')) {
+      final url = import.primitiveValue;
+      if (url == null) return null;
+      final inImport = await _inImport(url, system, code);
+      if (inImport != true) return inImport;
+    }
     final componentSystem = component.getChildByName('system')?.primitiveValue;
-    if (componentSystem != system) return false;
+    if (componentSystem == null) {
+      // Only value sets: the code is in every one of them (vsd-1 makes a
+      // component with neither invalid, and it admits nothing).
+      return component.getChildrenByName('valueSet').isNotEmpty;
+    }
+    if (system == null || system != componentSystem) return false;
+    if (code == null) return null;
     final concepts = component.getChildrenByName('concept');
-    if (concepts.isEmpty && componentSystem != null) {
-      final codeSystem = await resolveCodeSystem(componentSystem);
-      return findCodeInConceptList(
-            codeSystem?.getChildrenByName('concept') ?? const [],
-            code,
-          ) !=
-          null;
+    bool listed(String c) => concepts.any(
+          (concept) => concept.getChildByName('code')?.primitiveValue == c,
+        );
+    final codeSystem = await resolveCodeSystem(componentSystem);
+    final content = _content(codeSystem);
+    if (codeSystem == null ||
+        (content != 'complete' && content != 'fragment')) {
+      // The listed codes are taken at face value; anything else is unknown.
+      return listed(code) ? true : null;
     }
-    for (final concept in concepts) {
-      if (concept.getChildByName('code')?.primitiveValue == code) return true;
+    final index = ConceptIndex(codeSystem);
+    final own = index.find(code);
+    for (final filter in component.getChildrenByName('filter')) {
+      final meets = codeInFilter(index, filter, code);
+      if (meets != true) return meets;
     }
-    return null;
+    if (own == null) return false;
+    return concepts.isEmpty || listed(own) || listed(code);
   }
+
+  /// Whether [system]#[code] is in the value set at [url], imported by a
+  /// component; null when it is not available or imports itself.
+  Future<bool?> _inImport(String url, String? system, String? code) async {
+    if (_importing.contains(url)) return null;
+    final vs = await context.fetchResource(uri: url, type: 'ValueSet');
+    if (vs == null) return null;
+    final checker = ValueSetChecker(
+      context: context,
+      options: options,
+      valueSet: vs,
+    ).._importing.addAll({..._importing, url});
+    return checker.codeInValueSet(system, code, null);
+  }
+
+  /// The value sets being imported on the way to this one.
+  final Set<String> _importing = {};
 
   bool _inContains(List<FhirNode> items, String? system, String? code) {
     for (final item in items) {

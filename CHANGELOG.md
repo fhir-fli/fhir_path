@@ -1,3 +1,33 @@
+## 0.15.8
+
+- **Value set filters and imports are applied.** Membership
+  (`ValueSetChecker`, so `memberOf` and code validation against a value
+  set) never read an include's `filter` or `valueSet`: an include of a
+  code system admitted every code in it whatever its filters, and an
+  include of other value sets admitted nothing. It now follows HL7's
+  ValueSetValidator.inComponent (hapifhir/org.hl7.fhir.core 89a4df6d): the
+  code must be in every imported value set, meet every filter, and be one
+  of the listed concepts when there are any (R4B ValueSet.compose.include:
+  "If one or more filters are listed, all of the filters must apply. If
+  one or more value sets are listed, the codes must be in all the value
+  sets"). A filter it cannot evaluate, or a code system or value set it
+  cannot find, answers "unable to validate" rather than yes.
+- `ValueSetExpanderSimple` expands the same way: is-a and descendent-of
+  selected ancestors instead of descendants, several filters were joined
+  with OR, an include of a whole code system or of other value sets
+  expanded to nothing, and generalizes was not implemented.
+- Operators: is-a, descendent-of, is-not-a, generalizes, child-of, in,
+  not-in and = on `concept`; =, regex, in and not-in on `code`; =, exists,
+  regex, in and not-in on a concept property, with HL7's built-in values
+  for inactive and deprecated. The hierarchy is the nesting plus the
+  `parent` and `child` properties.
+- Removed from `ValueSetExpanderSimple`: `processFilters`,
+  `processValueSetReference`, `findConceptsMatchingFilter`,
+  `matchesFilter`, `matchesPropertyValue` and `isChildOf`. They gave the
+  wrong answers above, and nothing in the fhir_fli packages calls them.
+- `FhirWorkerContext.loadResource` of a StructureDefinition also drops the
+  kept list of StructureDefinitions (tested now).
+
 ## 0.15.7
 
 - `FhirWorkerContext.allStructures()` reads every StructureDefinition once

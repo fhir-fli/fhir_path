@@ -45,5 +45,9 @@ void main() {
     expect(await context.allStructures(), hasLength(1));
     await context.loadStructureDefinition(sd('B'));
     expect(await context.allStructures(), hasLength(2));
+    await context.loadResource(
+      JsonNode.resource({...sd('C').json, 'id': 'C'}),
+    );
+    expect(await context.allStructures(), hasLength(3));
   });
 }
