@@ -1,3 +1,12 @@
+## 0.15.7
+
+- `FhirWorkerContext.allStructures()` reads every StructureDefinition once
+  and keeps the list, as HL7's ContextUtilities.allStructures does
+  (hapifhir/org.hl7.fhir.core 89a4df6d); `specializedTypeNames()` and
+  `primitiveTypeNames()` use the same list. It was read from the cache
+  again for every type it was asked about. A StructureDefinition
+  loaded through the context drops the kept list.
+
 ## 0.15.6
 
 - **A value set the resource cache holds as plain JSON works with any binding.** `memberOf`, code validation and expansion threw "type 'JsonNode' is not a subtype of type 'FhirBase'" when the value set (or code system) came from the cache as a `JsonNode`, which is how fhir_validation loads every package: the engine handed it to the binding's `toJson`, and the fhir_r4/r5/r6 bindings convert only their own model's nodes. Every conversion now goes through the new `FhirModelBinding.jsonOf`: a `JsonNode` is its own JSON, anything else goes to `toJson`, so the 0.15 bindings work unchanged. Found by checking lipidprofile's slices, whose LDL slice tests its code with `memberOf` against a required value set.
