@@ -55,7 +55,14 @@ class FhirWorkerContext implements IWorkerContext {
   Future<List<FhirNode>> getStructures() =>
       resourceCache.getStructureDefinitions();
 
-  Future<List<FhirNode>> allStructures() => getStructures();
+  /// Every StructureDefinition the cache holds, read once and kept, as
+  /// HL7's ContextUtilities.allStructures keeps its list
+  /// (hapifhir/org.hl7.fhir.core 89a4df6d, read 2026-12-08). It was read
+  /// again for every type it was asked about. A StructureDefinition loaded
+  /// through this context drops the kept list.
+  Future<List<FhirNode>> allStructures() => _allStructures ??= getStructures();
+
+  Future<List<FhirNode>>? _allStructures;
 
   Future<List<String>> getResourceNames() async {
     // Core resource type names come from the binding's hierarchy table
@@ -116,7 +123,7 @@ class FhirWorkerContext implements IWorkerContext {
         if (info.derivation == 'specialization' && info.kind != 'logical')
           info.name,
     };
-    for (final sd in await getStructures()) {
+    for (final sd in await allStructures()) {
       if (_s(sd, 'derivation') == 'specialization' &&
           _s(sd, 'kind') != 'logical' &&
           _s(sd, 'name') != null) {
@@ -223,7 +230,7 @@ class FhirWorkerContext implements IWorkerContext {
             info.kind == 'primitive-type')
           info.name,
     };
-    for (final sd in await getStructures()) {
+    for (final sd in await allStructures()) {
       if (_s(sd, 'derivation') == 'specialization' &&
           _s(sd, 'kind') == 'primitive-type' &&
           _s(sd, 'name') != null) {
@@ -708,6 +715,7 @@ class FhirWorkerContext implements IWorkerContext {
   Future<void> loadStructureDefinition(FhirNode sd) async {
     if (_s(sd, 'name') != null && _s(sd, 'url') != null) {
       await resourceCache.saveCanonicalResource(sd);
+      _allStructures = null;
     }
   }
 
@@ -721,7 +729,10 @@ class FhirWorkerContext implements IWorkerContext {
   Future<void> loadResource(FhirNode resource) async {
     final uri =
         _s(resource, 'id') ?? _s(resource.getChildByName('meta'), 'versionId');
-    if (uri != null) await resourceCache.saveCanonicalResource(resource);
+    if (uri != null) {
+      await resourceCache.saveCanonicalResource(resource);
+      if (resource.fhirType == 'StructureDefinition') _allStructures = null;
+    }
   }
 
   bool laterVersion(String newVersion, String oldVersion) {
