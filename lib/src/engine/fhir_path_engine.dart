@@ -35,6 +35,13 @@ class FHIRPathEngine {
       sd.getChildByName('url')!.primitiveValue ?? 'null';
 
   FhirPathContext fpContext;
+
+  /// Java's allowUknownFunctions: when true, [parse] accepts a call to a
+  /// function neither FHIRPath nor the host services know, as a
+  /// [FpFunction.Custom] node with unchecked parameters. HL7's
+  /// ProfileUtilities sets it while it reads a constraint's shape
+  /// (processConstraint); evaluating such a node still fails.
+  bool allowUnknownFunctions = false;
   late final FhirPathUtilities utilities;
   late final FhirPathOperations operations;
   late final FhirPathFunctions functions;
@@ -275,7 +282,7 @@ class FHIRPathEngine {
             details =
                 fpContext.hostServices!.resolveFunction(this, result.name!);
           }
-          if (details == null) {
+          if (details == null && !allowUnknownFunctions) {
             throw lexer
                 .error('The name ${result.name} is not a valid function name');
           }
@@ -2196,12 +2203,15 @@ class FHIRPathEngine {
       case FpFunction.Precision:
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.Custom:
+        // Java: an unknown function (allowUnknownFunctions) has no details,
+        // and its parameters go unchecked
+        if (details == null) return true;
         return checkParamCountBoundary(
           lexer,
           location,
           exp,
-          details?.getMinParameters(),
-          details?.maxParameters,
+          details.getMinParameters(),
+          details.maxParameters,
         );
       case null:
       case FpFunction.HasTemplateIdOf:

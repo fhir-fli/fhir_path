@@ -1,3 +1,12 @@
+## 0.15.11
+
+- `FHIRPathEngine.allowUnknownFunctions` (Java's `allowUknownFunctions`):
+  when set, `parse` accepts a call to a function neither FHIRPath nor the
+  host services know, as a `Custom` node whose parameters are not checked.
+  HL7's snapshot generator sets it while it reads the shape of a constraint
+  such as `(a | b | c).count() = 1` (ProfileUtilities.processConstraint);
+  fhir_validation's port of that generator needs it.
+
 ## 0.15.10
 
 - `CanonicalResourceCache.see` no longer scans every key in the cache to
