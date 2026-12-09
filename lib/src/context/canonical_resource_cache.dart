@@ -37,6 +37,10 @@ class CanonicalResourceCache extends ResourceCache {
   /// By url, and by "url|version".
   final Map<String, CachedCanonicalResource> _byUrl = {};
 
+  /// Each url's versions, by their "url|version" key, so that finding the
+  /// latest looks at one url's versions, not at every key in the cache.
+  final Map<String, Map<String, CachedCanonicalResource>> _versions = {};
+
   @override
   Future<void> saveCanonicalResource(FhirNode resource) async => see(resource);
 
@@ -53,6 +57,7 @@ class CanonicalResourceCache extends ResourceCache {
         ? '${cached.url}|${cached.version}'
         : '${cached.url}|#0';
     _byUrl[key] = cached;
+    (_versions[cached.url] ??= {})[key] = cached;
     _updateLatest(cached.url);
   }
 
@@ -91,21 +96,21 @@ class CanonicalResourceCache extends ResourceCache {
     final cached = _byId.remove(id);
     if (cached == null) return;
     _byUrl.remove(cached.url);
-    if (cached.version != null) {
-      _byUrl.remove('${cached.url}|${cached.version}');
-    } else {
-      _byUrl.remove('${cached.url}|#0');
-    }
+    final key = cached.version != null
+        ? '${cached.url}|${cached.version}'
+        : '${cached.url}|#0';
+    _byUrl.remove(key);
+    _versions[cached.url]?.remove(key);
     _updateLatest(cached.url);
   }
 
   /// Recompute the unversioned "latest" pointer for [url].
   void _updateLatest(String url) {
-    final versions = _byUrl.entries
-        .where((e) => e.key.startsWith('$url|'))
-        .map((e) => e.value)
-        .toList();
-    if (versions.isEmpty) return;
+    final versions = _versions[url]?.values.toList() ?? [];
+    if (versions.isEmpty) {
+      _versions.remove(url);
+      return;
+    }
     versions.sort((a, b) => (a.version ?? '').compareTo(b.version ?? ''));
     _byUrl[url] = versions.last;
   }
