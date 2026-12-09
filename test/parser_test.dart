@@ -10,6 +10,40 @@ import 'support/stub_model.dart';
 Future<void> main() async {
   final engine = await FHIRPathEngine.create(StubWorkerContext());
 
+  group('allowUnknownFunctions (Java allowUknownFunctions)', () {
+    test('off: an unknown function is a parse error', () {
+      expect(
+        () => engine.parse('name.frobnicate(1, 2)'),
+        throwsA(isA<FHIRLexerException>()),
+      );
+    });
+
+    test('on: an unknown function parses as a Custom node', () {
+      engine.allowUnknownFunctions = true;
+      try {
+        final node = engine.parse('name.frobnicate(1, 2, 3)');
+        expect(node.inner?.kind, ExpressionNodeKind.function);
+        expect(node.inner?.function, FpFunction.Custom);
+        expect(node.inner?.name, 'frobnicate');
+        expect(node.inner?.parameters, hasLength(3));
+      } finally {
+        engine.allowUnknownFunctions = false;
+      }
+    });
+
+    test('on: a known function still has its parameters checked', () {
+      engine.allowUnknownFunctions = true;
+      try {
+        expect(
+          () => engine.parse('name.count(1)'),
+          throwsA(isA<FHIRLexerException>()),
+        );
+      } finally {
+        engine.allowUnknownFunctions = false;
+      }
+    });
+  });
+
   group('parse shapes', () {
     test('simple path chain', () {
       final node = engine.parse('Patient.name.given');
