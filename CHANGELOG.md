@@ -21,6 +21,8 @@
   regex, in and not-in on a concept property, with HL7's built-in values
   for inactive and deprecated. The hierarchy is the nesting plus the
   `parent` and `child` properties.
+- `ConceptIndex` and `codeInFilter` are exported, so a validator can
+  apply a filter the same way without a model binding.
 - Removed from `ValueSetExpanderSimple`: `processFilters`,
   `processValueSetReference`, `findConceptsMatchingFilter`,
   `matchesFilter`, `matchesPropertyValue` and `isChildOf`. They gave the

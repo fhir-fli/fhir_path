@@ -2,7 +2,6 @@
 
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/fhir_path.dart';
-import 'package:fhir_path/src/terminology/concept_filter.dart';
 
 /// Expands a ValueSet from its compose, using the CodeSystems the worker
 /// context can reach. The expansion is built as JSON and handed back as a

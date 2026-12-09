@@ -60,6 +60,7 @@ export 'src/model/element_node.dart';
 export 'src/model/model_binding.dart';
 export 'src/terminology/code_in_value_set_result.dart';
 export 'src/terminology/coding_value.dart';
+export 'src/terminology/concept_filter.dart';
 export 'src/terminology/icoding.dart';
 export 'src/terminology/terminology_cache.dart';
 export 'src/terminology/value_set_cache_token.dart';

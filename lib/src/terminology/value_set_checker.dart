@@ -2,7 +2,6 @@ import 'dart:collection';
 
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/fhir_path.dart';
-import 'package:fhir_path/src/terminology/concept_filter.dart';
 
 /// Checks codes against a ValueSet, and against the CodeSystems the worker
 /// context can reach, reading every resource by element name.
