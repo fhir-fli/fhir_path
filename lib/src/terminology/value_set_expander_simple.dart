@@ -82,7 +82,8 @@ class ValueSetExpanderSimple implements ValueSetExpander {
     }
   }
 
-  /// Applies one include or exclude [component] to [expansion] (JSON).
+  /// Applies one include or exclude [component] to [expansion] (JSON): the
+  /// codes it selects are added, or removed.
   Future<Map<String, dynamic>> processIncludeExclude(
     FhirNode component,
     Map<String, dynamic> expansion,
@@ -90,291 +91,188 @@ class ValueSetExpanderSimple implements ValueSetExpander {
     bool excludeNested,
     bool includeDefinition,
   ) async {
-    final system = component.getChildByName('system')?.primitiveValue;
-    if (system == null) {
-      _allErrors.add(
-        'ValueSet compose ${include ? 'include' : 'exclude'} has no system',
-      );
-      return expansion;
-    }
+    final members =
+        await _componentMembers(component, includeDefinition, const {});
+    if (members == null) return expansion;
     var newExpansion = expansion;
-    for (final concept in component.getChildrenByName('concept')) {
-      final code = concept.getChildByName('code')?.primitiveValue ?? '';
+    for (final item in members) {
+      final system = item['system'] as String? ?? '';
+      final code = item['code'] as String? ?? '';
       newExpansion = include
-          ? addCodeToExpansion(
-              system,
-              code,
-              concept.getChildByName('display')?.primitiveValue,
-              newExpansion,
-              includeDefinition,
-              designation: concept.getChildrenByName('designation'),
-            )
+          ? (isCodeInExpansion(system, code, newExpansion)
+              ? newExpansion
+              : _withContains(
+                  newExpansion,
+                  [..._containsOf(newExpansion), item],
+                ))
           : removeCodeFromExpansion(system, code, newExpansion);
-    }
-    if (component.getChildrenByName('filter').isNotEmpty) {
-      newExpansion = await processFilters(
-        component,
-        system,
-        expansion,
-        include,
-        excludeNested,
-        includeDefinition,
-      );
-    }
-    for (final vsRef in component.getChildrenByName('valueSet')) {
-      newExpansion = await processValueSetReference(
-        vsRef.primitiveValue!,
-        expansion,
-        include,
-        excludeNested,
-        includeDefinition,
-      );
     }
     return newExpansion;
   }
 
-  /// Applies [component]'s filters against the CodeSystem for [system].
-  Future<Map<String, dynamic>> processFilters(
+  /// The codes one include or exclude [component] selects, as expansion
+  /// `contains` items, after HL7's ValueSetValidator.inComponent
+  /// (hapifhir/org.hl7.fhir.core 89a4df6d, read 2026-12-08): from the
+  /// component's system, the listed concepts or every concept that meets
+  /// all the filters, and only those in every value set the component
+  /// imports. R4B ValueSet.compose.include (StructureDefinition-ValueSet
+  /// .json): "If one or more filters are listed, all of the filters must
+  /// apply. If one or more value sets are listed, the codes must be in all
+  /// the value sets." Null, with the reason recorded, when it cannot be
+  /// worked out.
+  Future<List<Map<String, dynamic>>?> _componentMembers(
     FhirNode component,
-    String system,
-    Map<String, dynamic> expansion,
-    bool include,
-    bool excludeNested,
     bool includeDefinition,
+    Set<String> importing,
   ) async {
-    final cs = await context.fetchCodeSystem(system);
-    if (cs == null) {
-      _allErrors.add('Code system $system not found');
-      return expansion;
+    final imports = <List<Map<String, dynamic>>>[];
+    for (final ref in component.getChildrenByName('valueSet')) {
+      final url = ref.primitiveValue;
+      final members = url == null
+          ? null
+          : await _valueSetMembers(url, includeDefinition, importing);
+      if (members == null) return null;
+      imports.add(members);
     }
-    final content = cs.getChildByName('content')?.primitiveValue;
-    if (content != 'complete') {
-      _allErrors.add('Cannot process filters for code system '
-          '$system with content mode $content');
-      return expansion;
+    bool inEveryImport(Map<String, dynamic> item) => imports.every(
+          (members) => members.any(
+            (m) => m['system'] == item['system'] && m['code'] == item['code'],
+          ),
+        );
+
+    final system = component.getChildByName('system')?.primitiveValue;
+    if (system == null) {
+      if (imports.isEmpty) {
+        _allErrors.add('ValueSet compose component has no system or value set');
+        return null;
+      }
+      return [
+        for (final item in imports.first)
+          if (inEveryImport(item)) item,
+      ];
     }
-    var newExpansion = expansion;
-    for (final filter in component.getChildrenByName('filter')) {
-      final property = filter.getChildByName('property')?.primitiveValue ?? '';
-      final op = filter.getChildByName('op')?.primitiveValue ?? '';
-      final value = filter.getChildByName('value')?.primitiveValue ?? '';
-      final matching = findConceptsMatchingFilter(
-        cs.getChildrenByName('concept'),
-        property,
-        op,
-        value,
-      );
-      for (final concept in matching) {
-        final code = concept.getChildByName('code')?.primitiveValue ?? '';
-        if (include) {
-          newExpansion = addCodeToExpansion(
-            system,
-            code,
-            concept.getChildByName('display')?.primitiveValue,
-            newExpansion,
-            includeDefinition,
-          );
-          if (!excludeNested) {
-            newExpansion = addChildConcepts(
-              concept,
-              system,
-              newExpansion,
-              includeDefinition,
-            );
+
+    final concepts = component.getChildrenByName('concept');
+    final filters = component.getChildrenByName('filter');
+    final selected = <Map<String, dynamic>>[];
+    if (concepts.isNotEmpty) {
+      for (final concept in concepts) {
+        final designation = concept.getChildrenByName('designation');
+        selected.add({
+          'system': system,
+          'code': concept.getChildByName('code')?.primitiveValue ?? '',
+          if (concept.getChildByName('display')?.primitiveValue
+              case final String display)
+            'display': display,
+          if (includeDefinition && designation.isNotEmpty)
+            'designation': [
+              for (final d in designation) context.binding.jsonOf(d),
+            ],
+        });
+      }
+    } else {
+      final cs = await context.fetchCodeSystem(system);
+      if (cs == null) {
+        _allErrors.add('Code system $system not found');
+        return null;
+      }
+      final content = cs.getChildByName('content')?.primitiveValue;
+      if (content != 'complete') {
+        _allErrors.add('Cannot expand code system $system with content mode '
+            '$content');
+        return null;
+      }
+      final index = ConceptIndex(cs);
+      for (final code in index.codes) {
+        var meets = true;
+        for (final filter in filters) {
+          final result = codeInFilter(index, filter, code);
+          if (result == null) {
+            _allErrors.add('Cannot evaluate the filter '
+                '${filter.getChildByName('property')?.primitiveValue} '
+                '${filter.getChildByName('op')?.primitiveValue} '
+                '${filter.getChildByName('value')?.primitiveValue} '
+                'on code system $system');
+            return null;
           }
-        } else {
-          newExpansion = removeCodeFromExpansion(system, code, newExpansion);
-          if (!excludeNested) {
-            newExpansion = removeChildConcepts(concept, system, newExpansion);
+          if (!result) {
+            meets = false;
+            break;
           }
+        }
+        if (!meets) continue;
+        selected.add({
+          'system': system,
+          'code': code,
+          if (index.concept(code)?.getChildByName('display')?.primitiveValue
+              case final String display)
+            'display': display,
+        });
+      }
+    }
+    return [
+      for (final item in selected)
+        if (inEveryImport(item)) item,
+    ];
+  }
+
+  /// The codes of the value set at [url]: its expansion, or its compose
+  /// worked out here. Null, with the reason recorded, when it is not
+  /// available or imports itself.
+  Future<List<Map<String, dynamic>>?> _valueSetMembers(
+    String url,
+    bool includeDefinition,
+    Set<String> importing,
+  ) async {
+    if (importing.contains(url)) {
+      _allErrors.add('ValueSet $url imports itself');
+      return null;
+    }
+    final vs = await context.fetchResource(uri: url, type: 'ValueSet');
+    if (vs == null) {
+      _allErrors.add('Referenced ValueSet $url not found');
+      return null;
+    }
+    final expansion = vs.getChildByName('expansion');
+    if (expansion != null) {
+      final items = <Map<String, dynamic>>[];
+      void flatten(List<FhirNode> contains) {
+        for (final item in contains) {
+          final json = Map<String, dynamic>.from(context.binding.jsonOf(item))
+            ..remove('contains');
+          if (json['code'] != null) items.add(json);
+          flatten(item.getChildrenByName('contains'));
+        }
+      }
+
+      flatten(expansion.getChildrenByName('contains'));
+      return items;
+    }
+    final compose = vs.getChildByName('compose');
+    if (compose == null) return const [];
+    final inner = {...importing, url};
+    final members = <Map<String, dynamic>>[];
+    for (final include in compose.getChildrenByName('include')) {
+      final found = await _componentMembers(include, includeDefinition, inner);
+      if (found == null) return null;
+      for (final item in found) {
+        if (!members.any(
+          (m) => m['system'] == item['system'] && m['code'] == item['code'],
+        )) {
+          members.add(item);
         }
       }
     }
-    return newExpansion;
-  }
-
-  /// The concepts in [concepts] (and nested) that match the filter.
-  List<FhirNode> findConceptsMatchingFilter(
-    List<FhirNode> concepts,
-    String property,
-    String op,
-    String value,
-  ) {
-    final matches = <FhirNode>[];
-    for (final concept in concepts) {
-      if (matchesFilter(concept, property, op, value)) matches.add(concept);
-      matches.addAll(
-        findConceptsMatchingFilter(
-          concept.getChildrenByName('concept'),
-          property,
-          op,
-          value,
+    for (final exclude in compose.getChildrenByName('exclude')) {
+      final found = await _componentMembers(exclude, includeDefinition, inner);
+      if (found == null) return null;
+      members.removeWhere(
+        (m) => found.any(
+          (f) => f['system'] == m['system'] && f['code'] == m['code'],
         ),
       );
     }
-    return matches;
-  }
-
-  /// Whether [concept] matches the filter.
-  bool matchesFilter(
-    FhirNode concept,
-    String property,
-    String op,
-    String value,
-  ) {
-    if (property == 'code') {
-      final code = concept.getChildByName('code')?.primitiveValue ?? '';
-      switch (op) {
-        case '=':
-          return code == value;
-        case 'is-a':
-          return code == value || isChildOf(concept, value);
-        case 'descendent-of':
-          return isChildOf(concept, value);
-        case 'is-not-a':
-          return code != value && !isChildOf(concept, value);
-        case 'regex':
-          return RegExp(value).hasMatch(code);
-        case 'in':
-          return value.split(',').contains(code);
-        case 'not-in':
-          return !value.split(',').contains(code);
-        case 'generalizes':
-          return false; // Not implemented for 'code'
-        case 'exists':
-          return true; // Code always exists
-        default:
-          return false;
-      }
-    }
-    if (property == 'display') {
-      final displayNode = concept.getChildByName('display');
-      final display = displayNode?.primitiveValue ?? '';
-      switch (op) {
-        case '=':
-          return display == value;
-        case 'regex':
-          return RegExp(value).hasMatch(display);
-        case 'in':
-          return value.split(',').contains(display);
-        case 'not-in':
-          return !value.split(',').contains(display);
-        case 'exists':
-          return displayNode != null;
-        default:
-          return false;
-      }
-    }
-    for (final prop in concept.getChildrenByName('property')) {
-      if (prop.getChildByName('code')?.primitiveValue == property) {
-        return matchesPropertyValue(prop.getChildByName('value'), op, value);
-      }
-    }
-    return op == 'exists' && value.toLowerCase() == 'false';
-  }
-
-  /// Whether a concept property's value matches the filter. A Coding is
-  /// read by its code, a CodeableConcept by its first coding's code, any
-  /// primitive by its value.
-  bool matchesPropertyValue(FhirNode? propValue, String op, String value) {
-    if (propValue == null) {
-      return op == 'exists' && value.toLowerCase() == 'false';
-    }
-    final String strValue;
-    if (propValue.isPrimitive) {
-      strValue = propValue.primitiveValue ?? '';
-    } else if (propValue.hasType(['Coding'])) {
-      strValue = propValue.getChildByName('code')?.primitiveValue ?? '';
-    } else if (propValue.hasType(['CodeableConcept'])) {
-      final first = propValue.getChildrenByName('coding').firstOrNull;
-      strValue = first?.getChildByName('code')?.primitiveValue ?? '';
-    } else {
-      strValue = context.binding.jsonOf(propValue).toString();
-    }
-    switch (op) {
-      case '=':
-        return strValue == value;
-      case 'regex':
-        return RegExp(value).hasMatch(strValue);
-      case 'in':
-        return value.split(',').contains(strValue);
-      case 'not-in':
-        return !value.split(',').contains(strValue);
-      case 'exists':
-        return value.toLowerCase() == 'true';
-      default:
-        return false;
-    }
-  }
-
-  /// Whether [parentCode] is a nested concept of [concept].
-  bool isChildOf(FhirNode concept, String parentCode) {
-    for (final child in concept.getChildrenByName('concept')) {
-      if (child.getChildByName('code')?.primitiveValue == parentCode) {
-        return true;
-      }
-      if (isChildOf(child, parentCode)) return true;
-    }
-    return false;
-  }
-
-  /// Applies a referenced value set, by its expansion or its compose.
-  Future<Map<String, dynamic>> processValueSetReference(
-    String vsRef,
-    Map<String, dynamic> expansion,
-    bool include,
-    bool excludeNested,
-    bool includeDefinition,
-  ) async {
-    final vs = await context.fetchResource(uri: vsRef, type: 'ValueSet');
-    if (vs == null) {
-      _allErrors.add('Referenced ValueSet $vsRef not found');
-      return expansion;
-    }
-    var newExpansion = expansion;
-    final contains =
-        vs.getChildByName('expansion')?.getChildrenByName('contains');
-    if (contains != null && contains.isNotEmpty) {
-      for (final item in contains) {
-        if (include) {
-          newExpansion = _withContains(newExpansion, [
-            ..._containsOf(newExpansion),
-            context.binding.jsonOf(item),
-          ]);
-        } else {
-          newExpansion = removeCodeFromExpansion(
-            item.getChildByName('system')?.primitiveValue ?? '',
-            item.getChildByName('code')?.primitiveValue ?? '',
-            newExpansion,
-          );
-        }
-      }
-      return newExpansion;
-    }
-    // Not expanded: apply its compose directly here rather than recursing
-    // through expand(), to avoid circular references.
-    final compose = vs.getChildByName('compose');
-    if (compose != null) {
-      for (final inc in compose.getChildrenByName('include')) {
-        newExpansion = await processIncludeExclude(
-          inc,
-          newExpansion,
-          include,
-          excludeNested,
-          includeDefinition,
-        );
-      }
-      for (final exc in compose.getChildrenByName('exclude')) {
-        newExpansion = await processIncludeExclude(
-          exc,
-          newExpansion,
-          !include,
-          excludeNested,
-          includeDefinition,
-        );
-      }
-    }
-    return newExpansion;
+    return members;
   }
 
   static List<Map<String, dynamic>> _containsOf(

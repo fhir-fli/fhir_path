@@ -127,9 +127,11 @@ void main() {
         await checker.codeInValueSet('http://example.org/cs', 'a', null),
         isTrue,
       );
+      // 'b' is in the code system but not listed: HL7's inComponent answers
+      // false once the code system resolves (it answered null here).
       expect(
         await checker.codeInValueSet('http://example.org/cs', 'b', null),
-        isNull,
+        isFalse,
       );
       expect(await checker.codeInValueSet('http://other', 'a', null), isFalse);
     });
@@ -205,16 +207,19 @@ void main() {
           .map((c) => c.getChildByName('code')?.primitiveValue)
           .toList();
       expect(contains, ['a']);
-      // A bare system include (no concept, filter or value set) adds
-      // nothing: the typed port never expanded a whole code system, and
-      // this move keeps that as it was.
+      // A bare system include (no concept, filter or value set) is every
+      // code of the system, less the exclude: StructureDefinition-ValueSet
+      // .json in hl7.fhir.r4b.core#4.3.0, ValueSet.compose.include comment,
+      // read 2026-12-08, "If a system is listed, all the codes from the
+      // system are listed". It expanded to nothing before 0.15.8.
       final bare =
           await ValueSetExpanderSimple(worker()).expand(wholeSystem, null);
       expect(
         bare.valueSet!
             .getChildByName('expansion')!
-            .getChildrenByName('contains'),
-        isEmpty,
+            .getChildrenByName('contains')
+            .map((c) => c.getChildByName('code')?.primitiveValue),
+        ['a', 'a1'],
       );
     });
 
