@@ -2,14 +2,32 @@ import 'package:fhir_node/fhir_node.dart';
 
 /// The concepts of one CodeSystem, by code, with their hierarchy: nested
 /// concepts, and the `parent` and `child` properties (R4B
-/// codesystem-concept-properties: "parent", "child"), as HL7's
-/// CodeSystemUtilities.crossLinkCodeSystem links them.
+/// codesystem-concept-properties: "parent", "child"). A code system may
+/// name its parent property otherwise and mark it by its uri, as the HL7
+/// v3 code systems do (`subsumedBy`, uri
+/// `http://hl7.org/fhir/concept-properties#parent`); HL7's
+/// CodeSystemUtilities.crossLinkCodeSystem finds the parent property by
+/// that uri (hapifhir/org.hl7.fhir.core 89a4df6d), and so does this.
 class ConceptIndex {
   /// The index of [codeSystem], a CodeSystem node.
   factory ConceptIndex(FhirNode codeSystem) {
     final index = ConceptIndex._(
       codeSystem.getChildByName('caseSensitive')?.primitiveValue == 'true',
     );
+    const parentUri = 'http://hl7.org/fhir/concept-properties#parent';
+    const childUri = 'http://hl7.org/fhir/concept-properties#child';
+    final parentNames = {'parent'};
+    final childNames = {'child'};
+    for (final property in codeSystem.getChildrenByName('property')) {
+      final code = property.getChildByName('code')?.primitiveValue;
+      if (code == null) continue;
+      switch (property.getChildByName('uri')?.primitiveValue) {
+        case parentUri:
+          parentNames.add(code);
+        case childUri:
+          childNames.add(code);
+      }
+    }
     void walk(List<FhirNode> concepts, String? parent) {
       for (final concept in concepts) {
         final code = concept.getChildByName('code')?.primitiveValue;
@@ -21,8 +39,8 @@ class ConceptIndex {
           final name = property.getChildByName('code')?.primitiveValue;
           final value = _valueOf(property.getChildByName('value'));
           if (value == null) continue;
-          if (name == 'parent') index._link(value, code);
-          if (name == 'child') index._link(code, value);
+          if (parentNames.contains(name)) index._link(value, code);
+          if (childNames.contains(name)) index._link(code, value);
         }
         walk(concept.getChildrenByName('concept'), code);
       }

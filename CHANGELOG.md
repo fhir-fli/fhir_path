@@ -1,3 +1,15 @@
+## 0.15.9
+
+- `ConceptIndex` finds a code system's parent property by its uri
+  `http://hl7.org/fhir/concept-properties#parent`, as HL7's
+  CodeSystemUtilities.crossLinkCodeSystem does (hapifhir/org.hl7.fhir.core
+  89a4df6d), as well as by the code `parent`. The HL7 v3 code systems name
+  it `subsumedBy` and list every concept at the top level, so a filter such
+  as is-a `_ActEncounterCode` on v3-ActCode found only the code itself.
+  Seen validating the R4B examples with hl7.terminology.r4b loaded:
+  Encounter.class AMB, IMP, EMER, HH and VR, and five Location types, were
+  reported as outside their value sets.
+
 ## 0.15.8
 
 - **Value set filters and imports are applied.** Membership

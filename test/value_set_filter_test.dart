@@ -202,4 +202,51 @@ void main() {
       });
     }
   });
+
+  // The HL7 v3 code systems list every concept at the top and give the
+  // hierarchy by a property whose uri marks it as the parent (v3-ActCode in
+  // hl7.terminology.r4b#6.0.2: property `subsumedBy`, uri
+  // http://hl7.org/fhir/concept-properties#parent; AMB subsumedBy
+  // _ActEncounterCode). Before, is-a _ActEncounterCode left out AMB.
+  test('a parent property named by its uri', () {
+    final index = ConceptIndex(
+      JsonNode.resource({
+        'resourceType': 'CodeSystem',
+        'url': 'http://example.org/v3',
+        'content': 'complete',
+        'property': [
+          {
+            'code': 'subsumedBy',
+            'uri': 'http://hl7.org/fhir/concept-properties#parent',
+            'type': 'code',
+          },
+        ],
+        'concept': [
+          {'code': '_ActEncounterCode'},
+          {
+            'code': 'AMB',
+            'property': [
+              {'code': 'subsumedBy', 'valueCode': '_ActEncounterCode'},
+            ],
+          },
+          {'code': 'OTHER'},
+        ],
+      }),
+    );
+    const isA = JsonNode(
+      {
+        'property': 'concept',
+        'op': 'is-a',
+        'value': '_ActEncounterCode',
+      },
+      'BackboneElement',
+    );
+    expect(
+      [
+        for (final c in index.codes)
+          if (codeInFilter(index, isA, c) ?? false) c,
+      ],
+      ['_ActEncounterCode', 'AMB'],
+    );
+  });
 }
