@@ -1,3 +1,12 @@
+## 0.15.10
+
+- `CanonicalResourceCache.see` no longer scans every key in the cache to
+  find a url's latest version; it keeps each url's versions. Loading
+  60,000 resources (an IG with its dependencies) took 5 min 20 s; it now
+  takes under a second (test/canonical_resource_cache_test.dart). Found
+  running HL7's validator test suite, where one Da Vinci PAS test spent
+  8 minutes loading its packages.
+
 ## 0.15.9
 
 - `ConceptIndex` finds a code system's parent property by its uri
