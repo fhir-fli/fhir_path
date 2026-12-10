@@ -1,3 +1,16 @@
+## 0.15.12
+
+- A function's parameters are evaluated on `$this`, as HL7's
+  FHIRPathEngine evaluates them (`baseToList(context.thisItem)`), not on
+  the function's input. `select(path.substring(path.indexOf('.') + 1))`
+  threw `Bad state: No element` (stack trace: funcSubstring, n1.first on
+  an empty result; `path` was looked up on the string). It now gives the
+  rest of the path. aggregate, iif and defineVariable keep evaluating on
+  the input, as HL7's do. 26 call sites changed.
+- `substring`, `skip` and `take` with an empty parameter give what HL7's
+  give (no result; for substring's length, the rest of the string)
+  instead of throwing.
+
 ## 0.15.11
 
 - `FHIRPathEngine.allowUnknownFunctions` (Java's `allowUknownFunctions`):

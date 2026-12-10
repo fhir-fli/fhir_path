@@ -650,7 +650,12 @@ class FhirPathFunctions {
   ) async {
     final result = <FhirNode>[];
     final s = utilities.convertListToString(
-      await engine.execute(execContext, focus, exp.parameters[0], true),
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[0],
+        true,
+      ),
     );
     if (Utilities.isInteger(s) && int.parse(s) < focus.length) {
       result.add(focus[int.parse(s)]);
@@ -982,15 +987,21 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final n1 =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final n1 = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
+    // HL7's funcSkip: no number, no result
+    if (n1.isEmpty) return [];
     final i1 = int.parse(n1.first.primitiveValue.toString());
 
     if (focus.length <= i1) {
       return [];
     }
 
-    return focus.sublist(i1);
+    return focus.sublist(i1 < 0 ? 0 : i1);
   }
 
   Future<List<FhirNode>> funcTake(
@@ -998,8 +1009,14 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final n1 =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final n1 = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
+    // HL7's funcTake: no number, no result
+    if (n1.isEmpty) return [];
     final i1 = int.parse(n1.first.primitiveValue ?? '0');
 
     final result = <FhirNode>[];
@@ -1071,8 +1088,12 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final other =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final other = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
 
     for (final item in focus) {
       if (!utilities.doContains(result, item) &&
@@ -1193,8 +1214,12 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final swb = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
     final sw = utilities.convertListToString(swb);
 
     if (focus.isEmpty || swb.isEmpty) {
@@ -1216,20 +1241,33 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final n1 =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    // HL7's funcSubstring: no input, nothing evaluated; no start, no
+    // result; no length, the rest of the string
+    if (focus.isEmpty) return result;
+    final n1 = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
+    if (n1.isEmpty) return result;
     final i1 = int.parse(n1.first.primitiveValue ?? '0');
     var i2 = -1;
 
     if (exp.parameterCount == 2) {
-      final n2 =
-          await engine.execute(execContext, focus, exp.parameters[1], true);
-      if (n2.isEmpty ||
-          !n2.first.isPrimitive ||
-          !n2.first.primitiveValue!.isInteger) {
+      final n2 = await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[1],
+        true,
+      );
+      if (n2.isEmpty) {
+        i2 = 1 << 31;
+      } else if (!n2.first.isPrimitive || !n2.first.primitiveValue!.isInteger) {
         return [];
+      } else {
+        i2 = int.parse(n2.first.primitiveValue ?? '-1');
       }
-      i2 = int.parse(n2.first.primitiveValue ?? '-1');
     }
 
     if (focus.length == 1 &&
@@ -1241,7 +1279,7 @@ class FhirPathFunctions {
       }
 
       final s = (exp.parameterCount == 2)
-          ? sw.substring(i1, (i1 + i2).clamp(0, sw.length))
+          ? sw.substring(i1, (i1 + i2).clamp(i1, sw.length))
           : sw.substring(i1);
 
       if (s.isNotEmpty) {
@@ -1257,8 +1295,12 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final swb = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
     final sw = utilities.convertListToString(swb);
 
     if (focus.isEmpty || swb.isEmpty) {
@@ -1281,8 +1323,12 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final swb = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
     final sw = utilities.convertListToString(swb);
 
     if (focus.isEmpty || swb.isEmpty) {
@@ -1305,8 +1351,12 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final swb = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
     final sw = utilities.convertListToString(swb);
 
     if (focus.isEmpty || swb.isEmpty) {
@@ -1333,7 +1383,12 @@ class FhirPathFunctions {
   ) async {
     final result = <FhirNode>[];
     final sw = utilities.convertListToString(
-      await engine.execute(execContext, focus, exp.parameters[0], true),
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[0],
+        true,
+      ),
     );
 
     if (focus.length == 1 && sw.isNotEmpty) {
@@ -1357,11 +1412,19 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final regexB =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final regexB = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
     final regex = utilities.convertListToString(regexB);
-    final replB =
-        await engine.execute(execContext, focus, exp.parameters[1], true);
+    final replB = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[1],
+      true,
+    );
     final repl = utilities.convertListToString(replB);
 
     if (focus.isEmpty || regexB.isEmpty || replB.isEmpty) {
@@ -1421,11 +1484,19 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final tB =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final tB = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
     final t = utilities.convertListToString(tB);
-    final rB =
-        await engine.execute(execContext, focus, exp.parameters[1], true);
+    final rB = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[1],
+      true,
+    );
     final r = utilities.convertListToString(rB);
 
     if (focus.isEmpty || tB.isEmpty || rB.isEmpty) {
@@ -1506,8 +1577,12 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final nl = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
 
     if (nl.length != 1 || focus.length != 1) {
       return [];
@@ -1586,13 +1661,21 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final nl = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
     final name = nl.first.primitiveValue.toString();
 
     if (exp.parameters.length == 2) {
-      final n2 =
-          await engine.execute(execContext, focus, exp.parameters[1], true);
+      final n2 = await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[1],
+        true,
+      );
       writeToLog(name, n2);
     } else {
       writeToLog(name, focus);
@@ -1937,8 +2020,12 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final nl =
-        await engine.execute(execContext, focus, exp.parameters.first, true);
+    final nl = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters.first,
+      true,
+    );
     final url = nl.first.primitiveValue;
 
     for (final item in focus) {
@@ -1986,8 +2073,12 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl =
-        await engine.execute(execContext, focus, exp.parameters.first, true);
+    final nl = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters.first,
+      true,
+    );
     final param = nl.first.primitiveValue;
 
     if (focus.length == 1) {
@@ -2034,8 +2125,12 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl =
-        await engine.execute(execContext, focus, exp.parameters.first, true);
+    final nl = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters.first,
+      true,
+    );
     final param = nl.first.primitiveValue;
 
     if (focus.length == 1) {
@@ -2088,8 +2183,12 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl =
-        await engine.execute(execContext, focus, exp.parameters.first, true);
+    final nl = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters.first,
+      true,
+    );
     final param = nl.first.primitiveValue;
 
     if (focus.length == 1) {
@@ -2116,8 +2215,12 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl =
-        await engine.execute(execContext, focus, exp.parameters.first, true);
+    final nl = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters.first,
+      true,
+    );
     final param = nl.first.primitiveValue;
 
     if (focus.length == 1) {
@@ -2160,8 +2263,12 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl =
-        await engine.execute(execContext, focus, exp.parameters.first, true);
+    final nl = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters.first,
+      true,
+    );
     final param = nl.first.primitiveValue;
 
     if (focus.length == 1) {
@@ -2182,8 +2289,12 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl =
-        await engine.execute(execContext, focus, exp.parameters.first, true);
+    final nl = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters.first,
+      true,
+    );
     final delimiter = nl.first.primitiveValue;
 
     final joined =
@@ -2254,8 +2365,12 @@ class FhirPathFunctions {
       return utilities.makeBoolean(false);
     }
 
-    final nl =
-        await engine.execute(execContext, focus, exp.parameters[0], true);
+    final nl = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
     if (nl.length != 1 || nl.first.fhirType != 'Quantity') {
       return utilities.makeBoolean(false);
     }
@@ -3746,6 +3861,18 @@ class FhirPathFunctions {
 
   List<FhirNode> baseToList(FhirNode b) {
     return [b];
+  }
+
+  /// What a function's parameters are evaluated on: \$this, the item the
+  /// expression is being evaluated for, not the function's input. HL7's
+  /// FHIRPathEngine evaluates them on baseToList(context.thisItem) in every
+  /// function but aggregate, iif and defineVariable
+  /// (hapifhir/org.hl7.fhir.core, org.hl7.fhir.r5 FHIRPathEngine): in
+  /// `select(path.substring(path.indexOf('.') + 1))` the parameter's
+  /// `path` is the element's, as it is for the input.
+  List<FhirNode> _this(ExecutionContext execContext) {
+    final item = execContext.thisItem;
+    return item == null ? <FhirNode>[] : [item];
   }
 
   void writeToLog(String name, List<FhirNode> contents) {
