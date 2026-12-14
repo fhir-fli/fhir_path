@@ -172,9 +172,31 @@ class ResourceHolders {
   FhirNode? of(FhirNode node) =>
       _heldBy[node] ?? root ?? (node.isResource ? node : resource);
 
-  /// Notes that [node], from outside the tree (the host's resolve()),
-  /// holds itself and what is read from it.
+  /// Notes that [node] holds itself and what is read from it.
   void holdsItself(FhirNode node) => _heldBy[node] = node;
+
+  /// Notes what holds [node], a resource the host's resolve() returned:
+  /// left as noted if this evaluation reached it, [root] if it is one of
+  /// root's contained resources, else itself (the root of its own tree).
+  void fromHost(FhirNode node) {
+    if (_heldBy[node] != null) return;
+    final root = this.root;
+    if (root != null &&
+        root.getChildrenByName('contained').any((c) => _same(c, node))) {
+      _heldBy[node] = root;
+      return;
+    }
+    holdsItself(node);
+  }
+
+  /// The same node: a JSON node is made afresh on each read, the JSON map
+  /// it reads is not.
+  static bool _same(FhirNode a, FhirNode b) =>
+      identical(a, b) ||
+      (a is JsonNode &&
+          b is JsonNode &&
+          a.value is Map &&
+          identical(a.value, b.value));
 
   /// Notes that [child] was handed out from [parent]'s element [name].
   void handOut(FhirNode parent, String name, FhirNode child) {

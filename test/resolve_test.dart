@@ -792,5 +792,140 @@ void main() {
         isTrue,
       );
     });
+
+    test('a contained resource the host returns stays in its container',
+        () async {
+      final observation = JsonNode.resource(
+        {
+          'resourceType': 'Observation',
+          'contained': [
+            {
+              'resourceType': 'Patient',
+              'id': 'p1',
+              'generalPractitioner': [
+                {'reference': '#org1'},
+              ],
+            },
+            {'resourceType': 'Organization', 'id': 'org1'},
+          ],
+          'focus': [
+            {'reference': 'Patient/p1'},
+          ],
+        },
+        elementTypes: {...types, '*.focus': 'Reference'},
+      );
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _Resolves(observation.getChildrenByName('contained').first),
+      );
+      final resolved = await engine.evaluate(
+        observation,
+        engine.parse('focus.resolve().generalPractitioner.resolve()'),
+      );
+      expect(resolved.map((n) => n.fhirType), ['Organization']);
+    });
+
+    test('descendants() and extension() note holders too', () async {
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final bundle = JsonNode.resource(
+        {
+          'resourceType': 'Bundle',
+          'entry': [
+            {
+              'resource': {
+                'resourceType': 'Observation',
+                'contained': [device('d1')],
+                'extension': [
+                  {
+                    'url': 'http://e/u',
+                    'valueReference': {'reference': '#d1'},
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        elementTypes: {...types, '*.valueReference': 'Reference'},
+      );
+      Future<List<String>> run(String expression) async => [
+            for (final n
+                in await engine.evaluate(bundle, engine.parse(expression)))
+              n.fhirType,
+          ];
+      expect(
+        await run('Bundle.descendants().where(reference.exists()).resolve()'),
+        ['Device'],
+      );
+      expect(
+        await run(
+          "Bundle.entry.resource.extension('http://e/u').value.resolve()",
+        ),
+        ['Device'],
+      );
+    });
+
+    test('a resource the host returns, reached before, keeps its holder',
+        () async {
+      StubNode reference(String to) => StubNode(
+            'Reference',
+            resource: false,
+            children: {
+              'reference': [StubNode('string', value: to)],
+            },
+          );
+      final patient = StubNode(
+        'Patient',
+        children: {
+          'id': [StubNode('id', value: 'p1')],
+          'generalPractitioner': [reference('#org1')],
+        },
+      );
+      final bundle = StubNode(
+        'Bundle',
+        children: {
+          'entry': [
+            StubNode(
+              'BackboneElement',
+              resource: false,
+              children: {
+                'resource': [
+                  StubNode(
+                    'Observation',
+                    children: {
+                      'contained': [
+                        patient,
+                        StubNode(
+                          'Organization',
+                          children: {
+                            'id': [StubNode('id', value: 'org1')],
+                          },
+                        ),
+                      ],
+                      'focus': [reference('Patient/p1')],
+                    },
+                  ),
+                ],
+              },
+            ),
+          ],
+        },
+      );
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _Resolves(patient),
+      );
+      final resolved = await engine.evaluate(
+        bundle,
+        engine.parse(
+          'Bundle.entry.resource.contained.exists() and '
+          'Bundle.entry.resource.focus.resolve().generalPractitioner'
+          '.resolve().exists()',
+        ),
+      );
+      expect(resolved.map((n) => n.primitiveValue), ['true']);
+    });
   });
 }

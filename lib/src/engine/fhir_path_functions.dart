@@ -2016,7 +2016,11 @@ class FhirPathFunctions {
             // reference is an empty result, as in the Java engine.
             res = null;
           }
-          if (res != null) execContext.holders.holdsItself(res);
+          // What the host returns is the root of its own tree, unless it
+          // is a resource of this one: one the evaluation reached, or one
+          // contained in %rootResource, which HL7 would climb from to its
+          // container.
+          if (res != null) execContext.holders.fromHost(res);
         }
 
         if (res != null) {
