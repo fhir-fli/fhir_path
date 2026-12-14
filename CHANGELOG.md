@@ -1,3 +1,32 @@
+## 0.15.13
+
+- `resolve()` of a `#id` reference looks in the contained resources of
+  the resource holding the reference: the nearest resource above it that
+  is not itself contained, as HL7's FHIRPathEngine.funcResolve
+  (org.hl7.fhir.core 7.0.2) finds it through findContainingResource,
+  falling back to `%rootResource`. A Bundle rule such as
+  `entry.resource.ofType(Observation).all(device.resolve().exists())`
+  looked in the Bundle and found nothing (HL7's bundle-resolve-deep
+  test). Nodes have no parent, so each evaluation notes, for each child
+  it hands out, the resource holding it (`ExecutionContext.holders`, a
+  `ResourceHolders`; `FHIRPathEngine.getChildrenByName` takes it as
+  `holders:`). A contained resource that resolve() answered is held by
+  its container, and a resource the host's resolve() returned holds what
+  is read from it. A node the evaluation did not reach (its base,
+  `%resource`, a contained resource handed in as the base) is taken to be
+  in `%rootResource`, as before: fhirpath.html defines %rootResource as
+  "the container resource for the resource identified by %resource".
+  With no `%rootResource`, a resource holds its own. One limit: a single node object placed in two
+  resources is taken, within one evaluation, to be in the one it was
+  last reached through; a resource the host's resolve() returns that this
+  evaluation reached before keeps where it was reached (so a clause read
+  earlier can change a later one's answer; for typed nodes only, since a
+  JSON node is made afresh on each read). Holders are noted only when the
+  expression calls resolve(): with noting, navigation took 2 to 4 times
+  as long (2,000-entry Bundle); without, it times as main did. A copy of a contained
+  resource returned by the host is its own root, as in HL7, where main
+  looked in `%rootResource`.
+
 ## 0.15.12
 
 - A function's parameters are evaluated on `$this`, as HL7's

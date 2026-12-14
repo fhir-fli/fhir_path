@@ -5,7 +5,8 @@ import 'package:ucum/ucum.dart';
 /// A minimal FhirNode over plain values/maps — enough for engine tests that
 /// exercise the parser, lexer, and basic navigation without any FHIR model.
 class StubNode implements FhirNode {
-  StubNode(this.type, {this.value, this.children = const {}});
+  StubNode(this.type, {this.value, this.children = const {}, bool? resource})
+      : _resource = resource;
 
   final String type;
   final String? value;
@@ -18,7 +19,12 @@ class StubNode implements FhirNode {
   bool get isPrimitive => value != null;
 
   @override
-  bool get isResource => type.isNotEmpty && type[0] == type[0].toUpperCase();
+  bool get isResource =>
+      _resource ?? (type.isNotEmpty && type[0] == type[0].toUpperCase());
+
+  /// Whether this is a resource, when its capital letter would mislead (a
+  /// complex data type such as Reference).
+  final bool? _resource;
 
   @override
   String? get primitiveValue => value;

@@ -1544,7 +1544,12 @@ class FhirPathFunctions {
   ) {
     final result = <FhirNode>[];
     for (final b in focus) {
-      engine.getChildrenByName(b, '*', result);
+      engine.getChildrenByName(
+        b,
+        '*',
+        result,
+        holders: execContext.holders,
+      );
     }
     return result;
   }
@@ -1561,7 +1566,12 @@ class FhirPathFunctions {
     while (more) {
       added.clear();
       for (final item in current) {
-        engine.getChildrenByName(item, '*', added);
+        engine.getChildrenByName(
+          item,
+          '*',
+          added,
+          holders: execContext.holders,
+        );
       }
       more = added.isNotEmpty;
       result.addAll(added);
@@ -1972,12 +1982,23 @@ class FhirPathFunctions {
           // p.getValues()) { if (t.equals(c.getIdBase())) { res = c;`).
           // getChildByName('contained') threw with more than one contained
           // resource, and a match answered the child's name as a string.
+          // The resource searched is the one holding the reference: HL7's
+          // funcResolve (org.hl7.fhir.core 7.0.2) asks
+          // hostServices.findContainingResource, which the validator
+          // answers by climbing to the first resource that is not itself
+          // contained (InstanceValidator.ValidatorHostServices), and falls
+          // back to %rootResource. A Bundle rule resolving an entry's
+          // `#id` looked in the Bundle and found nothing.
+          // ResourceHolders.of falls back to %rootResource itself.
+          final holder = execContext.holders.of(item);
           final contained =
-              execContext.rootResource?.getChildrenByName('contained') ??
-                  const <FhirNode>[];
+              holder?.getChildrenByName('contained') ?? const <FhirNode>[];
           for (final c in contained) {
             final id = c.getChildByName('id')?.primitiveValue;
             if (id != null && chompHash(s) == chompHash(id)) {
+              // HL7 answers the contained element itself, whose parent is
+              // the container: a `#id` inside it is looked up there too.
+              execContext.holders.handOut(holder!, 'contained', c);
               res = c;
               break;
             }
@@ -1995,6 +2016,11 @@ class FhirPathFunctions {
             // reference is an empty result, as in the Java engine.
             res = null;
           }
+          // What the host returns is the root of its own tree, unless it
+          // is a resource of this one: one the evaluation reached, or one
+          // contained in %rootResource, which HL7 would climb from to its
+          // container.
+          if (res != null) execContext.holders.fromHost(res);
         }
 
         if (res != null) {
@@ -2031,8 +2057,18 @@ class FhirPathFunctions {
     for (final item in focus) {
       final ext = <FhirNode>[];
       engine
-        ..getChildrenByName(item, 'extension', ext)
-        ..getChildrenByName(item, 'modifierExtension', ext);
+        ..getChildrenByName(
+          item,
+          'extension',
+          ext,
+          holders: execContext.holders,
+        )
+        ..getChildrenByName(
+          item,
+          'modifierExtension',
+          ext,
+          holders: execContext.holders,
+        );
       for (final ex in ext) {
         final vl = <FhirNode>[];
         engine.getChildrenByName(ex, 'url', vl);
@@ -3826,6 +3862,7 @@ class FhirPathFunctions {
       rootResource: execContext.rootResource,
       context: execContext.context,
       thisItem: newThis,
+      holders: execContext.holders,
     );
     // append all of the defined variables from the context into the new context
     if (execContext.definedVariables != null) {

@@ -45,6 +45,7 @@ class FHIRPathEngine {
   late final FhirPathUtilities utilities;
   late final FhirPathOperations operations;
   late final FhirPathFunctions functions;
+
   StringBuffer get fpLog => fpContext.fpLog;
 
   ///
@@ -586,6 +587,25 @@ class FHIRPathEngine {
   /// CORE EVALUATION METHODS
   /// ***************************************
   ///
+  /// Whether [node] calls resolve() anywhere: only then are the holders of
+  /// children noted (ResourceHolders.noting). Read afresh each evaluation:
+  /// a parsed tree's fields are public and may be changed between runs.
+  /// Walked with a list, not by recursion: an operator chain links its
+  /// terms one after another through opNext, and recursion overflowed the
+  /// stack at 4,500 terms that evaluation itself handles.
+  bool _callsResolve(ExpressionNode node) {
+    final pending = <ExpressionNode>[node];
+    while (pending.isNotEmpty) {
+      final n = pending.removeLast();
+      if (n.function == FpFunction.Resolve) return true;
+      pending.addAll(n.parameters);
+      for (final next in [n.inner, n.group, n.opNext]) {
+        if (next != null) pending.add(next);
+      }
+    }
+    return false;
+  }
+
   /// Evaluation with base and ExpressionNode
   Future<List<FhirNode>> evaluate(FhirNode? base, ExpressionNode node) async {
     final list = <FhirNode>[];
@@ -601,6 +621,7 @@ class FHIRPathEngine {
       context: base,
       thisItem: base,
     );
+    context.holders.noting = _callsResolve(node);
     return execute(context, list, node, true);
   }
 
@@ -667,6 +688,7 @@ class FHIRPathEngine {
       context: base,
       thisItem: base,
     )..definedVariables = environment;
+    context.holders.noting = _callsResolve(node);
 
     return execute(context, list, node, true);
   }
@@ -1319,7 +1341,7 @@ class FHIRPathEngine {
       }
     } else {
       // Step 3: Default case - Get children by name
-      getChildrenByName(item, exp.name!, result);
+      getChildrenByName(item, exp.name!, result, holders: context.holders);
     }
 
     // Step 4: Fallback to resolve constants if result is empty
@@ -1774,10 +1796,20 @@ class FHIRPathEngine {
   /// CHILD AND CONTEXT HANDLING
   /// ***************************************
   ///
-  void getChildrenByName(FhirNode item, String oldName, List<FhirNode> result) {
+  /// The children of [item] named [oldName] (`*` for all), added to
+  /// [result]; each noted in [holders], when given, with what holds it.
+  void getChildrenByName(
+    FhirNode item,
+    String oldName,
+    List<FhirNode> result, {
+    ResourceHolders? holders,
+  }) {
     if (oldName == '*') {
-      for (final child in item.listChildrenNames()) {
-        result.addAll(item.getChildrenByName(child));
+      for (final name in item.listChildrenNames()) {
+        for (final child in item.getChildrenByName(name)) {
+          holders?.handOut(item, name, child);
+          result.add(child);
+        }
       }
     } else {
       String? tn;
@@ -1801,6 +1833,7 @@ class FHIRPathEngine {
       if (list.isNotEmpty) {
         for (final v in list) {
           if (tn == null || tn.isEmpty || v.fhirType.equalsIgnoreCase(tn)) {
+            holders?.handOut(item, name, v);
             result.add(v);
           }
         }
@@ -1815,6 +1848,7 @@ class FHIRPathEngine {
       rootResource: context.rootResource,
       context: context.context,
       thisItem: context.thisItem,
+      holders: context.holders,
     )
       ..total = context.total
       ..index = context.index;
