@@ -9,11 +9,27 @@
   Java reference's DATE_TIME_REGEX (it found a date anywhere in the
   string; `'2015T'.toDateTime()` gave a value). As in Java, only a
   string, code or markdown converts (`toDateTime()` read a uri); another
-  type gives empty, not an error.
+  type gives empty, not an error. `convertsToDateTime()` is false for a
+  date that does not exist (`'2025-02-30'`), as N1 5.5.5 says ("is not
+  convertible to a DateTime"); it was true while `toDateTime()` gave
+  empty. HL7's Java engine also says true there.
 - Date arithmetic: adding months or years ends on the month's last day
-  when it lacks the day (N1 6.6; `@2025-01-31 + 1 month` gave
-  2025-03-03), and runs on the value's own clock, not the machine's zone.
-  An offset keeps its minutes (`+05:30` + 1 hour came back `+05:00`).
+  when it lacks the day (N1 6.7; `@2025-01-31 + 1 month` gave
+  2025-03-03). Adding follows HL7's Java engine (FHIRPathEngine.dateAdd,
+  a GregorianCalendar): weeks and days keep the time of day, hours and
+  smaller move the moment. A value with an offset adds on its own clock,
+  and its offset keeps its minutes (`+05:30` + 1 hour came back
+  `+05:00`). A value with no offset adds in the machine's zone, and a
+  result with a time carries the machine's offset, as Java gives it: in
+  New York `@2025-03-09T01:30:00 + 1 hour` is `2025-03-09T03:30:00-04:00`
+  (it gave 02:30, a time the clocks skip, and `+ 24 hours` gave `+ 1
+  day`); in Apia `@2011-12-29 + 1 day` is 2011-12-31. Checked against
+  HL7's Java engine (validator_cli, core 7.0.2) in 12 zones: only a year
+  out of range, `-00:00` (kept here, written `+00:00` by Java), a fraction
+  longer than milliseconds and times Java cannot read differ. A fraction
+  keeps its length (`.1234` + 1 ms is `.1244`; it was `.124400`). A
+  resulting year outside 1-9999 is the engine's error (N1 6.7.1: "an
+  error is thrown"); it was the model's ArgumentError.
 - An offset after a date or month (R5 and R6 allow `2025-03-07+05:30`)
   is read and kept; it was read only after a `T`, so `+ 1 day` dropped
   it. It moves no date when comparing, but the date starts at midnight
@@ -38,7 +54,7 @@
   compares as a decimal (`.1000000001` was after `.2`; 20 digits threw).
 - `toDate()` of a dateTime with an offset straight after the date or
   month (R5, R6) gives its date; it gave empty.
-- Tested with fhir_r4 0.15.4 and fhir_r4_path 0.15.1.
+- Tested with fhir_r4 0.16.0 and fhir_r4_path 0.16.0.
 
 ## 0.15.13
 

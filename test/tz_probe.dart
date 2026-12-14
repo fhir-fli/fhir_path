@@ -13,8 +13,34 @@ void main() {
     return '${moment.toIso8601String().substring(0, 19)}Z';
   }
 
+  String? add(String value, TemporalDuration d) =>
+      SystemDateTime.parse(value)!.plus(d).toDateTimeString();
   final wrong = <String>[
     if (zone == 'America/New_York') ...[
+      // Adding to a value with no offset runs in the machine's zone and the
+      // result carries its offset, as HL7's Java engine gives (validator_cli,
+      // core 7.0.2, TZ=America/New_York): an hour moves the moment, a day
+      // keeps the time of day. This moved the wall clock: 01:30 + 1 hour
+      // was 02:30, a time the clocks skip, and + 24 hours was + 1 day.
+      if (add('2025-03-09T01:30:00', TemporalDuration(hours: 1)) !=
+          '2025-03-09T03:30:00-04:00')
+        'an hour across the skipped hour',
+      if (add('2025-03-08T12:00:00', TemporalDuration(hours: 24)) !=
+          '2025-03-09T13:00:00-04:00')
+        '24 hours across the skipped hour',
+      if (add('2025-03-08T12:00:00', TemporalDuration(days: 1)) !=
+          '2025-03-09T12:00:00-04:00')
+        'a day across the skipped hour',
+      if (add('2025-11-02T00:30:00', TemporalDuration(hours: 2)) !=
+          '2025-11-02T01:30:00-05:00')
+        'two hours into the repeated hour',
+      if (add('2025-01-31T10:00:00', TemporalDuration(months: 1)) !=
+          '2025-02-28T10:00:00-05:00')
+        'a month, clamped, with no offset',
+      // A value with an offset adds on its own clock and keeps its offset.
+      if (add('2025-03-09T01:30:00-05:00', TemporalDuration(hours: 1)) !=
+          '2025-03-09T02:30:00-05:00')
+        'an hour with a fixed offset',
       // 01:30 on 2025-11-02 happens twice in New York. Java's calendar
       // reads the second, standard-time one: 06:30Z. Dart's DateTime reads
       // the first, 05:30Z.
@@ -123,9 +149,17 @@ void main() {
     // Apia skipped 2011-12-30. Java's lenient calendar reads that date as
     // 2011-12-31 before comparing, so the two are equal; compared as
     // written they were not.
-    if (zone == 'Pacific/Apia' &&
-        cmp('2011-12-30', '2011-12-31', TemporalComparator.equal) != true)
-      'a skipped date is read as the next day',
+    if (zone == 'Pacific/Apia') ...[
+      if (cmp('2011-12-30', '2011-12-31', TemporalComparator.equal) != true)
+        'a skipped date is read as the next day',
+      // Java (validator_cli, TZ=Pacific/Apia): the day after 2011-12-29 is
+      // 2011-12-31; this gave 2011-12-30, a day Apia skipped.
+      if (add('2011-12-29', TemporalDuration(days: 1)) != '2011-12-31')
+        'a day across a skipped day',
+      if (add('2011-12-29T12:00:00', TemporalDuration(hours: 24)) !=
+          '2011-12-31T12:00:00+14:00')
+        '24 hours across a skipped day',
+    ],
     // Havana changes its clocks at midnight. A date's high edge is Java's
     // Calendar.add(DATE, 1): the next day at the same time of day, so
     // 2025-03-09 (which starts at 01:00, 05:00Z) ends at 05:00Z on 03-10,

@@ -870,6 +870,17 @@ class FhirPathUtilities {
         );
     }
 
+    // FHIRPath N1 6.7.1 + (addition), year, verbatim: "If the resulting
+    // year is out of range, an error is thrown." A FHIR year is 0001 to
+    // 9999; this threw the model's ArgumentError, not the engine's error.
+    final year = result.year;
+    if (year == null || year < 1 || year > 9999) {
+      throw PathEngineException(
+        'Error in date arithmetic: the resulting year $year is out of range',
+        location: holder.opStart,
+        expression: holder.toString(),
+      );
+    }
     return fpContext.factory
         .dateTimeOfType(d.fhirType, result.toDateTimeString()!);
   }

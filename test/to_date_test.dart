@@ -89,6 +89,20 @@ Future<void> main() async {
     expect(await eval(null, '5.toDateTime()'), isEmpty);
   });
 
+  test('a date that does not exist does not convert to a DateTime', () async {
+    // N1 5.5.5 convertsToDateTime(): false if the string "is not
+    // convertible to a DateTime". It was true, while toDateTime() gave
+    // empty (HL7's Java engine also says true: it tests only the regex).
+    for (final s in ['2025-02-30', '2025-02-29T10:00:00Z']) {
+      expect(await eval(null, "'$s'.toDateTime()"), isEmpty, reason: s);
+      expect(
+        await eval(null, "'$s'.convertsToDateTime()"),
+        ['boolean:false'],
+        reason: s,
+      );
+    }
+  });
+
   test('toDateTime converts only a string, code or markdown', () async {
     // Java funcToDateTime: `item instanceof StringType`. A uri is not one,
     // and convertsToDateTime already said false for it.

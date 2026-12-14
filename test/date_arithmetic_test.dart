@@ -1,5 +1,5 @@
 // Date/time arithmetic in the engine. FHIRPath N1 (hl7.org/fhirpath/N1,
-// read 2026-12-13), 6.6 Date/Time Arithmetic, month, verbatim: "If the
+// read 2026-12-13), 6.7 Date/Time Arithmetic, month, verbatim: "If the
 // resulting date is not a valid date in the resulting year, the last day
 // of the resulting calendar month is used."
 import 'dart:io';
@@ -30,6 +30,26 @@ Future<void> main() async {
       await eval('@2015-02-04T14:30:00-03:30 + 1 minute'),
       ['2015-02-04T14:31:00-03:30'],
     );
+  });
+
+  test('a fraction keeps its own length when added to', () async {
+    // .1234 + 1 ms is .1244; it was written .124400.
+    expect(
+      await eval('@2025-03-07T10:00:00.1234Z + 1 millisecond'),
+      ['2025-03-07T10:00:00.1244Z'],
+    );
+  });
+
+  test('a year out of range is an error', () async {
+    // N1 6.7.1 + (addition), year: "If the resulting year is out of range,
+    // an error is thrown." It threw the model's ArgumentError.
+    for (final e in ['@9999-12-31 + 1 day', '@0001-01-01 - 1 day']) {
+      await expectLater(
+        eval(e),
+        throwsA(isA<PathEngineException>()),
+        reason: e,
+      );
+    }
   });
 
   test('a negative half-hour offset compares right', () async {

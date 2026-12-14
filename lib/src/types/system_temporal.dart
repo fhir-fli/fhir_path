@@ -152,7 +152,7 @@ class SystemDateTime {
   }
 
   /// Adds [o], preserving this value's precision. FHIRPath N1
-  /// (hl7.org/fhirpath/N1, read 2026-12-13), 6.6 Date/Time Arithmetic,
+  /// (hl7.org/fhirpath/N1, read 2026-12-13), 6.7 Date/Time Arithmetic,
   /// month, verbatim: "If the resulting date is not a valid date in the
   /// resulting year, the last day of the resulting calendar month is used."
   /// Years and months move the month and the day is clamped; smaller units
@@ -161,7 +161,7 @@ class SystemDateTime {
   /// 2025-01-31 + 1 month was 2025-03-03. [microsecond] holds the fraction
   /// digits after the millisecond: its first three are microseconds, any
   /// more stay as they are (this padded them to six).
-  SystemDateTime plus(TemporalDuration o) {
+  SystemDateTime _plusOnWall(TemporalDuration o) {
     final extra = microsecond;
     final micros =
         extra == null ? 0 : int.parse(extra.padRight(3, '0').substring(0, 3));
@@ -194,11 +194,79 @@ class SystemDateTime {
       second: second != null ? dt.second : null,
       millisecond: millisecond != null ? dt.millisecond : null,
       microsecond: extra != null
-          ? '${dt.microsecond.toString().padLeft(3, '0')}$belowMicro'
+          ? _keepFractionLength(
+              '${dt.microsecond.toString().padLeft(3, '0')}$belowMicro',
+              extra.length,
+            )
           : null,
       timeZoneOffset: timeZoneOffset,
       isUtc: isUtc,
     );
+  }
+
+  /// Adds [o] as HL7's Java engine does (FHIRPathEngine.dateAdd:
+  /// BaseDateTimeType.add, a GregorianCalendar). A value with an offset
+  /// adds on its own clock ([_plusOnWall]). A value with no offset adds in
+  /// the machine's zone, read as Java reads it ([_localOffsetSeconds]):
+  /// years and months keep the day or clamp it (N1 6.7), weeks and days keep
+  /// the time of day, hours and smaller move the moment; a result with a
+  /// time then carries the machine's offset, as Java writes it. In New York
+  /// `@2025-03-09T01:30:00 + 1 hour` is 2025-03-09T03:30:00-04:00 (this
+  /// gave 02:30, a time the clocks skip), and in Apia `@2011-12-29 + 1 day`
+  /// is 2011-12-31 (that day was skipped). Checked against HL7's Java
+  /// engine (validator_cli, core 7.0.2) in New York, Apia and Lord Howe.
+  SystemDateTime plus(TemporalDuration o) {
+    if (isUtc || timeZoneOffset != null || year == null) return _plusOnWall(o);
+    final extra = microsecond;
+    final micros =
+        extra == null ? 0 : int.parse(extra.padRight(3, '0').substring(0, 3));
+    final belowMicro =
+        extra != null && extra.length > 3 ? extra.substring(3) : '';
+    final start = DateTime.fromMicrosecondsSinceEpoch(
+      _lowEdgeUtcMs * Duration.microsecondsPerMillisecond + micros,
+    );
+    final dt = _calendarAdd(
+      start,
+      o.years * 12 + o.months,
+      o.weeks * 7 + o.days,
+      isUtc: false,
+    ).add(
+      Duration(
+        hours: o.hours,
+        minutes: o.minutes,
+        seconds: o.seconds,
+        milliseconds: o.milliseconds,
+        microseconds: o.microseconds,
+      ),
+    );
+    final offsetHours = dt.timeZoneOffset.inMinutes / Duration.minutesPerHour;
+    final stamp = hour != null;
+    return SystemDateTime(
+      year: dt.year,
+      month: month != null ? dt.month : null,
+      day: day != null ? dt.day : null,
+      hour: hour != null ? dt.hour : null,
+      minute: minute != null ? dt.minute : null,
+      second: second != null ? dt.second : null,
+      millisecond: millisecond != null ? dt.millisecond : null,
+      microsecond: extra != null
+          ? _keepFractionLength(
+              '${dt.microsecond.toString().padLeft(3, '0')}$belowMicro',
+              extra.length,
+            )
+          : null,
+      timeZoneOffset: stamp ? offsetHours : null,
+      isUtc: stamp && offsetHours == 0,
+    );
+  }
+
+  /// [digits] (a fraction's digits after the millisecond) cut back to
+  /// [length], or to the last digit that is not zero if that is longer:
+  /// .1234 + 1 ms is .1244 (it was written .124400).
+  static String _keepFractionLength(String digits, int length) {
+    final trimmed = digits.replaceFirst(RegExp(r'0+$'), '');
+    final keep = trimmed.length > length ? trimmed.length : length;
+    return digits.length > keep ? digits.substring(0, keep) : digits;
   }
 
   /// Serialises this value back to a canonical FHIR/FHIRPath date-time string,
@@ -492,56 +560,82 @@ class SystemDateTime {
   /// and reads the wall clock as a value with no offset is read
   /// ([_localOffsetSeconds]). Reading the next midnight afresh missed a
   /// change at midnight (Havana 2025-11-01, Sao Paulo 2018-11-04).
-  DateTime _addToDate(DateTime from, {required bool isUtc}) {
-    final clock = [from.hour, from.minute, from.second, from.millisecond];
-    DateTime at(int y, int m, int d) => isUtc
-        ? DateTime.utc(y, m, d, clock[0], clock[1], clock[2], clock[3])
-        : DateTime(y, m, d, clock[0], clock[1], clock[2], clock[3]);
-    if (day != null) {
-      final timeOfDay = Duration(
-        hours: from.hour,
-        minutes: from.minute,
-        seconds: from.second,
-        milliseconds: from.millisecond,
+  DateTime _addToDate(DateTime from, {required bool isUtc}) => _calendarAdd(
+        from,
+        day != null ? 0 : (month != null ? 1 : 12),
+        day != null ? 1 : 0,
+        isUtc: isUtc,
       );
-      final newDate = DateTime.utc(from.year, from.month, from.day + 1);
-      if (isUtc) return newDate.add(timeOfDay);
-      final oldOffset = from.timeZoneOffset;
-      final t = newDate.add(timeOfDay).subtract(oldOffset);
-      final change = oldOffset -
-          DateTime.fromMillisecondsSinceEpoch(
-            t.millisecondsSinceEpoch,
-          ).timeZoneOffset;
-      if (change != Duration.zero) {
-        final moved = DateTime.fromMillisecondsSinceEpoch(
-          t.add(change).millisecondsSinceEpoch,
+
+  /// [from] moved by [months], then by [days], as [_addToDate] describes.
+  static DateTime _calendarAdd(
+    DateTime from,
+    int months,
+    int days, {
+    required bool isUtc,
+  }) {
+    var t = from;
+    if (months != 0) {
+      final monthIndex = t.year * 12 + t.month - 1 + months;
+      final y = (monthIndex / 12).floor();
+      final m = monthIndex - y * 12 + 1;
+      final lastDay = DateTime.utc(y, m + 1, 0).day;
+      final d = t.day > lastDay ? lastDay : t.day;
+      final clock = DateTime.utc(
+        y,
+        m,
+        d,
+        t.hour,
+        t.minute,
+        t.second,
+        t.millisecond,
+        t.microsecond,
+      );
+      if (isUtc) {
+        t = clock;
+      } else {
+        final wall = SystemDateTime(
+          year: y,
+          month: m,
+          day: d,
+          hour: t.hour,
+          minute: t.minute,
+          second: t.second,
+          isUtc: false,
         );
+        t = DateTime.fromMicrosecondsSinceEpoch(
+          clock
+              .subtract(Duration(seconds: wall._localOffsetSeconds(t.hour)))
+              .microsecondsSinceEpoch,
+        );
+      }
+    }
+    if (days != 0) {
+      final timeOfDay = Duration(
+        hours: t.hour,
+        minutes: t.minute,
+        seconds: t.second,
+        milliseconds: t.millisecond,
+        microseconds: t.microsecond,
+      );
+      final newDate = DateTime.utc(t.year, t.month, t.day + days);
+      if (isUtc) return newDate.add(timeOfDay);
+      final oldOffset = t.timeZoneOffset;
+      final moment = DateTime.fromMicrosecondsSinceEpoch(
+        newDate.add(timeOfDay).subtract(oldOffset).microsecondsSinceEpoch,
+      );
+      final change = oldOffset - moment.timeZoneOffset;
+      if (change != Duration.zero) {
+        final moved = moment.add(change);
         if (moved.year == newDate.year &&
             moved.month == newDate.month &&
             moved.day == newDate.day) {
           return moved;
         }
       }
-      return t;
+      return moment;
     }
-    final monthIndex =
-        from.year * 12 + from.month - 1 + (month != null ? 1 : 12);
-    final y = (monthIndex / 12).floor();
-    final m = monthIndex - y * 12 + 1;
-    final lastDay = DateTime.utc(y, m + 1, 0).day;
-    final d = from.day > lastDay ? lastDay : from.day;
-    if (isUtc) return at(y, m, d);
-    final wall = SystemDateTime(
-      year: y,
-      month: m,
-      day: d,
-      hour: from.hour,
-      minute: from.minute,
-      second: from.second,
-      isUtc: false,
-    );
-    return DateTime.utc(y, m, d, clock[0], clock[1], clock[2], clock[3])
-        .subtract(Duration(seconds: wall._localOffsetSeconds(from.hour)));
+    return t;
   }
 
   /// Whether the two (partial) values could denote the same instant: each is
@@ -619,8 +713,12 @@ class SystemDateTime {
         comparator == TemporalComparator.equivalent;
     int shift(SystemDateTime v) =>
         equality && !v.hasTimezone ? 0 : v._offsetSeconds;
-    final lhs = lhsRead.plus(TemporalDuration(seconds: -shift(lhsRead)));
-    final rhs = rhsRead.plus(TemporalDuration(seconds: -shift(rhsRead)));
+    final lhs = lhsRead._plusOnWall(
+      TemporalDuration(seconds: -shift(lhsRead)),
+    );
+    final rhs = rhsRead._plusOnWall(
+      TemporalDuration(seconds: -shift(rhsRead)),
+    );
 
     return _comparatorResult(comparator, lhs._compareWithPrecision(rhs));
   }

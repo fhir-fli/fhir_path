@@ -2613,8 +2613,7 @@ class FhirPathFunctions {
   /// The Java reference's RegexConstants.DATE_TIME_REGEX
   /// (hapifhir/org.hl7.fhir.core master, read 2026-12-13), anchored as its
   /// String.matches is. convertsToDateTime and toDateTime both test a
-  /// string with it ('2015T' is neither). toDateTime also needs a real
-  /// date-time: '2015-02-30' converts but gives empty, in Java too.
+  /// string with it ('2015T' is neither), and both need a real date-time.
   static final RegExp _javaDateTimeRegex = RegExp(
     '^([0-9]([0-9]([0-9][1-9]|[1-9]0)|[1-9]00)|[1-9]000)'
     '(-(0[1-9]|1[0-2])(-(0[1-9]|[1-2][0-9]|3[0-1])'
@@ -2685,7 +2684,12 @@ class FhirPathFunctions {
   /// date part of a dateTime or instant (its offset not applied), or a
   /// string of the form YYYY[-MM[-DD]] that is a real date. As the Java
   /// reference's FHIRPathEngine.asFHIRPathDate and FHIRPathDates.isDate /
-  /// datePart (hapifhir/org.hl7.fhir.core master, read 2026-12-13).
+  /// datePart (hapifhir/org.hl7.fhir.core master, read 2026-12-13), with
+  /// one difference: Java's datePart cuts only at `T`, so it gives no date
+  /// for R5 and R6's offset straight after a date (`2025-03-07+05:30`),
+  /// which Java's R4B parser cannot read either. That value has a date
+  /// (N1 5.5.4 toDate(): "the item is a DateTime"), so it is cut at the
+  /// offset too.
   String? _asFhirPathDate(FhirNode item) {
     final value = item.primitiveValue;
     if (value == null) return null;
@@ -2875,10 +2879,19 @@ class FhirPathFunctions {
         focus.first.fhirType == 'date') {
       return [fpContext.factory.boolean(true, disallowExtensions: false)];
     } else if (stringClassTypeNames.contains(focus.first.fhirType)) {
-      final regex = _javaDateTimeRegex;
+      // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.5.5
+      // convertsToDateTime(), verbatim: "If the item is not one of the above
+      // types, or is not convertible to a DateTime (using the format
+      // YYYY-MM-DDThh:mm:ss.fff(+|-)hh:mm), the result is false." A date
+      // that does not exist does not convert: '2025-02-30' was true here
+      // while toDateTime() gave empty. HL7's Java engine gives true; it
+      // tests only the regex.
+      final value = focus.first.primitiveValue;
       return [
         fpContext.factory.boolean(
-          regex.hasMatch(focus.first.toString()),
+          value != null &&
+              _javaDateTimeRegex.hasMatch(value) &&
+              fpContext.factory.tryDateTime(value) != null,
           disallowExtensions: false,
         ),
       ];
