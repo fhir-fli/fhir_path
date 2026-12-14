@@ -1070,7 +1070,8 @@ void main() {
     });
 
     test('a long operator chain is scanned without recursion', () async {
-      // Evaluation handles 9,000 terms; the scan overflowed at 4,500.
+      // Evaluation handles 12,000 terms; a recursive scan overflowed
+      // by 6,000.
       final engine = await FHIRPathEngine.create(
         _TypedStubWorkerContext(),
         _TypeFromString(),
