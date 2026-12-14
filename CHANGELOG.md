@@ -18,7 +18,11 @@
   "the container resource for the resource identified by %resource".
   With no `%rootResource`, a resource holds its own. One limit: a single node object placed in two
   resources is taken, within one evaluation, to be in the one it was
-  last reached through.
+  last reached through; a resource the host's resolve() returns that this
+  evaluation reached before keeps where it was reached (so a clause read
+  earlier can change a later one's answer). A copy of a contained
+  resource returned by the host is its own root, as in HL7, where main
+  looked in `%rootResource`.
 
 ## 0.15.12
 

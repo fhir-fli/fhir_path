@@ -1989,8 +1989,8 @@ class FhirPathFunctions {
           // contained (InstanceValidator.ValidatorHostServices), and falls
           // back to %rootResource. A Bundle rule resolving an entry's
           // `#id` looked in the Bundle and found nothing.
-          final holder =
-              execContext.holders.of(item) ?? execContext.rootResource;
+          // ResourceHolders.of falls back to %rootResource itself.
+          final holder = execContext.holders.of(item);
           final contained =
               holder?.getChildrenByName('contained') ?? const <FhirNode>[];
           for (final c in contained) {

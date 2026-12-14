@@ -927,5 +927,64 @@ void main() {
       );
       expect(resolved.map((n) => n.primitiveValue), ['true']);
     });
+
+    group('what the host returns', () {
+      StubNode reference(String to) => StubNode(
+            'Reference',
+            resource: false,
+            children: {
+              'reference': [StubNode('string', value: to)],
+            },
+          );
+      final patient = StubNode(
+        'Patient',
+        children: {
+          'id': [StubNode('id', value: 'p1')],
+          'generalPractitioner': [reference('#org1')],
+        },
+      );
+      final subject = reference('#p1');
+      final observation = StubNode(
+        'Observation',
+        children: {
+          'contained': [
+            patient,
+            StubNode(
+              'Organization',
+              children: {
+                'id': [StubNode('id', value: 'org1')],
+              },
+            ),
+          ],
+          'subject': [subject],
+          'focus': [reference('Ref/x')],
+        },
+      );
+
+      test('the same object as a contained resource stays in its container',
+          () async {
+        final engine = await FHIRPathEngine.create(
+          _TypedStubWorkerContext(),
+          _Resolves(patient),
+        );
+        final resolved = await engine.evaluate(
+          observation,
+          engine.parse('focus.resolve().generalPractitioner.resolve()'),
+        );
+        expect(resolved.map((n) => n.fhirType), ['Organization']);
+      });
+
+      test('an element, not a resource, is in %rootResource', () async {
+        final engine = await FHIRPathEngine.create(
+          _TypedStubWorkerContext(),
+          _Resolves(subject),
+        );
+        final resolved = await engine.evaluate(
+          observation,
+          engine.parse('focus.resolve().resolve()'),
+        );
+        expect(resolved.map((n) => n.fhirType), ['Patient']);
+      });
+    });
   });
 }

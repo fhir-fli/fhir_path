@@ -177,9 +177,13 @@ class ResourceHolders {
 
   /// Notes what holds [node], a resource the host's resolve() returned:
   /// left as noted if this evaluation reached it, [root] if it is one of
-  /// root's contained resources, else itself (the root of its own tree).
+  /// root's contained resources, else itself (the root of its own tree, as
+  /// HL7 reads a resource with no parent; a copy of a contained resource
+  /// is such a root too).
   void fromHost(FhirNode node) {
-    if (_heldBy[node] != null) return;
+    // Not a resource: what holds it is not known here; HL7 climbs its
+    // parents, and an element with none falls back to %rootResource.
+    if (!node.isResource || _heldBy[node] != null) return;
     final root = this.root;
     if (root != null &&
         root.getChildrenByName('contained').any((c) => _same(c, node))) {
