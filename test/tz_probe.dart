@@ -1,5 +1,5 @@
-// Run by date_arithmetic_test.dart with TZ set (America/New_York or
-// Europe/Amsterdam). Prints `ok`, or what went wrong.
+// Run by date_arithmetic_test.dart with TZ set (New York, Amsterdam,
+// Kwajalein, Apia or Havana). Prints `ok`, or what went wrong.
 import 'dart:io';
 
 import 'package:fhir_path/fhir_path.dart';
@@ -42,6 +42,35 @@ void main() {
           ) !=
           false)
         'a date window starts at 15:00Z the day before',
+      // = with two values that both lack an offset compares them as
+      // written, as Java's equalsUsingFhirPathRules does: a date against
+      // 22:00 the same day is unknown, against the next day false. 22:00
+      // moved to 03:00Z the next day gave false and unknown.
+      if (cmp('2025-03-07', '2025-03-07T22:00:00', TemporalComparator.equal) !=
+          null)
+        'a date = a no-offset time that day is unknown',
+      if (cmp('2025-03-08', '2025-03-07T22:00:00', TemporalComparator.equal) !=
+          false)
+        'a date = a no-offset time the day before is false',
+      // The high edge of 00:59 on 2025-11-02 is a minute later in time,
+      // 05:00Z (Java Calendar.add), so its window ends at 19:00Z. Adding a
+      // minute to the wall clock gave 01:00 daylight time, 06:00Z.
+      if (cmp(
+            '2025-11-02T00:59',
+            '2025-11-02T19:30:00Z',
+            TemporalComparator.equal,
+          ) !=
+          false)
+        'the high edge moves the moment, not the wall clock',
+      // A leap second rolls 00:59:60 into the repeated 01:00, read as its
+      // second occurrence: 06:00Z, as Java reads it.
+      if (cmp(
+            '2025-11-02T00:59:60',
+            '2025-11-02T05:30:00Z',
+            TemporalComparator.greaterThan,
+          ) !=
+          true)
+        'a leap second into a repeated hour',
       // No offset is New York time here: 10:00 is 15:00Z, after 13:00Z.
       // Taken as UTC, it was 10:00Z, before.
       if (cmp(
@@ -71,6 +100,49 @@ void main() {
           ) !=
           false)
         'the equality window is centred on local time',
+      // A date with an offset starts at midnight in that offset:
+      // 2025-03-07+05:30 is 03-06T18:30Z, so its 14-hour window runs from
+      // 03-06T04:30Z to 03-08T08:30Z. Midnight here (00:00 on 03-06 is
+      // 05:00Z) falls inside; 04:00 on 03-08 (09:00Z) falls after. Centred
+      // on local midnight, the first gave false.
+      if (cmp(
+            '2025-03-07+05:30',
+            '2025-03-06T00:00:00',
+            TemporalComparator.equal,
+          ) !=
+          null)
+        'a date with an offset starts at midnight in that offset',
+      if (cmp(
+            '2025-03-07+05:30',
+            '2025-03-08T04:00:00',
+            TemporalComparator.equal,
+          ) !=
+          false)
+        'a date with an offset ends at midnight in that offset',
+    ],
+    // Apia skipped 2011-12-30. Java's lenient calendar reads that date as
+    // 2011-12-31 before comparing, so the two are equal; compared as
+    // written they were not.
+    if (zone == 'Pacific/Apia' &&
+        cmp('2011-12-30', '2011-12-31', TemporalComparator.equal) != true)
+      'a skipped date is read as the next day',
+    // Havana changes its clocks at midnight. A date's high edge is Java's
+    // Calendar.add(DATE, 1): the next day at the same time of day, so
+    // 2025-03-09 (which starts at 01:00, 05:00Z) ends at 05:00Z on 03-10,
+    // and its window at 19:00Z. 2018-11-03 ends at 04:00Z on 11-04, when
+    // midnight repeated, and its window at 18:00Z. Next midnight on the
+    // wall clock gave 04:00Z and 05:00Z. Both checked against HL7's Java.
+    if (zone == 'America/Havana') ...[
+      if (cmp('2025-03-09', '2025-03-10T19:00:00Z', TemporalComparator.equal) !=
+          null)
+        'a day that starts at 01:00 ends at 01:00 the next day',
+      if (cmp(
+            '2018-11-03',
+            '2018-11-04T18:00:01Z',
+            TemporalComparator.equal,
+          ) !=
+          false)
+        'a day before a repeated midnight ends at the first midnight',
     ],
     // The machine's own zone data decides a historic offset. Ubuntu's
     // tzdata gives Amsterdam +1:19:32 on 1920-07-01 (12:00 there is
@@ -90,6 +162,17 @@ void main() {
             true)
           'a local offset keeps its seconds ($shift s)',
     ],
+    // Kwajalein repeated 23 hours on 1969-09-30. Java reads 12:00 that day
+    // as its second time, 1969-10-01T00:00Z; looking only 3 hours either
+    // side found the first, 01:00Z.
+    if (zone == 'Pacific/Kwajalein' &&
+        cmp(
+              '1969-09-30T12:00:00',
+              '1969-09-30T23:59:00Z',
+              TemporalComparator.greaterThan,
+            ) !=
+            true)
+      'a day-long repeat',
   ];
   stdout.writeln(wrong.isEmpty ? 'ok' : wrong.join('; '));
 }

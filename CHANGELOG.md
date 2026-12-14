@@ -16,16 +16,26 @@
   An offset keeps its minutes (`+05:30` + 1 hour came back `+05:00`).
 - An offset after a date or month (R5 and R6 allow `2025-03-07+05:30`)
   is read and kept; it was read only after a `T`, so `+ 1 day` dropped
-  it. It moves no date when comparing.
+  it. It moves no date when comparing, but the date starts at midnight
+  at that offset, so `=`'s 14-hour window against a time with no offset
+  is centred there (it was centred on local midnight).
 - Comparing: an offset is applied exactly (a value at `-03:30` was moved
   by 4:30), and a time with no offset is the machine's local time, as in
   HL7's Java engine (FHIRPath N1 6.1 leaves the default offset to the
   implementation); it was taken as UTC, and `=`'s 14-hour window was
-  centred there. As in Java, a date's window is centred on local
-  midnight, a skipped hour reads an hour later, and a repeated hour reads
-  as standard time. A historic offset keeps its seconds, as the
-  machine's zone data gives them. A fraction of a second compares as a decimal
-  (`.1000000001` was after `.2`; 20 digits threw).
+  centred there. As in Java: a time or date with no offset is read back
+  through the machine's zone before comparing, so a time the clocks skip
+  reads later by the gap (02:00 on 2025-03-09 in New York `=` 03:00) and
+  a skipped date reads as the next day (Apia 2011-12-30 `=` 2011-12-31);
+  a time they repeat reads as its second occurrence (a repeat up to a
+  day long); `=` and `~` then compare two values that both lack an
+  offset field by field; a date's window is centred on local midnight;
+  a window's high edge moves the moment for a second or minute, and for
+  a day, month or year keeps the time of day, so a day whose midnight
+  the clocks skip or repeat ends where Java ends it (Havana 2025-03-09,
+  Sao Paulo 2018-11-04 were an hour out). A historic offset keeps its
+  seconds, as the machine's zone data gives them. A fraction of a second
+  compares as a decimal (`.1000000001` was after `.2`; 20 digits threw).
 - `toDate()` of a dateTime with an offset straight after the date or
   month (R5, R6) gives its date; it gave empty.
 - Tested with fhir_r4 0.15.4 and fhir_r4_path 0.15.1.

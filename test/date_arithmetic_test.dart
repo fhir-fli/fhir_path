@@ -50,7 +50,13 @@ Future<void> main() async {
     expect(SystemDateTime.parse('2025-03Z')!.toDateTimeString(), '2025-03Z');
   });
 
-  for (final zone in ['America/New_York', 'Europe/Amsterdam']) {
+  for (final zone in [
+    'America/New_York',
+    'Europe/Amsterdam',
+    'Pacific/Kwajalein',
+    'Pacific/Apia',
+    'America/Havana',
+  ]) {
     test(
       'a time with no offset is local (run in $zone time)',
       () async {
