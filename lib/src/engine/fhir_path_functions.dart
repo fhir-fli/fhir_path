@@ -1979,9 +1979,8 @@ class FhirPathFunctions {
           // contained (InstanceValidator.ValidatorHostServices), and falls
           // back to %rootResource. A Bundle rule resolving an entry's
           // `#id` looked in the Bundle and found nothing.
-          final root = execContext.rootResource;
           final holder =
-              (root == null ? null : _containingResource(root, item)) ?? root;
+              engine.containingResource(item) ?? execContext.rootResource;
           final contained =
               holder?.getChildrenByName('contained') ?? const <FhirNode>[];
           for (final c in contained) {
@@ -2013,40 +2012,6 @@ class FhirPathFunctions {
     }
 
     return result;
-  }
-
-  /// The resource holding [item] under [root]: the nearest resource above
-  /// it, or [item] itself, that is not held in a `contained` element, as
-  /// HL7's ValidatorHostServices.findContainingResource climbs to it
-  /// (`element.isResource() && element.getSpecial() != CONTAINED`; a
-  /// resource is CONTAINED when the element holding it is named
-  /// `contained`, Element.SpecialElement.fromProperty). Nodes have no
-  /// parent here, so this walks down from [root]. Null when [item] is not
-  /// in the tree under [root].
-  FhirNode? _containingResource(FhirNode root, FhirNode item) {
-    bool same(FhirNode a, FhirNode b) =>
-        identical(a, b) ||
-        // A JSON node is made afresh on each read; the JSON map it reads is
-        // not. (Equal scalars may share one object, so only maps count.)
-        (a is JsonNode &&
-            b is JsonNode &&
-            a.value is Map &&
-            identical(a.value, b.value));
-    FhirNode? search(FhirNode node, FhirNode holder) {
-      if (same(node, item)) return holder;
-      for (final name in node.listChildrenNames()) {
-        for (final child in node.getChildrenByName(name)) {
-          final found = search(
-            child,
-            child.isResource && name != 'contained' ? child : holder,
-          );
-          if (found != null) return found;
-        }
-      }
-      return null;
-    }
-
-    return search(root, root);
   }
 
   String? chompHash(String? theId) {

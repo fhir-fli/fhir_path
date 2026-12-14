@@ -228,7 +228,7 @@ void main() {
     Map<String, dynamic> device(String id) =>
         {'resourceType': 'Device', 'id': id};
 
-    test('a Bundle entry\'s reference finds the entry\'s contained', () async {
+    test("a Bundle entry's reference finds the entry's contained", () async {
       final engine = await FHIRPathEngine.create(
         _TypedStubWorkerContext(),
         _TypeFromString(),
@@ -256,7 +256,7 @@ void main() {
       expect(resolved.single.getChildByName('id')?.primitiveValue, 'd1');
     });
 
-    test('a contained resource\'s reference finds its container\'s', () async {
+    test("a contained resource's reference finds its container's", () async {
       final engine = await FHIRPathEngine.create(
         _TypedStubWorkerContext(),
         _TypeFromString(),
@@ -293,7 +293,56 @@ void main() {
       expect(resolved.map((n) => n.fhirType), ['Device']);
     });
 
-    test('another entry\'s contained resource is not found', () async {
+    test('the reference string and a canonical resolve the same way', () async {
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final bundle = JsonNode.resource(
+        {
+          'resourceType': 'Bundle',
+          'entry': [
+            {
+              'resource': {
+                'resourceType': 'Observation',
+                'contained': [device('d1')],
+                'device': {'reference': '#d1'},
+              },
+            },
+            {
+              'resource': {
+                'resourceType': 'Questionnaire',
+                'contained': [
+                  {'resourceType': 'ValueSet', 'id': 'vs1'},
+                ],
+                'item': [
+                  {'answerValueSet': '#vs1'},
+                ],
+              },
+            },
+          ],
+        },
+        elementTypes: {...types, '*.answerValueSet': 'canonical'},
+      );
+      final byString = await engine.evaluate(
+        bundle,
+        engine.parse('Bundle.entry.resource.device.reference.resolve()'),
+      );
+      expect(byString.map((n) => n.fhirType), ['Device']);
+      // children() hands out every child, as path steps do.
+      final byChildren = await engine.evaluate(
+        bundle,
+        engine.parse('Bundle.entry.resource.children().reference.resolve()'),
+      );
+      expect(byChildren.map((n) => n.fhirType), ['Device']);
+      final byCanonical = await engine.evaluate(
+        bundle,
+        engine.parse('Bundle.entry.resource.item.answerValueSet.resolve()'),
+      );
+      expect(byCanonical.map((n) => n.fhirType), ['ValueSet']);
+    });
+
+    test("another entry's contained resource is not found", () async {
       final engine = await FHIRPathEngine.create(
         _TypedStubWorkerContext(),
         _TypeFromString(),

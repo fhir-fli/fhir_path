@@ -3,11 +3,15 @@
 - `resolve()` of a `#id` reference looks in the contained resources of
   the resource holding the reference: the nearest resource above it that
   is not itself contained, as HL7's FHIRPathEngine.funcResolve
-  (org.hl7.fhir.core 7.0.2) finds it through
-  findContainingResource, falling back to `%rootResource`. A Bundle rule
-  such as `entry.resource.ofType(Observation).all(device.resolve()
-  .exists())` looked in the Bundle and found nothing (HL7's
-  bundle-resolve-deep test).
+  (org.hl7.fhir.core 7.0.2) finds it through findContainingResource,
+  falling back to `%rootResource`. A Bundle rule such as
+  `entry.resource.ofType(Observation).all(device.resolve().exists())`
+  looked in the Bundle and found nothing (HL7's bundle-resolve-deep
+  test). Nodes have no parent, so the engine notes, for each child it
+  hands out, the resource holding it (`containingResource`). A resource
+  reached through the host's resolve() holds what is read from it.
+  One limit: a single node object placed in two resources is taken to be
+  in the one it was last reached through.
 
 ## 0.15.12
 
