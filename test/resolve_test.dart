@@ -667,6 +667,20 @@ void main() {
           ['1'],
         );
       });
+      test('a parsed tree changed after a run', () async {
+        final node = engine.parse('Bundle.entry.resource.device');
+        expect(await run('Bundle.entry.resource.device'), ['Reference']);
+        await engine.evaluate(bundle, node);
+        var last = node;
+        while (last.inner != null) {
+          last = last.inner!;
+        }
+        last.inner = engine.parse('resolve()');
+        expect(
+          [for (final n in await engine.evaluate(bundle, node)) n.fhirType],
+          ['Device'],
+        );
+      });
       test('all', () async {
         expect(
           await run('Bundle.entry.resource.all(device.resolve().exists())'),

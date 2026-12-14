@@ -588,14 +588,13 @@ class FHIRPathEngine {
   /// ***************************************
   ///
   /// Whether [node] calls resolve() anywhere: only then are the holders of
-  /// children noted (ResourceHolders.noting).
+  /// children noted (ResourceHolders.noting). Read afresh each evaluation:
+  /// a parsed tree's fields are public and may be changed between runs.
   bool _callsResolve(ExpressionNode node) =>
-      _resolveIn[node] ??= node.function == FpFunction.Resolve ||
-          node.parameters.any(_callsResolve) ||
-          [node.inner, node.group, node.opNext]
-              .any((n) => n != null && _callsResolve(n));
-
-  final Expando<bool> _resolveIn = Expando('callsResolve');
+      node.function == FpFunction.Resolve ||
+      node.parameters.any(_callsResolve) ||
+      [node.inner, node.group, node.opNext]
+          .any((n) => n != null && _callsResolve(n));
 
   /// Evaluation with base and ExpressionNode
   Future<List<FhirNode>> evaluate(FhirNode? base, ExpressionNode node) async {
