@@ -52,12 +52,17 @@ Future<void> main() async {
     // highest precision in the partial (removing any decimal value off)
     // and then subtracting from the date/time value". 29 days is 0 months
     // and 45 days is 1. HL7's Java engine subtracts the days and then cuts
-    // the result, giving 2024-12, 2012, 2024-11 and 09:59.
+    // the result, giving 2024-12, 2012 and 2024-11; it cannot read a
+    // minute literal such as @2025-03-07T10:00. 500 ms at second precision
+    // is 0 seconds; Java gives 09:59:59Z.
     expect(await eval('@2025-01 - 29 days'), ['2025-01']);
     expect(await eval('@2014 - 23 months'), ['2013']);
     expect(await eval('@2025-01 - 45 days'), ['2024-12']);
     expect(await eval('@2025-03-07T10:00 - 30 seconds'), [
       matches('^2025-03-07T10:00'),
+    ]);
+    expect(await eval('@2025-03-07T10:00:00Z - 500 milliseconds'), [
+      '2025-03-07T10:00:00Z',
     ]);
   });
 
@@ -154,8 +159,9 @@ Future<void> main() async {
   }
 
   test('a fraction of a second compares as a decimal', () async {
-    // Joined into one integer, more digits counted for more, and 20 digits
-    // threw. R4 allows any number of digits.
+    // R4 allows any number of digits. The first check pins the decimal
+    // reading (0.15.13 got it right too). In 0.15.13, 20 digits threw with
+    // assertions on and compared false with them off.
     expect(
       await eval(
         '@2025-03-07T10:00:00.1000000001Z > @2025-03-07T10:00:00.2Z',

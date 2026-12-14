@@ -204,66 +204,21 @@ class SystemDateTime {
     );
   }
 
-  /// Adds [o] as HL7's Java engine does (FHIRPathEngine.dateAdd:
-  /// BaseDateTimeType.add, a GregorianCalendar), except for a value with an
-  /// offset, which adds on its own clock ([_plusOnWall]): N1 6.7 adds a day
-  /// "to the day component", and the value says which clock it is on.
-  /// Java adds in the machine's zone even then, so in New York
-  /// `@2025-03-08T20:00:00Z + 1 day` is 2025-03-09T19:00:00Z there (a
-  /// 23-hour day for a UTC value; measured with validator_cli, core 7.0.2);
-  /// here it is 20:00:00Z. A value with no offset adds in
-  /// the machine's zone, read as Java reads it ([_localOffsetSeconds]):
-  /// years and months keep the day or clamp it (N1 6.7), weeks and days keep
-  /// the time of day, hours and smaller move the moment; a result with a
-  /// time then carries the machine's offset, as Java writes it. In New York
-  /// `@2025-03-09T01:30:00 + 1 hour` is 2025-03-09T03:30:00-04:00 (this
-  /// gave 02:30, a time the clocks skip), and in Apia `@2011-12-29 + 1 day`
-  /// is 2011-12-31 (that day was skipped). Checked against HL7's Java
-  /// engine (validator_cli, core 7.0.2) in New York, Apia and Lord Howe.
-  SystemDateTime plus(TemporalDuration o) {
-    if (isUtc || timeZoneOffset != null || year == null) return _plusOnWall(o);
-    final extra = microsecond;
-    final micros =
-        extra == null ? 0 : int.parse(extra.padRight(3, '0').substring(0, 3));
-    final belowMicro =
-        extra != null && extra.length > 3 ? extra.substring(3) : '';
-    final start = DateTime.fromMicrosecondsSinceEpoch(
-      _lowEdgeUtcMs * Duration.microsecondsPerMillisecond + micros,
-    );
-    final dt = _calendarAdd(
-      start,
-      o.years * 12 + o.months,
-      o.weeks * 7 + o.days,
-      isUtc: false,
-    ).add(
-      Duration(
-        hours: o.hours,
-        minutes: o.minutes,
-        seconds: o.seconds,
-        milliseconds: o.milliseconds,
-        microseconds: o.microseconds,
-      ),
-    );
-    final offsetHours = dt.timeZoneOffset.inMinutes / Duration.minutesPerHour;
-    final stamp = hour != null;
-    return SystemDateTime(
-      year: dt.year,
-      month: month != null ? dt.month : null,
-      day: day != null ? dt.day : null,
-      hour: hour != null ? dt.hour : null,
-      minute: minute != null ? dt.minute : null,
-      second: second != null ? dt.second : null,
-      millisecond: millisecond != null ? dt.millisecond : null,
-      microsecond: extra != null
-          ? _keepFractionLength(
-              '${dt.microsecond.toString().padLeft(3, '0')}$belowMicro',
-              extra.length,
-            )
-          : null,
-      timeZoneOffset: stamp ? offsetHours : null,
-      isUtc: stamp && offsetHours == 0,
-    );
-  }
+  /// Adds [o] field by field on the value's own clock ([_plusOnWall]), as
+  /// FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14) 6.7 says, verbatim:
+  /// day "added to the day component", hour "added to the hour component,
+  /// with each 24 hour block counting as a calendar day". A value with no
+  /// offset is not on any machine's clock, so `@2025-03-08T12:00:00 + 24
+  /// hours` is `2025-03-09T12:00:00` in every zone and
+  /// `(@2025-03-07T10:00:00 + 0 days) = @2025-03-07T10:00:00` is true.
+  /// HL7's Java engine (FHIRPathEngine.dateAdd: BaseDateTimeType.add, a
+  /// GregorianCalendar; validator_cli, core 7.0.2) adds in the machine's
+  /// zone and writes the machine's offset, even on a value with an offset:
+  /// in New York it gives `2025-03-09T13:00:00-04:00` for the first, makes
+  /// the second empty, gives `2025-03-09T19:00:00Z` for
+  /// `@2025-03-08T20:00:00Z + 1 day` (20:00:00Z here), and in Apia
+  /// `@2011-12-29 + 1 day` is 2011-12-31 there (2011-12-30 here).
+  SystemDateTime plus(TemporalDuration o) => _plusOnWall(o);
 
   /// [digits] (a fraction's digits after the millisecond) cut back to
   /// [length], or to the last digit that is not zero if that is longer:

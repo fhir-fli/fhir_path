@@ -17,25 +17,27 @@ void main() {
       SystemDateTime.parse(value)!.plus(d).toDateTimeString();
   final wrong = <String>[
     if (zone == 'America/New_York') ...[
-      // Adding to a value with no offset runs in the machine's zone and the
-      // result carries its offset, as HL7's Java engine gives (validator_cli,
-      // core 7.0.2, TZ=America/New_York): an hour moves the moment, a day
-      // keeps the time of day. This moved the wall clock: 01:30 + 1 hour
-      // was 02:30, a time the clocks skip, and + 24 hours was + 1 day.
+      // Adding moves the value's own clock, field by field, as FHIRPath N1
+      // 6.7 says (hour: "added to the hour component, with each 24 hour
+      // block counting as a calendar day"); a value with no offset is on
+      // no machine's clock and gets no offset. HL7's Java engine
+      // (validator_cli, core 7.0.2, TZ=America/New_York) adds in the
+      // machine's zone: 03:30:00-04:00, 13:00:00-04:00, 12:00:00-04:00,
+      // 01:30:00-05:00 and 10:00:00-05:00.
       if (add('2025-03-09T01:30:00', TemporalDuration(hours: 1)) !=
-          '2025-03-09T03:30:00-04:00')
+          '2025-03-09T02:30:00')
         'an hour across the skipped hour',
       if (add('2025-03-08T12:00:00', TemporalDuration(hours: 24)) !=
-          '2025-03-09T13:00:00-04:00')
+          '2025-03-09T12:00:00')
         '24 hours across the skipped hour',
       if (add('2025-03-08T12:00:00', TemporalDuration(days: 1)) !=
-          '2025-03-09T12:00:00-04:00')
+          '2025-03-09T12:00:00')
         'a day across the skipped hour',
       if (add('2025-11-02T00:30:00', TemporalDuration(hours: 2)) !=
-          '2025-11-02T01:30:00-05:00')
+          '2025-11-02T02:30:00')
         'two hours into the repeated hour',
       if (add('2025-01-31T10:00:00', TemporalDuration(months: 1)) !=
-          '2025-02-28T10:00:00-05:00')
+          '2025-02-28T10:00:00')
         'a month, clamped, with no offset',
       // A value with an offset adds on its own clock and keeps its offset.
       // N1 6.7 adds a day to the day component; HL7's Java engine adds in
@@ -157,12 +159,13 @@ void main() {
     if (zone == 'Pacific/Apia') ...[
       if (cmp('2011-12-30', '2011-12-31', TemporalComparator.equal) != true)
         'a skipped date is read as the next day',
-      // Java (validator_cli, TZ=Pacific/Apia): the day after 2011-12-29 is
-      // 2011-12-31; this gave 2011-12-30, a day Apia skipped.
-      if (add('2011-12-29', TemporalDuration(days: 1)) != '2011-12-31')
+      // N1 6.7 adds to the day component: 2011-12-30, in every zone. HL7's
+      // Java engine (validator_cli, TZ=Pacific/Apia) gives 2011-12-31 and
+      // 2011-12-31T12:00:00+14:00, the day Apia skipped.
+      if (add('2011-12-29', TemporalDuration(days: 1)) != '2011-12-30')
         'a day across a skipped day',
       if (add('2011-12-29T12:00:00', TemporalDuration(hours: 24)) !=
-          '2011-12-31T12:00:00+14:00')
+          '2011-12-30T12:00:00')
         '24 hours across a skipped day',
     ],
     // Havana changes its clocks at midnight. A date's high edge is Java's

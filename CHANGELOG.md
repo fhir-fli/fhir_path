@@ -8,45 +8,52 @@
 - `convertsToDateTime()` and `toDateTime()` test the whole string with the
   Java reference's DATE_TIME_REGEX (it found a date anywhere in the
   string; `'2015T'.toDateTime()` gave a value). As in Java, only a
-  string, code or markdown converts (`toDateTime()` read a uri); another
-  type gives empty, not an error. `convertsToDateTime()` is false for a
-  date that does not exist (`'2025-02-30'`), as N1 5.5.5 says ("is not
-  convertible to a DateTime"); it was true while `toDateTime()` gave
-  empty. HL7's Java engine also says true there.
-- Date arithmetic: adding months or years ends on the month's last day
-  when it lacks the day (N1 6.7; `@2025-01-31 + 1 month` gave
-  2025-03-03). An amount finer than the value is first converted to the
-  value's precision, as N1 6.7.1 and 6.7.2 say, with N1's own example:
-  `@2016 + 365 days` is 2017 and `@2025-01 + 30 days` is 2025-02 (they
-  gave 2016 and 2025-01, as HL7's Java engine does). The conversion drops
-  what is left over toward zero, so `@2025-01 - 45 days` is 2024-12 and
-  `@2014 - 23 months` is 2013 (Java: 2024-11 and 2012). A Date takes only years, months,
-  weeks or days (N1 6.7.1); `@2025-03-07 + 24 hours` is an error (Java
-  adds the hours). A value with an offset adds on its own clock, and its
-  offset keeps its minutes (`+05:30` + 1 hour came back `+05:00`); Java
-  adds even these in the machine's zone, so in New York
-  `@2025-03-08T20:00:00Z + 1 day` is `19:00:00Z` there and `20:00:00Z`
-  here. A value with no offset adds as Java does: in the machine's zone,
-  weeks and days keeping the time of day and hours and smaller moving the
-  moment, and a result with a time carries the machine's offset. In New
-  York `@2025-03-09T01:30:00 + 1 hour` is `2025-03-09T03:30:00-04:00` (it
-  gave `03:30:00` with no offset), and `@2025-03-08T12:00:00 + 24 hours`
-  is `2025-03-09T13:00:00-04:00` (it gave `12:00:00`, the same as a day); in
-  Apia `@2011-12-29 + 1 day` is 2011-12-31. Because the result has an
-  offset, `(@2025-03-07T10:00:00 + 0 days) = @2025-03-07T10:00:00` is now
-  empty, as in Java (it was true). Checked against HL7's Java engine
-  (validator_cli, core 7.0.2) in 12 zones; the differences left are the
-  ones named here, `-00:00` (kept; Java writes `+00:00`), a fraction
-  (kept; Java cuts it to milliseconds), times Java cannot read, and
-  `(@2025-03-07 + 1 day) = @2025-03-08`, true here and empty in Java. A
-  fraction keeps its length (`.1234` + 1 ms is `.1244`; it was `.5240`). A resulting year outside 1-9999 is the engine's error (N1
-  6.7, year: "an error is thrown"), including an amount so large it
-  wrapped (`@2025-01-01 + 213503982 days` gave 2024-12-31); it was the
-  model's ArgumentError. Unchanged, and the same as Java: a UCUM 'd' or
-  'wk' adds and 'mo' or 'a' is an error, and a decimal number of seconds
-  is cut to whole seconds, as HL7's official tests (testPlusDate13-19)
-  expect, though N1 6.7 reads otherwise; adding to a Time is still an
-  error, though N1 6.7.1 allows it.
+  string, code or markdown converts; another type gives empty, not an
+  error. `convertsToDateTime()` is false for a date that does not exist
+  (`'2025-02-30'`), as N1 5.5.5 says ("is not convertible to a
+  DateTime"); it was true. HL7's Java engine also says true there. With
+  fhir_r4/r5/r6 0.16.0, `'2025-02-30'.toDateTime()` is empty; with 0.15.x
+  it is still the impossible `2025-02-30`, so use the 0.16.0 bindings.
+- Date arithmetic, as FHIRPath N1 6.7 says, where HL7's Java engine
+  (validator_cli, core 7.0.2) differs as noted:
+  - Adding months or years ends on the month's last day when it lacks the
+    day (`@2025-01-31 + 1 month` gave 2025-03-03; Java agrees).
+  - An amount finer than the value is first converted to the value's
+    precision, dropping what is left over toward zero (N1 6.7.1, 6.7.2,
+    with N1's own example): `@2016 + 365 days` is 2017, `@2025-01 + 30
+    days` is 2025-02, `@2025-01 - 45 days` is 2024-12, `@2014 - 23
+    months` is 2013. They gave 2016, 2025-01, 2024-11 and 2012, as Java
+    does.
+  - A Date takes only years, months, weeks or days (N1 6.7.1):
+    `@2025-03-07 + 24 hours` is an error (it gave 2025-03-08, as Java
+    does).
+  - Every value adds on its own clock, field by field (N1 6.7, hour:
+    "added to the hour component, with each 24 hour block counting as a
+    calendar day"); a value with no offset gets none, as before. Java
+    adds in the machine's zone and writes its offset: in New York it
+    gives `@2025-03-08T12:00:00 + 24 hours` as `2025-03-09T13:00:00-04:00`
+    (`12:00:00` here) and `@2025-03-08T20:00:00Z + 1 day` as `19:00:00Z`
+    (`20:00:00Z` here); in Apia `@2011-12-29 + 1 day` is 2011-12-31 in
+    Java (2011-12-30 here).
+  - An offset keeps its minutes (`+05:30` + 1 hour came back `+05:00`).
+  - A fraction keeps its length (`.1234` + 1 ms is `.1244`; it was
+    `.5240`).
+  - A resulting year outside 1-9999 is the engine's error (N1 6.7, year:
+    "an error is thrown"), including an amount so large it wrapped
+    (`@2025-01-01 + 213503982 days` gave 2024-12-31); it was the model's
+    ArgumentError. Java gives `@0001-01-01 - 1 day` as 0001-12-31 (the
+    year before year 1) and goes past 9999.
+  - Unchanged, and the same as Java: a UCUM 'd' or 'wk' adds and 'mo' or
+    'a' is an error, and a decimal number of seconds is cut to whole
+    seconds, as HL7's official tests (testPlusDate13-19) expect, though
+    N1 6.7 reads otherwise. Adding to a Time is still an error, though
+    N1 6.7.1 allows it (Java errors too).
+- `lowBoundary(14)` and `highBoundary(14)` end at the seconds, as HL7's
+  official tests LowBoundaryDateTimeSecond and HighBoundaryDateTimeSecond
+  expect (`@2014-01-01T08:05+08:00.lowBoundary(14)` is
+  `2014-01-01T08:05:00+08:00`). They cut after the minutes' colon, as
+  Java does, giving `2014-01-01T08:05:+08:00`, which fhir_r4 0.16.0
+  refuses.
 - An offset after a date or month (R5 and R6 allow `2025-03-07+05:30`)
   is read and kept; it was read only after a `T`, so `+ 1 day` dropped
   it. It moves no date when comparing, but the date starts at midnight
@@ -67,8 +74,18 @@
   a day, month or year keeps the time of day, so a day whose midnight
   the clocks skip or repeat ends where Java ends it (Havana 2025-03-09,
   Sao Paulo 2018-11-04 were an hour out). A historic offset keeps its
-  seconds, as the machine's zone data gives them. A fraction of a second
-  compares as a decimal (`.1000000001` was after `.2`; 20 digits threw).
+  seconds, as the machine's zone data gives them. A fraction of 20 digits
+  compares as a decimal (it threw with assertions on and compared false
+  with them off).
+- Other differences from Java found in 12 zones, kept here: before
+  1582-10-15 Java uses the Julian calendar (`@1582-10-10 = @1582-10-20`
+  is true there); comparing a time with no offset in year 0001 with one
+  in UTC, Java's answer is reversed in Lord Howe, Kwajalein and Apia;
+  in Amsterdam `@1920-07-01T12:00:00 <= @1920-07-01T10:40:28Z` is false
+  in Java and true here (a historic offset with seconds); `@2025T + 366 days` is a dateTime here and a date in Java;
+  `-00:00` is kept (Java writes `+00:00`); a fraction past milliseconds
+  is kept (Java cuts it); and Java cannot read some times this reads,
+  such as `@2025-03-07T10:00`.
 - `toDate()` of a dateTime with an offset straight after the date or
   month (R5, R6) gives its date; it gave empty.
 - Tested with fhir_r4 0.16.0 and fhir_r4_path 0.16.0.

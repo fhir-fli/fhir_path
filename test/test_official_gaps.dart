@@ -1355,6 +1355,13 @@ Future<void> testOfficialGaps() async {
   });
 
   group('official-LowBoundary', () {
+    test('LowBoundaryDateTimeSecond', () async {
+      expect(
+        await eval(patient1, '@2014-01-01T08:05+08:00.lowBoundary(14)'),
+        ['2014-01-01T08:05:00+08:00'],
+      );
+    });
+
     test('LowBoundaryDecimal1', () async {
       expect(
         await eval(patient1, '1.587.lowBoundary(6)'),
@@ -1547,6 +1554,13 @@ Future<void> testOfficialGaps() async {
   });
 
   group('official-HighBoundary', () {
+    test('HighBoundaryDateTimeSecond', () async {
+      expect(
+        await eval(patient1, '@2014-01-01T08:05-05:00.highBoundary(14)'),
+        ['2014-01-01T08:05:59-05:00'],
+      );
+    });
+
     test('HighBoundaryDecimal1', () async {
       expect(
         await eval(patient1, '1.587.highBoundary(2)'),

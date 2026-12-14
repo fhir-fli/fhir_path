@@ -48,7 +48,7 @@ Future<void> testBasicTypes() async {
 
     // A date literal's constant is its text, as for DateTime below. These
     // compared it with a FhirDate, which was equal only because fhir_r4's
-    // parser read the date out of '@2015-02-04'; fhir_r4 0.15.4 reads a
+    // parser read the date out of '@2015-02-04'; fhir_r4 0.16.0 reads a
     // string whole, and '@2015-02-04' is not a date.
     test('Date', () async {
       final node1 = testEngine.parse('@2015-02-04');

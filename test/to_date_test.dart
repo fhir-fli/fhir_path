@@ -91,8 +91,9 @@ Future<void> main() async {
 
   test('a date that does not exist does not convert to a DateTime', () async {
     // N1 5.5.5 convertsToDateTime(): false if the string "is not
-    // convertible to a DateTime". It was true, while toDateTime() gave
-    // empty (HL7's Java engine also says true: it tests only the regex).
+    // convertible to a DateTime". With fhir_r4 0.15.3 it was true and
+    // toDateTime() gave the impossible 2025-02-30; with 0.16.0 toDateTime()
+    // gives empty. HL7's Java engine says true: it tests only the regex.
     for (final s in ['2025-02-30', '2025-02-29T10:00:00Z']) {
       expect(await eval(null, "'$s'.toDateTime()"), isEmpty, reason: s);
       expect(
