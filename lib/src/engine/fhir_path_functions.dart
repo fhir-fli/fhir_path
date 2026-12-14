@@ -2613,7 +2613,8 @@ class FhirPathFunctions {
   /// The Java reference's RegexConstants.DATE_TIME_REGEX
   /// (hapifhir/org.hl7.fhir.core master, read 2026-12-13), anchored as its
   /// String.matches is. convertsToDateTime and toDateTime both test a
-  /// string with it, so the two agree ('2015T' is neither).
+  /// string with it ('2015T' is neither). toDateTime also needs a real
+  /// date-time: '2015-02-30' converts but gives empty, in Java too.
   static final RegExp _javaDateTimeRegex = RegExp(
     '^([0-9]([0-9]([0-9][1-9]|[1-9]0)|[1-9]00)|[1-9]000)'
     '(-(0[1-9]|1[0-2])(-(0[1-9]|[1-2][0-9]|3[0-1])'
@@ -2690,15 +2691,27 @@ class FhirPathFunctions {
     if (value == null) return null;
     final type = item.fhirType;
     if (type == 'dateTime' || type == 'instant') {
-      final t = value.indexOf('T');
-      final part = t < 0 ? value : value.substring(0, t);
-      return _isFhirPathDate(part) ? part : null;
+      // The date before a time or an offset. R5 and R6 allow an offset
+      // straight after a date or month (2025-03-07+05:30, 2025-03Z); cut
+      // only at `T`, such a value gave no date.
+      for (final length in [10, 7, 4]) {
+        if (value.length < length) continue;
+        final rest = value.substring(length);
+        if (rest.isEmpty || _afterDate.hasMatch(rest)) {
+          final part = value.substring(0, length);
+          return _isFhirPathDate(part) ? part : null;
+        }
+      }
+      return null;
     }
     if (type == 'date' || _javaStringTypeNames.contains(type)) {
       return _isFhirPathDate(value) ? value : null;
     }
     return null;
   }
+
+  /// What may follow the date part of a dateTime: a time, or an offset.
+  static final RegExp _afterDate = RegExp(r'^(T|Z$|[+-][0-9]{2}:[0-9]{2}$)');
 
   /// FHIRPathDates.isDate: YYYY, YYYY-MM or YYYY-MM-DD, year from 1, a
   /// month 1-12 and a day the month has.

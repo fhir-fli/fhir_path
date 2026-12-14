@@ -86,7 +86,7 @@ class SystemDateTime {
   // dateTime regex allows `2025-03-07+05:30` and `2025-03Z`
   // (profiles-types.json). It was read only after
   // a `T`, so arithmetic on such a value dropped it. On a date it moves
-  // nothing ([_offsetMinutes], [hasTimezone]), as in fhir_r5's model.
+  // nothing ([_offsetSeconds], [hasTimezone]), as in fhir_r5's model.
   static final RegExp _exp = RegExp(
     r'(?<year>[0-9]{4})(-(?<month>0[1-9]|1[0-2])(-(?<day>0[1-9]|[1-2][0-9]|3[0-1])(T((?<hour>[01][0-9]|2[0-3])(:(?<minute>[0-5][0-9])(:(?<second>[0-5][0-9]|60)(\.(?<fraction>[0-9]+))?)?)?)?)?)?(?<timezone>Z|(\+|-)([0-1][0-9]|2[0-3])(:[0-5][0-9])?)?)?',
   );
@@ -301,17 +301,14 @@ class SystemDateTime {
       }
     }
     if (lhs.millisecond != null || rhs.millisecond != null) {
-      final lhsMs = lhs.millisecond == null || lhs.millisecond == 0
-          ? '000'
-          : lhs.millisecond!.toString().padLeft(3, '0');
-      final rhsMs = rhs.millisecond == null || rhs.millisecond == 0
-          ? '000'
-          : rhs.millisecond!.toString().padLeft(3, '0');
-      final lhsUs = lhs.microsecond?.padRight(6, '0') ?? '000000';
-      final rhsUs = rhs.microsecond?.padRight(6, '0') ?? '000000';
-      final lhsPartial = int.parse('$lhsMs$lhsUs');
-      final rhsPartial = int.parse('$rhsMs$rhsUs');
-      return lhsPartial.compareTo(rhsPartial);
+      // Seconds and their fraction are one decimal (N1 6.1, "decimal
+      // equality semantics"): the digits compared padded to one length.
+      // Joined and parsed as an int, more digits counted for more
+      // (.1000000001 > .2) and 20 digits threw a FormatException.
+      final a = lhs._fractionDigits;
+      final b = rhs._fractionDigits;
+      final length = a.length > b.length ? a.length : b.length;
+      return a.padRight(length, '0').compareTo(b.padRight(length, '0'));
     }
     return 0;
   }
@@ -335,45 +332,70 @@ class SystemDateTime {
     }
   }
 
-  /// The minutes to take off this value's clock to reach UTC. A time with
-  /// no offset is the machine's local time: the Java reference compares the
-  /// `Date` it parsed in the default zone (FHIRPathEngine
-  /// .compareDateTimeElements), and FHIRPath N1 (hl7.org/fhirpath/N1, read
-  /// 2026-12-13), 6.1 Equality, verbatim: "In the simplest case, it's the
-  /// timezone offset of the local server." This took it as UTC, and
-  /// fhir_r4's FhirDateTime as local, so the two disagreed. The local
-  /// instant comes from DateTime(...).toUtc(): a time in the hour skipped
-  /// when clocks go forward reads as Dart (and Java's lenient calendar)
-  /// reads it, an hour later. A date alone is not moved.
-  int get _offsetMinutes {
+  /// The seconds to take off this value's clock to reach UTC. A time with
+  /// no offset is read as the machine's local time. FHIRPath N1
+  /// (hl7.org/fhirpath/N1, read 2026-12-13), 6.1 Equality, verbatim: "For
+  /// DateTime values that do not have a timezone offsets, whether or not to
+  /// provide a default timezone offset is a policy decision. In the
+  /// simplest case, no default timezone offset is provided, but some
+  /// implementations may use the client's or the evaluating system's
+  /// timezone offset." The Java reference uses the evaluating system's: it
+  /// compares the `Date` it parsed in the default zone
+  /// (FHIRPathEngine.compareDateTimeElements, couldBeTheSameTime), as
+  /// fhir_r4's FhirDateTime does. This took it as UTC, so the two
+  /// disagreed. The local instant comes from DateTime(...).toUtc(): a time
+  /// in the hour skipped when clocks go forward reads as Dart (and Java's
+  /// lenient calendar) reads it, an hour later. In seconds, since a
+  /// historic zone's offset can have them (Amsterdam 1920: +1:19:32). A
+  /// date alone is not moved.
+  int get _offsetSeconds {
     if (hour == null || isUtc) return 0;
-    if (timeZoneOffset != null) return (timeZoneOffset! * 60).round();
-    final parts = [
-      year ?? 0,
-      month ?? 1,
-      day ?? 1,
-      hour!,
-      minute ?? 0,
-      second ?? 0,
-    ];
-    final wall = DateTime.utc(
-      parts[0],
-      parts[1],
-      parts[2],
-      parts[3],
-      parts[4],
-      parts[5],
-    );
-    final local = DateTime(
-      parts[0],
-      parts[1],
-      parts[2],
-      parts[3],
-      parts[4],
-      parts[5],
-    ).toUtc();
-    return wall.difference(local).inMinutes;
+    if (timeZoneOffset != null) return (timeZoneOffset! * 3600).round();
+    return _localOffsetSeconds(hour!);
   }
+
+  /// The machine zone's offset, in seconds, at this value's wall clock
+  /// with [atHour]. Read as HL7's Java parser reads a value with no offset
+  /// (BaseDateTimeType.parse: the fields set on a GregorianCalendar in the
+  /// default zone): a time the clocks skip is read an hour later, as Dart
+  /// reads it (02:30 on 2025-03-09 in New York is 07:30Z in both); a time
+  /// the clocks repeat is read as its second, standard-time occurrence
+  /// (01:30 on 2025-11-02 is 06:30Z in Java; Dart's DateTime takes the
+  /// first, 05:30Z).
+  int _localOffsetSeconds(int atHour) {
+    final y = year ?? 0;
+    final mo = month ?? 1;
+    final d = day ?? 1;
+    final mi = minute ?? 0;
+    final sec = second ?? 0;
+    final first = DateTime(y, mo, d, atHour, mi, sec);
+    final wall = DateTime.utc(y, mo, d, atHour, mi, sec);
+    var chosen = first;
+    for (final near in [
+      first.add(const Duration(hours: 3)),
+      first.subtract(const Duration(hours: 3)),
+    ]) {
+      final candidate = DateTime.fromMillisecondsSinceEpoch(
+        wall.subtract(near.timeZoneOffset).millisecondsSinceEpoch,
+      );
+      final sameClock = candidate.year == first.year &&
+          candidate.month == first.month &&
+          candidate.day == first.day &&
+          candidate.hour == atHour &&
+          candidate.minute == mi &&
+          candidate.second == first.second;
+      if (sameClock && first.hour == atHour && candidate.isAfter(chosen)) {
+        chosen = candidate;
+      }
+    }
+    return wall.difference(chosen.toUtc()).inSeconds;
+  }
+
+  /// The fraction of a second as its digits, trailing zeros dropped: the
+  /// millisecond's three, then any after them.
+  String get _fractionDigits =>
+      '${(millisecond ?? 0).toString().padLeft(3, '0')}${microsecond ?? ''}'
+          .replaceFirst(RegExp(r'0+$'), '');
 
   /// Whether this value carries an explicit timezone (a numeric offset or
   /// `Z`).
@@ -393,9 +415,13 @@ class SystemDateTime {
       second ?? 0,
       millisecond ?? 0,
     );
-    final offsetMs = hour == null
-        ? 0
-        : ((timeZoneOffset ?? 0) * Duration.millisecondsPerHour).round();
+    // A value with no offset centred on its local moment, as Java's
+    // getValue().getTime() is (a date at local midnight); the ±14 hours
+    // are added around that. A date with an offset (R5, R6) is not moved.
+    final seconds = hour == null && !isUtc && timeZoneOffset == null
+        ? _localOffsetSeconds(0)
+        : _offsetSeconds;
+    final offsetMs = seconds * Duration.millisecondsPerSecond;
     return naive.millisecondsSinceEpoch - offsetMs;
   }
 
@@ -482,13 +508,13 @@ class SystemDateTime {
       return _couldBeTheSameTime(lhsParsed, rhsParsed) ? null : false;
     }
 
-    // The offset in whole minutes: hours and `% 1` took -03:30 back by
+    // The offset in whole seconds: hours and `% 1` took -03:30 back by
     // 4:30, since Dart's % is never negative.
     final lhs = lhsParsed.plus(
-      TemporalDuration(minutes: -lhsParsed._offsetMinutes),
+      TemporalDuration(seconds: -lhsParsed._offsetSeconds),
     );
     final rhs = rhsParsed.plus(
-      TemporalDuration(minutes: -rhsParsed._offsetMinutes),
+      TemporalDuration(seconds: -rhsParsed._offsetSeconds),
     );
 
     return _comparatorResult(comparator, lhs._compareWithPrecision(rhs));

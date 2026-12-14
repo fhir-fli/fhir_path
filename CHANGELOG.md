@@ -17,10 +17,17 @@
 - An offset after a date or month (R5 and R6 allow `2025-03-07+05:30`)
   is read and kept; it was read only after a `T`, so `+ 1 day` dropped
   it. It moves no date when comparing.
-- Comparing: an offset is applied in whole minutes (a value at `-03:30`
-  was moved by 4:30), and a time with no offset is the machine's local
-  time, as in HL7's Java engine and FHIRPath N1 6.1 ("the timezone offset
-  of the local server"); it was taken as UTC.
+- Comparing: an offset is applied exactly (a value at `-03:30` was moved
+  by 4:30), and a time with no offset is the machine's local time, as in
+  HL7's Java engine (FHIRPath N1 6.1 leaves the default offset to the
+  implementation); it was taken as UTC, and `=`'s 14-hour window was
+  centred there. As in Java, a date's window is centred on local
+  midnight, a skipped hour reads an hour later, and a repeated hour reads
+  as standard time. A historic offset keeps its seconds, as the
+  machine's zone data gives them. A fraction of a second compares as a decimal
+  (`.1000000001` was after `.2`; 20 digits threw).
+- `toDate()` of a dateTime with an offset straight after the date or
+  month (R5, R6) gives its date; it gave empty.
 - Tested with fhir_r4 0.15.4 and fhir_r4_path 0.15.1.
 
 ## 0.15.13

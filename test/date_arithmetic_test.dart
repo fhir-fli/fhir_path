@@ -50,19 +50,43 @@ Future<void> main() async {
     expect(SystemDateTime.parse('2025-03Z')!.toDateTimeString(), '2025-03Z');
   });
 
-  test(
-    'a time with no offset is local (run in New York time)',
-    () async {
-      final result = await Process.run(
-        Platform.resolvedExecutable,
-        ['run', 'test/tz_probe.dart'],
-        environment: {'TZ': 'America/New_York'},
-      );
-      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
-      expect(result.stdout.toString().trim(), 'ok');
-    },
-    // A child `dart run` compiles the package first; under a full suite
-    // that can take more than the 30 s default.
-    timeout: const Timeout(Duration(minutes: 5)),
-  );
+  for (final zone in ['America/New_York', 'Europe/Amsterdam']) {
+    test(
+      'a time with no offset is local (run in $zone time)',
+      () async {
+        final result = await Process.run(
+          Platform.resolvedExecutable,
+          ['run', 'test/tz_probe.dart'],
+          environment: {'TZ': zone},
+        );
+        expect(
+          result.exitCode,
+          0,
+          reason: '${result.stdout}${result.stderr}',
+        );
+        expect(result.stdout.toString().trim(), 'ok');
+      },
+      // A child `dart run` compiles the package first; under a full suite
+      // that can take more than the 30 s default.
+      timeout: const Timeout(Duration(minutes: 5)),
+    );
+  }
+
+  test('a fraction of a second compares as a decimal', () async {
+    // Joined into one integer, more digits counted for more, and 20 digits
+    // threw. R4 allows any number of digits.
+    expect(
+      await eval(
+        '@2025-03-07T10:00:00.1000000001Z > @2025-03-07T10:00:00.2Z',
+      ),
+      ['false'],
+    );
+    expect(
+      await eval(
+        '@2025-03-07T10:00:00.12345678901234567890Z = '
+        '@2025-03-07T10:00:00.1234567890123456789Z',
+      ),
+      ['true'],
+    );
+  });
 }
