@@ -1,3 +1,13 @@
+## 0.15.14
+
+- `toDate()` and `convertsToDate()` as FHIRPath N1 5.5.4 and HL7's
+  FHIRPathEngine (asFHIRPathDate): a string converts only in the form
+  YYYY[-MM[-DD]] and only for a real date (`'2025-03-07'.toDate()` gave a
+  DateTime, and `'x2025y'.convertsToDate()` was true); a dateTime or instant
+  gives its date part; another type gives empty, not an error.
+- `convertsToDateTime()` tests the whole string with the Java reference's
+  DATE_TIME_REGEX (it found a date anywhere in the string).
+
 ## 0.15.13
 
 - `resolve()` of a `#id` reference looks in the contained resources of
