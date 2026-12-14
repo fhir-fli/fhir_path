@@ -1,21 +1,29 @@
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/fhir_path.dart';
+import 'package:fhir_r4/fhir_r4.dart' as r4;
+import 'package:fhir_r4_path/fhir_r4_path.dart' as r4p;
 import 'package:test/test.dart';
 
 import 'support/stub_model.dart';
 
-/// `value` on a primitive is its text, as a FHIR string. HL7's models give
-/// every primitive this property though its JSON has no `value` key
-/// (org.hl7.fhir.r4b.model PrimitiveType.getProperty, org.hl7.fhir.core
-/// 7.0.2: `new StringType(getValueAsString())`). Every expected result here
+/// `value` on a primitive is its text, as a FHIR string, when it has text.
+/// HL7's validator reads JSON into its element model, which gives this
+/// property though the JSON has no `value` key (org.hl7.fhir.core 7.0.2,
+/// org.hl7.fhir.r5.elementmodel Element.getProperty, line 426:
+/// `!Utilities.noString(value)`, then `new StringType(value)`). Every
+/// expected result here
 /// was measured with validator_cli 7.0.2's `fhirpath` command on the same
 /// Patient (R4). Before the fix each of these found nothing: HL7's
 /// validator picks a slice by a primitive pattern with
 /// `where(value = '…')`, so no entry ever matched such a slice.
 void main() {
-  final patient = JsonNode.resource({
+  final patientJson = <String, dynamic>{
     'resourceType': 'Patient',
     'id': 'p',
+    'text': {
+      'status': 'generated',
+      'div': '<div xmlns="http://www.w3.org/1999/xhtml">hi</div>',
+    },
     'active': true,
     'gender': 'male',
     'birthDate': '2000-01-01',
@@ -24,7 +32,8 @@ void main() {
         'given': ['A', 'B'],
       },
     ],
-  });
+  };
+  final patient = JsonNode.resource(patientJson);
 
   Future<List<FhirNode>> eval(String expression) async {
     final engine = await FHIRPathEngine.create(StubWorkerContext());
@@ -44,6 +53,21 @@ void main() {
   test('the text is a FHIR string', () async {
     final value = await eval('birthDate.value');
     expect([for (final n in value) n.fhirType], ['string']);
+  });
+
+  // JSON does not say a div is xhtml: untyped, a JsonNode reads it as a
+  // string, as its documentation says, so it is typed here by a table.
+  test('a narrative div has no value', () async {
+    final typedDiv = JsonNode.resource(
+      patientJson,
+      elementTypes: const {'*.div': 'xhtml'},
+    );
+    final engine = await FHIRPathEngine.create(StubWorkerContext());
+    final result = await engine.evaluate(
+      typedDiv,
+      engine.parse('text.div.value.exists()'),
+    );
+    expect([for (final n in result) n.primitiveValue], ['false']);
   });
 
   test('the value of that string is the same text', () async {
@@ -98,6 +122,32 @@ void main() {
       // `name.family.exists()` true and `name.family.value.exists()` false).
       expect(await on('name.family.exists()'), ['true']);
       expect(await on('name.family.value.exists()'), ['false']);
+    });
+  });
+
+  group('on the typed R4 model', () {
+    final typed = r4.Patient.fromJson(patientJson);
+
+    Future<List<FhirNode>> evalTyped(String expression) async {
+      final engine = await FHIRPathEngine.create(r4p.WorkerContext());
+      return engine.evaluate(typed, engine.parse(expression));
+    }
+
+    test("a primitive's value is its text, a FHIR string", () async {
+      final value = await evalTyped('birthDate.value');
+      expect([for (final n in value) n.primitiveValue], ['2000-01-01']);
+      expect([for (final n in value) n.fhirType], ['string']);
+      final isSystem = await evalTyped('birthDate.value is System.String');
+      expect([for (final n in isSystem) n.primitiveValue], ['false']);
+      final match = await evalTyped("name.given.where(value = 'A').exists()");
+      expect([for (final n in match) n.primitiveValue], ['true']);
+    });
+
+    // An xhtml element keeps its content apart from `value` (Element.java
+    // 7.0.2, line 290); measured: HL7 gives `text.div.value.exists()` false.
+    test('a narrative div has no value', () async {
+      final div = await evalTyped('text.div.value.exists()');
+      expect([for (final n in div) n.primitiveValue], ['false']);
     });
   });
 }

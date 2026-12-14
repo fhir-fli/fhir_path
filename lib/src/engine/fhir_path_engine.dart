@@ -1837,7 +1837,9 @@ class FHIRPathEngine {
             result.add(v);
           }
         }
-      } else if (name == 'value' && item.isPrimitive) {
+      } else if (name == 'value' &&
+          item.isPrimitive &&
+          item.fhirType != 'xhtml') {
         // A primitive's `value` is its text, as a FHIR string, when it has
         // text: HL7's element model, org.hl7.fhir.core 7.0.2
         // Element.getProperty (line 426): `if (isPrimitive() && (hash ==
@@ -1847,7 +1849,11 @@ class FHIRPathEngine {
         // `name.given.where(value = 'A').exists()` true, and
         // `birthDate.value is System.String` false. HL7's validator picks a
         // slice by a primitive pattern with `where(value = '…')`
-        // (InstanceValidator 7.0.2, line 6831).
+        // (InstanceValidator 7.0.2, line 6831). An xhtml element keeps its
+        // content apart from `value` (Element.java 7.0.2, line 290:
+        // `hasValue` is `isXhtml() ? xhtml != null : value != null`), so
+        // Narrative.div has no `value`: validator_cli 7.0.2 gives
+        // `text.div.value.exists()` false.
         final text = item.primitiveValue;
         if (text != null && text.isNotEmpty) {
           result.add(fpContext.factory.string(text, disallowExtensions: false));

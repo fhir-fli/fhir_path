@@ -9,7 +9,11 @@
   `name.given.where(value = 'A').exists()` is true. This engine found
   nothing, so a slice HL7's validator picks with `where(value = '…')`
   (InstanceValidator 7.0.2, line 6831) matched no entry. `children()` and
-  `descendants()` still leave `value` out, as HL7's do.
+  `descendants()` still leave `value` out, as HL7's do. Narrative's div
+  (type xhtml) has no `value`: HL7's element model keeps its content
+  apart (Element.java 7.0.2, line 290), and validator_cli gives
+  `text.div.value.exists()` false. A JsonNode reads a div as xhtml only
+  when its element-type table says so; untyped, a div is a string.
 
 ## 0.15.13
 
