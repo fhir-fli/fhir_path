@@ -1,3 +1,21 @@
+## 0.15.14
+
+- `value` on a primitive is its text, as a FHIR string, as in HL7's
+  element model (org.hl7.fhir.core 7.0.2 Element.getProperty: a
+  primitive with text answers `value` with `new StringType(value)`). A
+  primitive with no text, or empty text, has no `value`. Measured with
+  validator_cli 7.0.2's `fhirpath` command: `birthDate.value` gives
+  `2000-01-01`, its type is FHIR.string, and
+  `name.given.where(value = 'A').exists()` is true. This engine found
+  nothing, so a slice HL7's validator picks with `where(value = '…')`
+  (InstanceValidator 7.0.2, line 6831) matched no entry. `children()` and
+  `descendants()` still leave `value` out, as HL7's do. Narrative's div
+  (type xhtml) has no `value`: validator_cli gives
+  `text.div.value.exists()` false (HL7's element model holds a div's
+  content as xhtml; its Element.setValue refuses xhtml, 7.0.2 lines
+  268 to 271). A JsonNode reads a div as xhtml only
+  when its element-type table says so; untyped, a div is a string.
+
 ## 0.15.13
 
 - `resolve()` of a `#id` reference looks in the contained resources of

@@ -3,7 +3,7 @@ description: >-
   Model-independent FHIRPath engine — a Dart port of the Java reference.
   Navigates any FHIR version through the FhirNode contract; bindings are
   fhir_r4/r5/r6_path.
-version: 0.15.13
+version: 0.15.14
 homepage: https://www.fhirfli.dev/
 repository: https://github.com/fhir-fli/fhir_path
 issue_tracker: https://github.com/fhir-fli/fhir_path/issues
@@ -38,7 +38,7 @@ dev_dependencies:
   # binding implements. Pub allows this cycle because it is a dev dependency
   # and fhir_r4 itself does not depend on this package — fhir_r4_path's
   # dependency on fhir_path resolves to the package being developed here.
-  fhir_r4: ^0.14.0
-  fhir_r4_path: ^0.14.0
+  fhir_r4: ^0.15.3
+  fhir_r4_path: ^0.15.0
   test: ^1.29.0
   very_good_analysis: ^10.0.0
