@@ -1,3 +1,14 @@
+## 0.15.13
+
+- `resolve()` of a `#id` reference looks in the contained resources of
+  the resource holding the reference: the nearest resource above it that
+  is not itself contained, as HL7's FHIRPathEngine.funcResolve
+  (org.hl7.fhir.core 7.0.2) finds it through
+  findContainingResource, falling back to `%rootResource`. A Bundle rule
+  such as `entry.resource.ofType(Observation).all(device.resolve()
+  .exists())` looked in the Bundle and found nothing (HL7's
+  bundle-resolve-deep test).
+
 ## 0.15.12
 
 - A function's parameters are evaluated on `$this`, as HL7's

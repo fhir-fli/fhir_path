@@ -1972,9 +1972,18 @@ class FhirPathFunctions {
           // p.getValues()) { if (t.equals(c.getIdBase())) { res = c;`).
           // getChildByName('contained') threw with more than one contained
           // resource, and a match answered the child's name as a string.
+          // The resource searched is the one holding the reference: HL7's
+          // funcResolve (org.hl7.fhir.core 7.0.2) asks
+          // hostServices.findContainingResource, which the validator
+          // answers by climbing to the first resource that is not itself
+          // contained (InstanceValidator.ValidatorHostServices), and falls
+          // back to %rootResource. A Bundle rule resolving an entry's
+          // `#id` looked in the Bundle and found nothing.
+          final root = execContext.rootResource;
+          final holder =
+              (root == null ? null : _containingResource(root, item)) ?? root;
           final contained =
-              execContext.rootResource?.getChildrenByName('contained') ??
-                  const <FhirNode>[];
+              holder?.getChildrenByName('contained') ?? const <FhirNode>[];
           for (final c in contained) {
             final id = c.getChildByName('id')?.primitiveValue;
             if (id != null && chompHash(s) == chompHash(id)) {
@@ -2004,6 +2013,40 @@ class FhirPathFunctions {
     }
 
     return result;
+  }
+
+  /// The resource holding [item] under [root]: the nearest resource above
+  /// it, or [item] itself, that is not held in a `contained` element, as
+  /// HL7's ValidatorHostServices.findContainingResource climbs to it
+  /// (`element.isResource() && element.getSpecial() != CONTAINED`; a
+  /// resource is CONTAINED when the element holding it is named
+  /// `contained`, Element.SpecialElement.fromProperty). Nodes have no
+  /// parent here, so this walks down from [root]. Null when [item] is not
+  /// in the tree under [root].
+  FhirNode? _containingResource(FhirNode root, FhirNode item) {
+    bool same(FhirNode a, FhirNode b) =>
+        identical(a, b) ||
+        // A JSON node is made afresh on each read; the JSON map it reads is
+        // not. (Equal scalars may share one object, so only maps count.)
+        (a is JsonNode &&
+            b is JsonNode &&
+            a.value is Map &&
+            identical(a.value, b.value));
+    FhirNode? search(FhirNode node, FhirNode holder) {
+      if (same(node, item)) return holder;
+      for (final name in node.listChildrenNames()) {
+        for (final child in node.getChildrenByName(name)) {
+          final found = search(
+            child,
+            child.isResource && name != 'contained' ? child : holder,
+          );
+          if (found != null) return found;
+        }
+      }
+      return null;
+    }
+
+    return search(root, root);
   }
 
   String? chompHash(String? theId) {

@@ -198,6 +198,7 @@ void main() {
         'subject': [
           StubNode(
             'Reference',
+            resource: false,
             children: {
               'reference': [StubNode('string', value: '#p2')],
             },
@@ -211,5 +212,119 @@ void main() {
     );
     expect(resolved.map((n) => n.fhirType), ['Patient']);
     expect(resolved.single.getChildByName('id')?.primitiveValue, 'p2');
+  });
+
+  group('a #id reference is looked up in the resource holding it', () {
+    // HL7's funcResolve (org.hl7.fhir.core 7.0.2) searches the contained
+    // resources of hostServices.findContainingResource(item): the nearest
+    // resource, climbing from the reference, that is not itself contained
+    // (InstanceValidator.ValidatorHostServices). From HL7's
+    // bundle-resolve-deep test (fhir-test-cases validator/), which HL7's
+    // validator passes.
+    const types = {
+      '*.device': 'Reference',
+      '*.generalPractitioner': 'Reference',
+    };
+    Map<String, dynamic> device(String id) =>
+        {'resourceType': 'Device', 'id': id};
+
+    test('a Bundle entry\'s reference finds the entry\'s contained', () async {
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final bundle = JsonNode.resource(
+        {
+          'resourceType': 'Bundle',
+          'entry': [
+            {
+              'resource': {
+                'resourceType': 'Observation',
+                'contained': [device('d1')],
+                'device': {'reference': '#d1'},
+              },
+            },
+          ],
+        },
+        elementTypes: types,
+      );
+      final resolved = await engine.evaluate(
+        bundle,
+        engine.parse('Bundle.entry.resource.device.resolve()'),
+      );
+      expect(resolved.map((n) => n.fhirType), ['Device']);
+      expect(resolved.single.getChildByName('id')?.primitiveValue, 'd1');
+    });
+
+    test('a contained resource\'s reference finds its container\'s', () async {
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final bundle = JsonNode.resource(
+        {
+          'resourceType': 'Bundle',
+          'entry': [
+            {
+              'resource': {
+                'resourceType': 'Observation',
+                'contained': [
+                  {
+                    'resourceType': 'Patient',
+                    'id': 'p1',
+                    'generalPractitioner': [
+                      {'reference': '#d1'},
+                    ],
+                  },
+                  device('d1'),
+                ],
+              },
+            },
+          ],
+        },
+        elementTypes: types,
+      );
+      final resolved = await engine.evaluate(
+        bundle,
+        engine.parse(
+          'Bundle.entry.resource.contained.generalPractitioner.resolve()',
+        ),
+      );
+      expect(resolved.map((n) => n.fhirType), ['Device']);
+    });
+
+    test('another entry\'s contained resource is not found', () async {
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final bundle = JsonNode.resource(
+        {
+          'resourceType': 'Bundle',
+          'entry': [
+            {
+              'resource': {
+                'resourceType': 'Observation',
+                'device': {'reference': '#d1'},
+              },
+            },
+            {
+              'resource': {
+                'resourceType': 'Observation',
+                'contained': [device('d1')],
+              },
+            },
+          ],
+        },
+        elementTypes: types,
+      );
+      expect(
+        await engine.evaluate(
+          bundle,
+          engine.parse('Bundle.entry.resource.device.resolve()'),
+        ),
+        isEmpty,
+      );
+    });
   });
 }
