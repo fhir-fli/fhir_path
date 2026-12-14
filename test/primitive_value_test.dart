@@ -114,8 +114,9 @@ void main() {
       return [for (final n in result) n.primitiveValue];
     }
 
+    // JsonNode does not see a primitive given only by `_birthDate`, so
+    // only the typed model below tests that one.
     test('has no value', () async {
-      expect(await on('birthDate.value.exists()'), ['false']);
       expect(await on('name.given.count()'), ['2']);
       expect(await on('name.given.value'), ['A']);
       // An empty string is no text either (measured: HL7 gives
@@ -143,11 +144,35 @@ void main() {
       expect([for (final n in match) n.primitiveValue], ['true']);
     });
 
-    // An xhtml element keeps its content apart from `value` (Element.java
-    // 7.0.2, line 290); measured: HL7 gives `text.div.value.exists()` false.
+    // An xhtml element keeps its content apart from `value`
+    // (org.hl7.fhir.core 7.0.2 Element.java, line 149); measured with
+    // validator_cli 7.0.2, `text.div.value.exists()` is false.
     test('a narrative div has no value', () async {
       final div = await evalTyped('text.div.value.exists()');
       expect([for (final n in div) n.primitiveValue], ['false']);
+    });
+
+    // Measured with validator_cli 7.0.2 on the second Patient: for a date
+    // given only by `_birthDate`, `birthDate.exists()` is true and
+    // `birthDate.value.exists()` is false.
+    test('a primitive with only extensions has no value', () async {
+      final extOnly = r4.Patient.fromJson({
+        'resourceType': 'Patient',
+        'id': 'p2',
+        '_birthDate': {
+          'extension': [
+            {'url': 'http://example.org/x', 'valueString': 'y'},
+          ],
+        },
+      });
+      final engine = await FHIRPathEngine.create(r4p.WorkerContext());
+      Future<List<String?>> on(String expression) async => [
+            for (final n
+                in await engine.evaluate(extOnly, engine.parse(expression)))
+              n.primitiveValue,
+          ];
+      expect(await on('birthDate.exists()'), ['true']);
+      expect(await on('birthDate.value.exists()'), ['false']);
     });
   });
 }

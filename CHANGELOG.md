@@ -11,7 +11,8 @@
   (InstanceValidator 7.0.2, line 6831) matched no entry. `children()` and
   `descendants()` still leave `value` out, as HL7's do. Narrative's div
   (type xhtml) has no `value`: HL7's element model keeps its content
-  apart (Element.java 7.0.2, line 290), and validator_cli gives
+  apart and leaves `value` null (org.hl7.fhir.core 7.0.2 Element.java,
+  line 149), and validator_cli gives
   `text.div.value.exists()` false. A JsonNode reads a div as xhtml only
   when its element-type table says so; untyped, a div is a string.
 

@@ -1850,10 +1850,10 @@ class FHIRPathEngine {
         // `birthDate.value is System.String` false. HL7's validator picks a
         // slice by a primitive pattern with `where(value = '…')`
         // (InstanceValidator 7.0.2, line 6831). An xhtml element keeps its
-        // content apart from `value` (Element.java 7.0.2, line 290:
-        // `hasValue` is `isXhtml() ? xhtml != null : value != null`), so
-        // Narrative.div has no `value`: validator_cli 7.0.2 gives
-        // `text.div.value.exists()` false.
+        // content apart and leaves `value` null (org.hl7.fhir.core 7.0.2
+        // Element.java, line 149), so the line 426 test fails for
+        // Narrative.div; measured with validator_cli 7.0.2,
+        // `text.div.value.exists()` is false.
         final text = item.primitiveValue;
         if (text != null && text.isNotEmpty) {
           result.add(fpContext.factory.string(text, disallowExtensions: false));
