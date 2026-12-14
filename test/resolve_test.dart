@@ -392,7 +392,7 @@ void main() {
       );
     });
 
-    test('a #id inside a resolved contained resource finds its container\'s',
+    test("a #id inside a resolved contained resource finds its container's",
         () async {
       // HL7: Patient.generalPractitioner.resolve().organization.resolve()
       // climbs from the PractitionerRole's reference to the Patient.
@@ -468,8 +468,7 @@ void main() {
         (await engine.evaluate(
           observation,
           engine.parse(
-            "Observation.contained.where(id = 'p1').generalPractitioner"
-            '.resolve()',
+            "contained.where(id = 'p1').generalPractitioner.resolve()",
           ),
         ))
             .map((n) => n.fhirType),
@@ -584,7 +583,7 @@ void main() {
       expect(resolved.map((n) => n.fhirType), ['Organization']);
     });
 
-    test("a resource the host resolved holds what is read from it", () async {
+    test('a resource the host resolved holds what is read from it', () async {
       // HL7 climbs from the reference to the resolved resource, the root
       // of its own tree.
       final practitionerHolder = JsonNode.resource(
@@ -615,6 +614,183 @@ void main() {
         engine.parse('subject.resolve().generalPractitioner.resolve()'),
       );
       expect(resolved.map((n) => n.fhirType), ['Practitioner']);
+    });
+
+    group(r'through functions that change $this', () {
+      late FHIRPathEngine engine;
+      late JsonNode bundle;
+      setUp(() async {
+        engine = await FHIRPathEngine.create(
+          _TypedStubWorkerContext(),
+          _TypeFromString(),
+        );
+        bundle = JsonNode.resource(
+          {
+            'resourceType': 'Bundle',
+            'entry': [
+              {
+                'resource': {
+                  'resourceType': 'Observation',
+                  'contained': [
+                    device('d1'),
+                    {
+                      'resourceType': 'PractitionerRole',
+                      'id': 'r1',
+                      'organization': {'reference': '#o1'},
+                    },
+                    {'resourceType': 'Organization', 'id': 'o1'},
+                  ],
+                  'device': {'reference': '#d1'},
+                  'performer': [
+                    {'reference': '#r1'},
+                  ],
+                },
+              },
+            ],
+          },
+          elementTypes: {
+            ...types,
+            '*.organization': 'Reference',
+            '*.performer': 'Reference',
+          },
+        );
+      });
+      Future<List<String>> run(String expression) async => [
+            for (final n
+                in await engine.evaluate(bundle, engine.parse(expression)))
+              n.primitiveValue ?? n.fhirType,
+          ];
+
+      test('all', () async {
+        expect(
+          await run('Bundle.entry.resource.all(device.resolve().exists())'),
+          ['true'],
+        );
+      });
+      test('where', () async {
+        expect(
+          await run(
+            'Bundle.entry.resource.where(device.resolve().exists()).count()',
+          ),
+          ['1'],
+        );
+      });
+      test('select', () async {
+        expect(
+          await run('Bundle.entry.resource.select(device.resolve())'),
+          ['Device'],
+        );
+      });
+      test('a #id inside a resolved contained resource, in an entry', () async {
+        expect(
+          await run(
+            'Bundle.entry.resource.performer.resolve().organization.resolve()',
+          ),
+          ['Organization'],
+        );
+      });
+    });
+
+    test('with no variables, a resource base holds its own', () async {
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final patient = JsonNode.resource(
+        {
+          'resourceType': 'Patient',
+          'contained': [
+            {'resourceType': 'Organization', 'id': 'o1'},
+          ],
+          'generalPractitioner': [
+            {'reference': '#o1'},
+          ],
+        },
+        elementTypes: types,
+      );
+      final resolved = await engine.evaluateWithContext(
+        null,
+        null,
+        null,
+        patient,
+        engine.parse('generalPractitioner.resolve()'),
+      );
+      expect(resolved.map((n) => n.fhirType), ['Organization']);
+    });
+
+    test('the last way a node was reached counts', () async {
+      // One Reference object in the root Patient and in a Patient the
+      // host returns, which has no contained resources: read from the
+      // root again, it is the root's.
+      final shared = StubNode(
+        'Reference',
+        resource: false,
+        children: {
+          'reference': [StubNode('string', value: '#o1')],
+        },
+      );
+      final elsewhere = StubNode(
+        'Patient',
+        children: {
+          'generalPractitioner': [shared],
+        },
+      );
+      final root = StubNode(
+        'Patient',
+        children: {
+          'contained': [
+            StubNode(
+              'Organization',
+              children: {
+                'id': [StubNode('id', value: 'o1')],
+              },
+            ),
+          ],
+          'generalPractitioner': [shared],
+          'link': [
+            StubNode(
+              'BackboneElement',
+              resource: false,
+              children: {
+                'other': [
+                  StubNode(
+                    'Reference',
+                    resource: false,
+                    children: {
+                      'reference': [StubNode('string', value: 'Patient/e')],
+                    },
+                  ),
+                ],
+              },
+            ),
+          ],
+        },
+      );
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _Resolves(elsewhere),
+      );
+      final resolved = await engine.evaluate(
+        root,
+        engine.parse(
+          'iif(link.other.resolve().generalPractitioner.exists(), '
+          "generalPractitioner.resolve(), 'none')",
+        ),
+      );
+      expect(resolved.map((n) => n.fhirType), ['Organization']);
+    });
+
+    test('every copy of a context shares its holders', () {
+      final context = ExecutionContext();
+      final patient = StubNode('Patient');
+      expect(identical(context.copyWith().holders, context.holders), isTrue);
+      expect(
+        identical(
+          context.changeThis(patient, StubWorkerContext()).holders,
+          context.holders,
+        ),
+        isTrue,
+      );
     });
   });
 }

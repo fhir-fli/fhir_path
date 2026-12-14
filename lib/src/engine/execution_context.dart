@@ -185,6 +185,10 @@ class ResourceHolders {
     final holder = of(parent);
     if (holder != null && (child.isResource || !identical(holder, root))) {
       _heldBy[child] = holder;
+    } else if (_heldBy[child] != null) {
+      // Reached again, now where the root holds it: the last way it was
+      // reached counts.
+      _heldBy[child] = null;
     }
   }
 }
