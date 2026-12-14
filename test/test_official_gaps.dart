@@ -1355,6 +1355,18 @@ Future<void> testOfficialGaps() async {
   });
 
   group('official-LowBoundary', () {
+    test('LowBoundaryTimeHour', () async {
+      expect(await eval(patient1, '@T10:30.lowBoundary(2)'), ['10']);
+    });
+
+    test('LowBoundaryTimeMinute', () async {
+      expect(await eval(patient1, '@T10:30:15.lowBoundary(4)'), ['10:30']);
+    });
+
+    test('LowBoundaryTimeSecond', () async {
+      expect(await eval(patient1, '@T10:30.lowBoundary(6)'), ['10:30:00']);
+    });
+
     test('LowBoundaryDateTimeSecond', () async {
       expect(
         await eval(patient1, '@2014-01-01T08:05+08:00.lowBoundary(14)'),
@@ -1554,6 +1566,18 @@ Future<void> testOfficialGaps() async {
   });
 
   group('official-HighBoundary', () {
+    test('HighBoundaryTimeHour', () async {
+      expect(await eval(patient1, '@T10:30.highBoundary(2)'), ['10']);
+    });
+
+    test('HighBoundaryTimeMinute', () async {
+      expect(await eval(patient1, '@T10:30:15.highBoundary(4)'), ['10:30']);
+    });
+
+    test('HighBoundaryTimeSecond', () async {
+      expect(await eval(patient1, '@T10:30.highBoundary(6)'), ['10:30:59']);
+    });
+
     test('HighBoundaryDateTimeSecond', () async {
       expect(
         await eval(patient1, '@2014-01-01T08:05-05:00.highBoundary(14)'),

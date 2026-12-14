@@ -644,8 +644,25 @@ class SystemDateTime {
     if (rhsParsed == null) {
       return false;
     }
-    // Values with no offset are read back as Java reads them: see
-    // [_asReadBack].
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14) 6.1, verbatim:
+    // "To support comparison of DateTime values, either both values have
+    // no timezone offset specified, or both values are converted to a
+    // common timezone offset." Two values with no offset are compared as
+    // written, on no machine's clock, as `+` adds them ([plus]): in New York
+    // `(@2025-03-09T02:30:00 + 1 hour) = @2025-03-09T02:30:00` is false.
+    // HL7's Java engine reads each through the machine's zone first, so
+    // there 02:00 on 2025-03-09 `=` 03:00, and in Apia 2011-12-30 `=`
+    // 2011-12-31.
+    if (!lhsParsed.hasTimezone && !rhsParsed.hasTimezone) {
+      return _comparatorResult(
+        comparator,
+        lhsParsed._compareWithPrecision(rhsParsed),
+      );
+    }
+    // A value with no offset against one with an offset: the no-offset
+    // value is read as Java reads it, in the machine's zone (N1 6.1 leaves
+    // the offset to the implementation: "In the simplest case, it's the
+    // timezone offset of the local server."). See [_asReadBack].
     final lhsRead = lhsParsed._asReadBack;
     final rhsRead = rhsParsed._asReadBack;
 

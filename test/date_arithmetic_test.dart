@@ -83,6 +83,13 @@ Future<void> main() async {
       '@2025 + 300000 years',
       '@2025 + 3000000000 years',
       '@2025-01-01T00:00:00Z + 9000000000000000 milliseconds',
+      // HL7's official testHackerNumberDateAdd and
+      // testHackerNumberDateAddSeconds expect empty for these; N1 6.7,
+      // year: "If the resulting year is out of range, an error is thrown."
+      '@2015-01-01 + 999999999999999999 years',
+      '@2015-01-01T00:00:00Z + 999999999999999999 seconds',
+      '@9999-12-31 + 1 day',
+      '@0001-01-01 - 1 day',
     ]) {
       await expectLater(
         eval(e),

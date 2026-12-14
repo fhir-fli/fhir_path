@@ -11,9 +11,10 @@
   string, code or markdown converts; another type gives empty, not an
   error. `convertsToDateTime()` is false for a date that does not exist
   (`'2025-02-30'`), as N1 5.5.5 says ("is not convertible to a
-  DateTime"); it was true. HL7's Java engine also says true there. With
-  fhir_r4/r5/r6 0.16.0, `'2025-02-30'.toDateTime()` is empty; with 0.15.x
-  it is still the impossible `2025-02-30`, so use the 0.16.0 bindings.
+  DateTime"); it was true. HL7's Java engine also says true there. Both
+  need fhir_r4/r5/r6 0.16.0 (use the 0.16.0 bindings): with 0.15.x,
+  `'2025-02-30'.convertsToDateTime()` is still true and `toDateTime()`
+  still gives the impossible `2025-02-30`.
 - Date arithmetic, as FHIRPath N1 6.7 says, where HL7's Java engine
   (validator_cli, core 7.0.2) differs as noted:
   - Adding months or years ends on the month's last day when it lacks the
@@ -39,21 +40,28 @@
   - A fraction keeps its length (`.1234` + 1 ms is `.1244`; it was
     `.5240`).
   - A resulting year outside 1-9999 is the engine's error (N1 6.7, year:
-    "an error is thrown"), including an amount so large it wrapped
-    (`@2025-01-01 + 213503982 days` gave 2024-12-31); it was the model's
-    ArgumentError. Java gives `@0001-01-01 - 1 day` as 0001-12-31 (the
+    "an error is thrown"). With fhir_r4 0.15.3 it gave a wrong year:
+    `@9999-12-31 + 1 day` gave 1000, `@2025-01-01 + 3000000 days` gave
+    1023, and `@2025-01-01 + 213503982 days` wrapped to 2024-12-31. HL7's
+    official tests testHackerNumberDateAdd and
+    testHackerNumberDateAddSeconds expect such sums to give empty; this
+    follows N1's sentence and raises the error. Java gives `@0001-01-01 - 1 day` as 0001-12-31 (the
     year before year 1) and goes past 9999.
   - Unchanged, and the same as Java: a UCUM 'd' or 'wk' adds and 'mo' or
     'a' is an error, and a decimal number of seconds is cut to whole
     seconds, as HL7's official tests (testPlusDate13-19) expect, though
     N1 6.7 reads otherwise. Adding to a Time is still an error, though
     N1 6.7.1 allows it (Java errors too).
-- `lowBoundary(14)` and `highBoundary(14)` end at the seconds, as HL7's
-  official tests LowBoundaryDateTimeSecond and HighBoundaryDateTimeSecond
-  expect (`@2014-01-01T08:05+08:00.lowBoundary(14)` is
-  `2014-01-01T08:05:00+08:00`). They cut after the minutes' colon, as
-  Java does, giving `2014-01-01T08:05:+08:00`, which fhir_r4 0.16.0
-  refuses.
+- `lowBoundary` and `highBoundary` of a DateTime to 14 digits, and of a
+  Time to 2, 4 or 6, end at the seconds, minutes or hour, as HL7's
+  official tests expect (LowBoundaryDateTimeSecond, LowBoundaryTimeHour,
+  LowBoundaryTimeMinute, LowBoundaryTimeSecond and the four HighBoundary
+  ones): `@2014-01-01T08:05+08:00.lowBoundary(14)` is
+  `2014-01-01T08:05:00+08:00` and `@T10:30.highBoundary(6)` is
+  `@T10:30:59`. They cut one character late, as Java does
+  (`2014-01-01T08:05:+08:00`, `10:30:59.`), which is not a value: the
+  DateTime one fhir_r4 0.16.0 refuses, and the Time ones threw a
+  FormatException.
 - An offset after a date or month (R5 and R6 allow `2025-03-07+05:30`)
   is read and kept; it was read only after a `T`, so `+ 1 day` dropped
   it. It moves no date when comparing, but the date starts at midnight
@@ -63,13 +71,18 @@
   by 4:30), and a time with no offset is the machine's local time, as in
   HL7's Java engine (FHIRPath N1 6.1 leaves the default offset to the
   implementation); it was taken as UTC, and `=`'s 14-hour window was
-  centred there. As in Java: a time or date with no offset is read back
-  through the machine's zone before comparing, so a time the clocks skip
-  reads later by the gap (02:00 on 2025-03-09 in New York `=` 03:00) and
-  a skipped date reads as the next day (Apia 2011-12-30 `=` 2011-12-31);
-  a time they repeat reads as its second occurrence (a repeat up to a
-  day long); `=` and `~` then compare two values that both lack an
-  offset field by field; a date's window is centred on local midnight;
+  centred there. Two values that both lack an offset compare as written,
+  field by field, for every operator (N1 6.1: "either both values have no
+  timezone offset specified, or both values are converted to a common
+  timezone offset"), so adding and comparing agree: in New York
+  `(@2025-03-09T02:30:00 + 1 hour) = @2025-03-09T02:30:00` is false.
+  Java reads both through the machine's zone, so there 02:00 on
+  2025-03-09 `=` 03:00, and in Apia 2011-12-30 `=` 2011-12-31. Against a
+  value with an offset, a value with no offset is read through the
+  machine's zone, as in Java: a time the clocks skip reads later by the
+  gap, a skipped date as the next day, a repeated time as its second
+  occurrence (a repeat up to a day long); a date's window is centred on
+  local midnight;
   a window's high edge moves the moment for a second or minute, and for
   a day, month or year keeps the time of day, so a day whose midnight
   the clocks skip or repeat ends where Java ends it (Havana 2025-03-09,
@@ -77,7 +90,12 @@
   seconds, as the machine's zone data gives them. A fraction of 20 digits
   compares as a decimal (it threw with assertions on and compared false
   with them off).
-- Other differences from Java found in 12 zones, kept here: before
+- Other differences from Java found in 12 zones, kept here: a sum with
+  no offset equals the same value written out (`(@2025-03-07 + 1 day) =
+  @2025-03-08` and `(@2025-03-07T10:00:00 + 0 days) =
+  @2025-03-07T10:00:00` are true; Java gives empty); a fraction past milliseconds compares in full
+  (`@2025-03-07T10:00:00.1234Z = @2025-03-07T10:00:00.1235Z` is false;
+  Java cuts both to `.123` and says true); before
   1582-10-15 Java uses the Julian calendar (`@1582-10-10 = @1582-10-20`
   is true there); comparing a time with no offset in year 0001 with one
   in UTC, Java's answer is reversed in Lord Howe, Kwajalein and Apia;
@@ -86,8 +104,6 @@
   `-00:00` is kept (Java writes `+00:00`); a fraction past milliseconds
   is kept (Java cuts it); and Java cannot read some times this reads,
   such as `@2025-03-07T10:00`.
-- `toDate()` of a dateTime with an offset straight after the date or
-  month (R5, R6) gives its date; it gave empty.
 - Tested with fhir_r4 0.16.0 and fhir_r4_path 0.16.0.
 
 ## 0.15.14

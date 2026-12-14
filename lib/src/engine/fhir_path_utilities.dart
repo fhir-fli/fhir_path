@@ -924,8 +924,11 @@ class FhirPathUtilities {
     );
     // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 6.7 year,
     // verbatim: "If the resulting year is out of range, an error is
-    // thrown." A FHIR year is 0001 to 9999; this threw the model's
-    // ArgumentError, not the engine's error.
+    // thrown." A FHIR year is 0001 to 9999. With fhir_r4 0.15.3 this gave
+    // a wrong year (`@9999-12-31 + 1 day` was 1000). HL7's official tests
+    // testHackerNumberDateAdd and testHackerNumberDateAddSeconds expect
+    // empty for such sums, and HL7's Java engine gives years past 9999;
+    // this follows N1's sentence.
     final year = result.year;
     if (year == null || year < 1 || year > 9999) {
       throw PathEngineException(

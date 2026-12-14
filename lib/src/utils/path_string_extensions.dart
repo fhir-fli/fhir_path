@@ -674,12 +674,19 @@ extension PathStringExtensions on String {
   /// Applies the time precision
   String applyTimePrecision(int precision) {
     switch (precision) {
+      // hh, hhmm, hhmmss: 2, 5 and 8 characters. HL7's official tests
+      // (fhir-test-cases tests-fhir-r4.xml, LowBoundaryTimeHour/Minute/
+      // Second and HighBoundaryTimeHour/Minute/Second) expect
+      // `@T10:30.lowBoundary(2)` to be @T10 and `@T10:30.highBoundary(6)`
+      // @T10:30:59. This cut one character more, as HL7's Java engine does
+      // (validator_cli, core 7.0.2, gives `10:` and `10:30:59.`), which is
+      // not a time.
       case 2:
-        return substring(0, 3);
+        return substring(0, 2);
       case 4:
-        return substring(0, 6);
+        return substring(0, 5);
       case 6:
-        return substring(0, 9);
+        return substring(0, 8);
       case 9:
         return this;
       default:

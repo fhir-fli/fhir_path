@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:fhir_path/fhir_path.dart';
 
 void main() {
-  bool? cmp(String a, String b, TemporalComparator c) =>
+  bool? cmp(String? a, String? b, TemporalComparator c) =>
       SystemDateTime.compareStrings(a, b, c);
   final zone = Platform.environment['TZ'];
   String utcPlus(DateTime local, int seconds) {
@@ -39,6 +39,29 @@ void main() {
       if (add('2025-01-31T10:00:00', TemporalDuration(months: 1)) !=
           '2025-02-28T10:00:00')
         'a month, clamped, with no offset',
+      // A sum compares with its value as written: adding then comparing
+      // agree. These were true while the read-back moved 02:30 to 03:30.
+      if (cmp(
+            add('2025-03-09T02:30:00', TemporalDuration(hours: 1)),
+            '2025-03-09T02:30:00',
+            TemporalComparator.equal,
+          ) !=
+          false)
+        'an hour later is not the same time',
+      if (cmp(
+            add('2025-03-09T01:30:00', TemporalDuration(hours: 1)),
+            add('2025-03-09T01:30:00', TemporalDuration(hours: 2)),
+            TemporalComparator.lessThan,
+          ) !=
+          true)
+        'one hour later is before two hours later',
+      if (cmp(
+            add('2025-03-09T03:30:00', TemporalDuration(hours: -1)),
+            '2025-03-09T03:30:00',
+            TemporalComparator.equal,
+          ) !=
+          false)
+        'an hour earlier is not the same time',
       // A value with an offset adds on its own clock and keeps its offset.
       // N1 6.7 adds a day to the day component; HL7's Java engine adds in
       // the machine's zone even here and gives 19:00:00Z.
@@ -153,12 +176,20 @@ void main() {
           false)
         'a date with an offset ends at midnight in that offset',
     ],
-    // Apia skipped 2011-12-30. Java's lenient calendar reads that date as
-    // 2011-12-31 before comparing, so the two are equal; compared as
-    // written they were not.
+    // Two values with no offset compare as written (N1 6.1: "either both
+    // values have no timezone offset specified, or both values are
+    // converted to a common timezone offset"). Apia skipped 2011-12-30;
+    // HL7's Java engine reads it as 2011-12-31 and finds them equal.
     if (zone == 'Pacific/Apia') ...[
-      if (cmp('2011-12-30', '2011-12-31', TemporalComparator.equal) != true)
-        'a skipped date is read as the next day',
+      if (cmp('2011-12-30', '2011-12-31', TemporalComparator.equal) != false)
+        'a skipped date compares as written',
+      if (cmp(
+            add('2011-12-29T12:00:00', TemporalDuration(hours: 24)),
+            add('2011-12-29T12:00:00', TemporalDuration(hours: 48)),
+            TemporalComparator.equal,
+          ) !=
+          false)
+        '24 and 48 hours later are different times',
       // N1 6.7 adds to the day component: 2011-12-30, in every zone. HL7's
       // Java engine (validator_cli, TZ=Pacific/Apia) gives 2011-12-31 and
       // 2011-12-31T12:00:00+14:00, the day Apia skipped.
