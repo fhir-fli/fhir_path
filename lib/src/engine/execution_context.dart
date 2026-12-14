@@ -11,7 +11,7 @@ class ExecutionContext {
     this.context,
     this.thisItem,
     ResourceHolders? holders,
-  }) : holders = holders ?? ResourceHolders(rootResource);
+  }) : holders = holders ?? ResourceHolders(rootResource, focusResource);
 
   ExecutionContext copyWith({
     Object? appInfo,
@@ -148,8 +148,17 @@ class ExecutionContext {
 /// `contained` CONTAINED). Kept per evaluation, so what one expression
 /// reached does not change the answer of the next.
 class ResourceHolders {
-  /// Records for one evaluation whose `%rootResource` is [root].
-  ResourceHolders(this.root);
+  /// Records for one evaluation whose `%rootResource` is [root] and
+  /// `%resource` [resource].
+  ResourceHolders(this.root, [this.resource]);
+
+  /// The evaluation's `%resource`. When it is not [root], it is contained
+  /// in it: R4B fhirpath.html 2.9.1.4, "%rootResource // the container
+  /// resource for the resource identified by %resource" (HL7's validator
+  /// sets them so, ValidationContext.forContained); its references climb
+  /// to [root], as HL7's findContainingResource climbs past a CONTAINED
+  /// element.
+  final FhirNode? resource;
 
   /// What holds a node with no record: most nodes are held by it, so
   /// they are not noted one by one.
@@ -159,9 +168,13 @@ class ResourceHolders {
 
   /// The resource holding [node]: the one noted when it was handed out,
   /// else [node] itself if it is a resource (a root has no parent: HL7's
-  /// climb stops at it), else [root].
+  /// climb stops at it) other than a contained [resource], else [root].
   FhirNode? of(FhirNode node) =>
-      _heldBy[node] ?? (node.isResource ? node : root);
+      _heldBy[node] ??
+      (node.isResource &&
+              !(identical(node, resource) && !identical(resource, root))
+          ? node
+          : root);
 
   /// Notes that [child] was handed out from [parent]'s element [name].
   void handOut(FhirNode parent, String name, FhirNode child) {

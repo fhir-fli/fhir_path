@@ -461,5 +461,49 @@ void main() {
       );
       expect(await engine.evaluate(p1, alone), isEmpty);
     });
+
+    test('a contained %resource is held by %rootResource', () async {
+      // As HL7's validator evaluates a contained resource's own invariants
+      // (forContained: %resource the contained one, %rootResource its
+      // container); R4B apd-1 resolves formOf this way.
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final patient = {
+        'resourceType': 'Patient',
+        'id': 'p1',
+        'generalPractitioner': [
+          {'reference': '#o1'},
+        ],
+      };
+      final container = JsonNode.resource(
+        {
+          'resourceType': 'Observation',
+          'contained': [
+            patient,
+            {'resourceType': 'Organization', 'id': 'o1'},
+          ],
+        },
+        elementTypes: types,
+      );
+      final contained = JsonNode.resource(patient, elementTypes: types);
+      final asBase = await engine.evaluateWithContext(
+        null,
+        contained,
+        container,
+        contained,
+        engine.parse('generalPractitioner.resolve()'),
+      );
+      expect(asBase.map((n) => n.fhirType), ['Organization']);
+      final asVariable = await engine.evaluateWithContext(
+        null,
+        contained,
+        container,
+        container,
+        engine.parse('%resource.generalPractitioner.resolve()'),
+      );
+      expect(asVariable.map((n) => n.fhirType), ['Organization']);
+    });
   });
 }

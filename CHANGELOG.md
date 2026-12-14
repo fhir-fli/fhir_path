@@ -12,7 +12,9 @@
   `ResourceHolders`; `FHIRPathEngine.getChildrenByName` takes it as
   `holders:`). A contained resource that resolve() answered is held by
   its container, and a resource the host's resolve() returned holds what
-  is read from it. One limit: a single node object placed in two
+  is read from it. A `%resource` that is not `%rootResource` is held by
+  it: fhirpath.html defines %rootResource as "the container resource for
+  the resource identified by %resource". One limit: a single node object placed in two
   resources is taken, within one evaluation, to be in the one it was
   last reached through.
 
