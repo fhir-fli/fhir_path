@@ -2647,32 +2647,82 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode expr,
   ) {
-    if (focus.isEmpty) {
-      return [];
-    } else if (focus.length == 1) {
-      if (utilities.isDateTimeNode(focus.first)) {
-        final date = fpContext.factory.tryDate(focus.first.primitiveValue);
-        if (date != null) {
-          return [date];
-        }
-        return [];
-      } else if (focus.first.fhirType == 'string') {
-        final date = focus.first.primitiveValue == null
-            ? null
-            : fpContext.factory.tryDateTime(focus.first.primitiveValue);
-        if (date != null) {
-          return [date];
-        }
-        return [];
-      }
+    if (focus.length > 1) {
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_NO_COLLECTION',
+        ['toDate', focus.length],
+      );
     }
-
-    throw fpContext.makeException(
-      expr,
-      'FHIRPATH_NO_COLLECTION',
-      ['toString'],
-    );
+    if (focus.isEmpty) return [];
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-13), toDate(),
+    // verbatim: "If the item is not one of the above types, the result is
+    // empty." This threw for any other type, sent a string to tryDateTime
+    // (so '2025-03-07'.toDate() was a DateTime), and sent a DateTime's
+    // whole string to tryDate.
+    final date = _asFhirPathDate(focus.first);
+    if (date == null) return [];
+    final result = fpContext.factory.tryDate(date);
+    return result == null ? [] : [result];
   }
+
+  /// The item as a FHIRPath date string, or null: a date as it is, the
+  /// date part of a dateTime or instant (its offset not applied), or a
+  /// string of the form YYYY[-MM[-DD]] that is a real date. As the Java
+  /// reference's FHIRPathEngine.asFHIRPathDate and FHIRPathDates.isDate /
+  /// datePart (hapifhir/org.hl7.fhir.core master, read 2026-12-13).
+  String? _asFhirPathDate(FhirNode item) {
+    final value = item.primitiveValue;
+    if (value == null) return null;
+    final type = item.fhirType;
+    if (type == 'dateTime' || type == 'instant') {
+      final t = value.indexOf('T');
+      final part = t < 0 ? value : value.substring(0, t);
+      return _isFhirPathDate(part) ? part : null;
+    }
+    if (type == 'date' || _javaStringTypeNames.contains(type)) {
+      return _isFhirPathDate(value) ? value : null;
+    }
+    return null;
+  }
+
+  /// FHIRPathDates.isDate: YYYY, YYYY-MM or YYYY-MM-DD, year from 1, a
+  /// month 1-12 and a day the month has.
+  static bool _isFhirPathDate(String s) {
+    final match = RegExp(r'^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$').firstMatch(s);
+    if (match == null) return false;
+    final year = int.parse(match.group(1)!);
+    if (year < 1) return false;
+    if (match.group(2) == null) return true;
+    final month = int.parse(match.group(2)!);
+    if (month < 1 || month > 12) return false;
+    if (match.group(3) == null) return true;
+    final day = int.parse(match.group(3)!);
+    final leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    final days = switch (month) {
+      2 => leap ? 29 : 28,
+      4 || 6 || 9 || 11 => 30,
+      _ => 31,
+    };
+    return day >= 1 && day <= days;
+  }
+
+  /// The Java reference's FHIR_TYPES_STRING (FHIRPathEngine, read
+  /// 2026-12-13).
+  static const Set<String> _javaStringTypeNames = {
+    'string',
+    'uri',
+    'code',
+    'oid',
+    'id',
+    'uuid',
+    'sid',
+    'markdown',
+    'base64Binary',
+    'canonical',
+    'url',
+    'xhtml',
+  };
 
   List<FhirNode> funcToTime(
     ExecutionContext execContext,
@@ -2799,7 +2849,9 @@ class FhirPathFunctions {
       return [fpContext.factory.boolean(true, disallowExtensions: false)];
     } else if (stringClassTypeNames.contains(focus.first.fhirType)) {
       final regex = RegExp(
-        r'(\d{4}(-\d{2}(-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|([-+]\d{2}:\d{2})))?)?)?)',
+        // Anchored: Java's String.matches tests the whole string; this
+        // found a date anywhere in it.
+        r'^(\d{4}(-\d{2}(-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|([-+]\d{2}:\d{2})))?)?)?)$',
       );
       return [
         fpContext.factory.boolean(
@@ -2813,24 +2865,15 @@ class FhirPathFunctions {
   }
 
   List<FhirNode> funcIsDate(List<FhirNode> focus) {
-    if (focus.length != 1) {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
-    } else if (focus.first.fhirType == 'dateTime' ||
-        focus.first.fhirType == 'date') {
-      return [fpContext.factory.boolean(true, disallowExtensions: false)];
-    } else if (stringClassTypeNames.contains(focus.first.fhirType)) {
-      final regex = RegExp(
-        r'\d{4}(-\d{2}(-\d{2})?)?',
-      );
-      return [
-        fpContext.factory.boolean(
-          regex.hasMatch(focus.first.toString()),
-          disallowExtensions: false,
-        ),
-      ];
-    } else {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
-    }
+    // As the Java reference's funcIsDate (asFHIRPathDate != null). The
+    // string test was an unanchored regex, so 'x2025y' converted, and an
+    // instant did not.
+    return [
+      fpContext.factory.boolean(
+        focus.length == 1 && _asFhirPathDate(focus.first) != null,
+        disallowExtensions: false,
+      ),
+    ];
   }
 
   Future<List<FhirNode>> funcConformsTo(

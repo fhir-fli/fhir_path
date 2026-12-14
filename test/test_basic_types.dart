@@ -74,6 +74,15 @@ Future<void> testBasicTypes() async {
         (node4.constant as FHIRConstant?)?.value,
         '@2018',
       );
+
+      // Evaluated, each literal is the date it names, whole.
+      for (final literal in ['2015-02-04', '2018-06', '2018']) {
+        final result =
+            await testEngine.evaluate(null, testEngine.parse('@$literal'));
+        expect(result, hasLength(1), reason: literal);
+        expect(result.single.fhirType, 'date', reason: literal);
+        expect(result.single.primitiveValue, literal, reason: literal);
+      }
     });
 
     test('DateTime', () async {
