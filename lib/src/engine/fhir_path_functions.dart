@@ -2849,9 +2849,13 @@ class FhirPathFunctions {
       return [fpContext.factory.boolean(true, disallowExtensions: false)];
     } else if (stringClassTypeNames.contains(focus.first.fhirType)) {
       final regex = RegExp(
-        // Anchored: Java's String.matches tests the whole string; this
-        // found a date anywhere in it.
-        r'^(\d{4}(-\d{2}(-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|([-+]\d{2}:\d{2})))?)?)?)$',
+        // The Java reference's RegexConstants.DATE_TIME_REGEX
+        // (hapifhir/org.hl7.fhir.core master, read 2026-12-13), anchored as
+        // its String.matches is: this found a date anywhere in the string.
+        '^([0-9]([0-9]([0-9][1-9]|[1-9]0)|[1-9]00)|[1-9]000)'
+        '(-(0[1-9]|1[0-2])(-(0[1-9]|[1-2][0-9]|3[0-1])'
+        r'(T([01][0-9]|2[0-3])(:[0-5][0-9](:([0-5][0-9]|60))?)?(\.[0-9]+)?'
+        r'(Z|(\+|-)((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?)?)?)?$',
       );
       return [
         fpContext.factory.boolean(
