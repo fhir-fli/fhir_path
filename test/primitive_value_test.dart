@@ -12,9 +12,8 @@ import 'support/stub_model.dart';
 /// org.hl7.fhir.r5.elementmodel Element.getProperty, line 426:
 /// `!Utilities.noString(value)`, then `new StringType(value)`). Every
 /// expected result here
-/// was measured with validator_cli 7.0.2's `fhirpath` command (R4), on this
-/// Patient or one with the same elements. Before the fix the value tests
-/// found nothing: HL7's
+/// was measured with validator_cli 7.0.2's `fhirpath` command (R4), on
+/// these same Patients. Before the fix the value tests found nothing: HL7's
 /// validator picks a slice by a primitive pattern with
 /// `where(value = '…')`, so no entry ever matched such a slice.
 void main() {
@@ -49,9 +48,9 @@ void main() {
     expect(await texts('active.value'), ['true']);
   });
 
-  // HL7 gives `birthDate.value is System.String` as false: the value is
-  // FHIR's string, which the engine makes with its factory's string().
-  test('the text is a FHIR string', () async {
+  // Untyped JSON reads a date as a string already, so only the typed test
+  // below tells the factory's new string from the date node itself.
+  test('the text has the type string', () async {
     final value = await eval('birthDate.value');
     expect([for (final n in value) n.fhirType], ['string']);
   });
