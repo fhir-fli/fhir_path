@@ -7,11 +7,14 @@
   falling back to `%rootResource`. A Bundle rule such as
   `entry.resource.ofType(Observation).all(device.resolve().exists())`
   looked in the Bundle and found nothing (HL7's bundle-resolve-deep
-  test). Nodes have no parent, so the engine notes, for each child it
-  hands out, the resource holding it (`containingResource`). A resource
-  reached through the host's resolve() holds what is read from it.
-  One limit: a single node object placed in two resources is taken to be
-  in the one it was last reached through.
+  test). Nodes have no parent, so each evaluation notes, for each child
+  it hands out, the resource holding it (`ExecutionContext.holders`, a
+  `ResourceHolders`; `FHIRPathEngine.getChildrenByName` takes it as
+  `holders:`). A contained resource that resolve() answered is held by
+  its container, and a resource the host's resolve() returned holds what
+  is read from it. One limit: a single node object placed in two
+  resources is taken, within one evaluation, to be in the one it was
+  last reached through.
 
 ## 0.15.12
 

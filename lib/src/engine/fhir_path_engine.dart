@@ -46,31 +46,6 @@ class FHIRPathEngine {
   late final FhirPathOperations operations;
   late final FhirPathFunctions functions;
 
-  /// For each node this engine handed out as a child: the resource above
-  /// it that holds it, as HL7's element tree knows its parent. resolve()
-  /// looks a `#id` up in that resource (funcResolve,
-  /// findContainingResource).
-  final Expando<FhirNode> _heldBy = Expando('heldBy');
-
-  /// The children handed out from an element named `contained`.
-  final Expando<bool> _contained = Expando('contained');
-
-  /// The resource holding [node]: [node] itself when it is a resource not
-  /// held in `contained`, else the nearest such resource above it, as
-  /// HL7's ValidatorHostServices.findContainingResource climbs to it
-  /// (org.hl7.fhir.core 7.0.2: `element.isResource() &&
-  /// element.getSpecial() != CONTAINED`; Element.SpecialElement
-  /// .fromProperty makes only an element named `contained` CONTAINED).
-  /// Null for a node this engine did not reach from a resource.
-  FhirNode? containingResource(FhirNode node) =>
-      node.isResource && _contained[node] != true ? node : _heldBy[node];
-
-  void _handOut(FhirNode parent, String name, FhirNode child) {
-    final holder = containingResource(parent);
-    if (holder != null) _heldBy[child] = holder;
-    _contained[child] = name == 'contained';
-  }
-
   StringBuffer get fpLog => fpContext.fpLog;
 
   ///
@@ -1345,7 +1320,7 @@ class FHIRPathEngine {
       }
     } else {
       // Step 3: Default case - Get children by name
-      getChildrenByName(item, exp.name!, result);
+      getChildrenByName(item, exp.name!, result, holders: context.holders);
     }
 
     // Step 4: Fallback to resolve constants if result is empty
@@ -1800,11 +1775,18 @@ class FHIRPathEngine {
   /// CHILD AND CONTEXT HANDLING
   /// ***************************************
   ///
-  void getChildrenByName(FhirNode item, String oldName, List<FhirNode> result) {
+  /// The children of [item] named [oldName] (`*` for all), added to
+  /// [result]; each noted in [holders], when given, with what holds it.
+  void getChildrenByName(
+    FhirNode item,
+    String oldName,
+    List<FhirNode> result, {
+    ResourceHolders? holders,
+  }) {
     if (oldName == '*') {
       for (final name in item.listChildrenNames()) {
         for (final child in item.getChildrenByName(name)) {
-          _handOut(item, name, child);
+          holders?.handOut(item, name, child);
           result.add(child);
         }
       }
@@ -1830,7 +1812,7 @@ class FHIRPathEngine {
       if (list.isNotEmpty) {
         for (final v in list) {
           if (tn == null || tn.isEmpty || v.fhirType.equalsIgnoreCase(tn)) {
-            _handOut(item, name, v);
+            holders?.handOut(item, name, v);
             result.add(v);
           }
         }
@@ -1845,6 +1827,7 @@ class FHIRPathEngine {
       rootResource: context.rootResource,
       context: context.context,
       thisItem: context.thisItem,
+      holders: context.holders,
     )
       ..total = context.total
       ..index = context.index;

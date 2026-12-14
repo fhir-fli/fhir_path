@@ -1544,7 +1544,12 @@ class FhirPathFunctions {
   ) {
     final result = <FhirNode>[];
     for (final b in focus) {
-      engine.getChildrenByName(b, '*', result);
+      engine.getChildrenByName(
+        b,
+        '*',
+        result,
+        holders: execContext.holders,
+      );
     }
     return result;
   }
@@ -1561,7 +1566,12 @@ class FhirPathFunctions {
     while (more) {
       added.clear();
       for (final item in current) {
-        engine.getChildrenByName(item, '*', added);
+        engine.getChildrenByName(
+          item,
+          '*',
+          added,
+          holders: execContext.holders,
+        );
       }
       more = added.isNotEmpty;
       result.addAll(added);
@@ -1980,12 +1990,15 @@ class FhirPathFunctions {
           // back to %rootResource. A Bundle rule resolving an entry's
           // `#id` looked in the Bundle and found nothing.
           final holder =
-              engine.containingResource(item) ?? execContext.rootResource;
+              execContext.holders.of(item) ?? execContext.rootResource;
           final contained =
               holder?.getChildrenByName('contained') ?? const <FhirNode>[];
           for (final c in contained) {
             final id = c.getChildByName('id')?.primitiveValue;
             if (id != null && chompHash(s) == chompHash(id)) {
+              // HL7 answers the contained element itself, whose parent is
+              // the container: a `#id` inside it is looked up there too.
+              execContext.holders.handOut(holder!, 'contained', c);
               res = c;
               break;
             }
@@ -2039,8 +2052,18 @@ class FhirPathFunctions {
     for (final item in focus) {
       final ext = <FhirNode>[];
       engine
-        ..getChildrenByName(item, 'extension', ext)
-        ..getChildrenByName(item, 'modifierExtension', ext);
+        ..getChildrenByName(
+          item,
+          'extension',
+          ext,
+          holders: execContext.holders,
+        )
+        ..getChildrenByName(
+          item,
+          'modifierExtension',
+          ext,
+          holders: execContext.holders,
+        );
       for (final ex in ext) {
         final vl = <FhirNode>[];
         engine.getChildrenByName(ex, 'url', vl);
@@ -3834,6 +3857,7 @@ class FhirPathFunctions {
       rootResource: execContext.rootResource,
       context: execContext.context,
       thisItem: newThis,
+      holders: execContext.holders,
     );
     // append all of the defined variables from the context into the new context
     if (execContext.definedVariables != null) {

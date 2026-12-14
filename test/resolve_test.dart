@@ -375,5 +375,91 @@ void main() {
         isEmpty,
       );
     });
+
+    test('a #id inside a resolved contained resource finds its container\'s',
+        () async {
+      // HL7: Patient.generalPractitioner.resolve().organization.resolve()
+      // climbs from the PractitionerRole's reference to the Patient.
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final patient = JsonNode.resource(
+        {
+          'resourceType': 'Patient',
+          'contained': [
+            {
+              'resourceType': 'PractitionerRole',
+              'id': 'r1',
+              'organization': {'reference': '#o1'},
+            },
+            {'resourceType': 'Organization', 'id': 'o1'},
+          ],
+          'generalPractitioner': [
+            {'reference': '#r1'},
+          ],
+        },
+        elementTypes: {...types, '*.organization': 'Reference'},
+      );
+      final resolved = await engine.evaluate(
+        patient,
+        engine.parse(
+          'Patient.generalPractitioner.resolve().organization.resolve()',
+        ),
+      );
+      expect(resolved.map((n) => n.fhirType), ['Organization']);
+    });
+
+    test('what one evaluation reached does not change the next', () async {
+      // A contained resource evaluated on its own is a root: HL7's climb
+      // stops at it, so its own contained resources are searched.
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final p1 = StubNode(
+        'Patient',
+        children: {
+          'id': [StubNode('id', value: 'p1')],
+          'generalPractitioner': [
+            StubNode(
+              'Reference',
+              resource: false,
+              children: {
+                'reference': [StubNode('string', value: '#d1')],
+              },
+            ),
+          ],
+        },
+      );
+      final observation = StubNode(
+        'Observation',
+        children: {
+          'contained': [
+            p1,
+            StubNode(
+              'Organization',
+              children: {
+                'id': [StubNode('id', value: 'd1')],
+              },
+            ),
+          ],
+        },
+      );
+      final alone = engine.parse('Patient.generalPractitioner.resolve()');
+      expect(await engine.evaluate(p1, alone), isEmpty);
+      expect(
+        (await engine.evaluate(
+          observation,
+          engine.parse(
+            "Observation.contained.where(id = 'p1').generalPractitioner"
+            '.resolve()',
+          ),
+        ))
+            .map((n) => n.fhirType),
+        ['Organization'],
+      );
+      expect(await engine.evaluate(p1, alone), isEmpty);
+    });
   });
 }

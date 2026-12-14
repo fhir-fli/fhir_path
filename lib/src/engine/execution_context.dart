@@ -10,7 +10,8 @@ class ExecutionContext {
     this.rootResource,
     this.context,
     this.thisItem,
-  });
+    ResourceHolders? holders,
+  }) : holders = holders ?? ResourceHolders(rootResource);
 
   ExecutionContext copyWith({
     Object? appInfo,
@@ -28,6 +29,7 @@ class ExecutionContext {
       rootResource: rootResource ?? this.rootResource,
       context: context ?? this.context,
       thisItem: thisItem ?? this.thisItem,
+      holders: holders,
     )
       ..total = total ?? this.total
       ..index = index ?? this.index
@@ -39,6 +41,10 @@ class ExecutionContext {
   final FhirNode? rootResource;
   final FhirNode? context;
   final FhirNode? thisItem;
+
+  /// What holds each node this evaluation handed out; one per evaluation,
+  /// shared by every context made from it.
+  final ResourceHolders holders;
   List<FhirNode>? total;
   int index = 0;
   Map<String, dynamic>? definedVariables;
@@ -109,6 +115,7 @@ class ExecutionContext {
       rootResource: rootResource,
       context: context,
       thisItem: newThis,
+      holders: holders,
     );
     // append all of the defined variables from the context into the new context
     if (definedVariables != null) {
@@ -128,5 +135,43 @@ class ExecutionContext {
     return 'ExecutionContext{appInfo: $appInfo, focusResource: $focusResource, '
         'rootResource: $rootResource, context: $context, thisItem: $thisItem, '
         'total: $total, index: $index, definedVariables: $definedVariables}';
+  }
+}
+
+/// For each node one evaluation hands out as a child: the resource holding
+/// it, as HL7's element tree knows its parent. resolve() looks a `#id` up
+/// in that resource: HL7's funcResolve asks
+/// hostServices.findContainingResource, which the validator answers by
+/// climbing to the first resource not held in `contained`
+/// (org.hl7.fhir.core 7.0.2, InstanceValidator.ValidatorHostServices;
+/// Element.SpecialElement.fromProperty makes only an element named
+/// `contained` CONTAINED). Kept per evaluation, so what one expression
+/// reached does not change the answer of the next.
+class ResourceHolders {
+  /// Records for one evaluation whose `%rootResource` is [root].
+  ResourceHolders(this.root);
+
+  /// What holds a node with no record: most nodes are held by it, so
+  /// they are not noted one by one.
+  final FhirNode? root;
+
+  final Expando<FhirNode> _heldBy = Expando('heldBy');
+
+  /// The resource holding [node]: the one noted when it was handed out,
+  /// else [node] itself if it is a resource (a root has no parent: HL7's
+  /// climb stops at it), else [root].
+  FhirNode? of(FhirNode node) =>
+      _heldBy[node] ?? (node.isResource ? node : root);
+
+  /// Notes that [child] was handed out from [parent]'s element [name].
+  void handOut(FhirNode parent, String name, FhirNode child) {
+    if (child.isResource && name != 'contained') {
+      _heldBy[child] = child;
+      return;
+    }
+    final holder = of(parent);
+    if (holder != null && (child.isResource || !identical(holder, root))) {
+      _heldBy[child] = holder;
+    }
   }
 }
