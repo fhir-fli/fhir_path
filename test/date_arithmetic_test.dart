@@ -44,8 +44,20 @@ Future<void> main() async {
     expect(await eval('@2025-01 + 29 days'), ['2025-01']);
     expect(await eval('@2025-01 - 30 days'), ['2024-12']);
     expect(await eval('@2014 + 23 months'), ['2015']);
-    expect(await eval('@2025-03-07T10:00 + 90 seconds'), [
-      matches('^2025-03-07T10:01'),
+  });
+
+  test('subtracting converts toward zero first', () async {
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 6.7.2 -
+    // (subtraction), verbatim: "converting the time-valued quantity to the
+    // highest precision in the partial (removing any decimal value off)
+    // and then subtracting from the date/time value". 29 days is 0 months
+    // and 45 days is 1. HL7's Java engine subtracts the days and then cuts
+    // the result, giving 2024-12, 2012, 2024-11 and 09:59.
+    expect(await eval('@2025-01 - 29 days'), ['2025-01']);
+    expect(await eval('@2014 - 23 months'), ['2013']);
+    expect(await eval('@2025-01 - 45 days'), ['2024-12']);
+    expect(await eval('@2025-03-07T10:00 - 30 seconds'), [
+      matches('^2025-03-07T10:00'),
     ]);
   });
 

@@ -818,6 +818,14 @@ class FhirPathUtilities {
 
     final unit = qtyCode(q) ?? qtyUnit(q);
     final rank = _calendarUnitRank[unit];
+    // N1 6.7 (hl7.org/fhirpath/N1, read 2026-12-14) says two things here.
+    // Verbatim: "If a definite-quantity duration above seconds appears in a
+    // date/time arithmetic calculation, the evaluation will end and signal
+    // an error", which refuses 'd' and 'wk' too; and 6.7.1 allows a unit
+    // "(or an equivalent unit)", where its table makes 1 day ~ 1 'd' and
+    // 1 year ~ 1 'a' alike. HL7's official tests (fhir-test-cases
+    // tests-fhir-r4.xml testPlusDate13-17) settle it the way HL7's Java
+    // engine does: 'd' and 'wk' add, 'mo' and 'a' are errors.
     if (unit == 'a' || unit == 'mo') {
       throw PathEngineException(
         'Error in date arithmetic: attempt to add a definite quantity '
@@ -855,8 +863,11 @@ class FhirPathUtilities {
         expression: holder.toString(),
       );
     }
-    // "For precisions above seconds, the decimal portion of the time-valued
-    // quantity is ignored".
+    // N1 6.7.1, verbatim: "For precisions above seconds, the decimal portion
+    // of the time-valued quantity is ignored". Read alone that keeps 1.5
+    // seconds; HL7's official testPlusDate19 has `+ 0.1 's'` add nothing,
+    // and HL7's Java engine drops the decimal for every unit. This follows
+    // the test.
     final raw = amount.toInt();
     var value = negate ? -raw : raw;
     var unitRank = rank == _rankWeek ? _rankDay : rank;
@@ -960,8 +971,9 @@ const int _rankMinute = 5;
 const int _rankSecond = 6;
 const int _rankMillisecond = 7;
 
-/// FHIRPath N1 6.7's calendar duration units (and their UCUM codes where
-/// N1 allows them: 'wk', 'd', 'h', 'min', 's', 'ms'), coarsest first.
+/// FHIRPath N1 6.7's calendar duration units, and the UCUM codes HL7's
+/// official tests accept for them ('wk', 'd', 'h', 'min', 's', 'ms'; see
+/// dateAdd), coarsest first.
 const Map<String, int> _calendarUnitRank = {
   'year': _rankYear,
   'years': _rankYear,

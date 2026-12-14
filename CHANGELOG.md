@@ -1,4 +1,4 @@
-## 0.15.14
+## 0.15.15
 
 - `toDate()` and `convertsToDate()` as FHIRPath N1 5.5.4 and HL7's
   FHIRPathEngine (asFHIRPathDate): a string converts only in the form
@@ -16,9 +16,11 @@
 - Date arithmetic: adding months or years ends on the month's last day
   when it lacks the day (N1 6.7; `@2025-01-31 + 1 month` gave
   2025-03-03). An amount finer than the value is first converted to the
-  value's precision, as N1 6.7.1 says with its own example: `@2016 + 365
-  days` is 2017 and `@2025-01 + 30 days` is 2025-02 (they gave 2016 and
-  2025-01, as HL7's Java engine does). A Date takes only years, months,
+  value's precision, as N1 6.7.1 and 6.7.2 say, with N1's own example:
+  `@2016 + 365 days` is 2017 and `@2025-01 + 30 days` is 2025-02 (they
+  gave 2016 and 2025-01, as HL7's Java engine does). The conversion drops
+  what is left over toward zero, so `@2025-01 - 45 days` is 2024-12 and
+  `@2014 - 23 months` is 2013 (Java: 2024-11 and 2012). A Date takes only years, months,
   weeks or days (N1 6.7.1); `@2025-03-07 + 24 hours` is an error (Java
   adds the hours). A value with an offset adds on its own clock, and its
   offset keeps its minutes (`+05:30` + 1 hour came back `+05:00`); Java
@@ -28,7 +30,8 @@
   weeks and days keeping the time of day and hours and smaller moving the
   moment, and a result with a time carries the machine's offset. In New
   York `@2025-03-09T01:30:00 + 1 hour` is `2025-03-09T03:30:00-04:00` (it
-  gave 02:30, a time the clocks skip, and `+ 24 hours` gave `+ 1 day`); in
+  gave `03:30:00` with no offset), and `@2025-03-08T12:00:00 + 24 hours`
+  is `2025-03-09T13:00:00-04:00` (it gave `12:00:00`, the same as a day); in
   Apia `@2011-12-29 + 1 day` is 2011-12-31. Because the result has an
   offset, `(@2025-03-07T10:00:00 + 0 days) = @2025-03-07T10:00:00` is now
   empty, as in Java (it was true). Checked against HL7's Java engine
@@ -36,11 +39,14 @@
   ones named here, `-00:00` (kept; Java writes `+00:00`), a fraction
   (kept; Java cuts it to milliseconds), times Java cannot read, and
   `(@2025-03-07 + 1 day) = @2025-03-08`, true here and empty in Java. A
-  fraction keeps its length (`.1234` + 1 ms is `.1244`; it was
-  `.124400`). A resulting year outside 1-9999 is the engine's error (N1
+  fraction keeps its length (`.1234` + 1 ms is `.1244`; it was `.5240`). A resulting year outside 1-9999 is the engine's error (N1
   6.7, year: "an error is thrown"), including an amount so large it
   wrapped (`@2025-01-01 + 213503982 days` gave 2024-12-31); it was the
-  model's ArgumentError.
+  model's ArgumentError. Unchanged, and the same as Java: a UCUM 'd' or
+  'wk' adds and 'mo' or 'a' is an error, and a decimal number of seconds
+  is cut to whole seconds, as HL7's official tests (testPlusDate13-19)
+  expect, though N1 6.7 reads otherwise; adding to a Time is still an
+  error, though N1 6.7.1 allows it.
 - An offset after a date or month (R5 and R6 allow `2025-03-07+05:30`)
   is read and kept; it was read only after a `T`, so `+ 1 day` dropped
   it. It moves no date when comparing, but the date starts at midnight
@@ -66,6 +72,24 @@
 - `toDate()` of a dateTime with an offset straight after the date or
   month (R5, R6) gives its date; it gave empty.
 - Tested with fhir_r4 0.16.0 and fhir_r4_path 0.16.0.
+
+## 0.15.14
+
+- `value` on a primitive is its text, as a FHIR string, as in HL7's
+  element model (org.hl7.fhir.core 7.0.2 Element.getProperty: a
+  primitive with text answers `value` with `new StringType(value)`). A
+  primitive with no text, or empty text, has no `value`. Measured with
+  validator_cli 7.0.2's `fhirpath` command: `birthDate.value` gives
+  `2000-01-01`, its type is FHIR.string, and
+  `name.given.where(value = 'A').exists()` is true. This engine found
+  nothing, so a slice HL7's validator picks with `where(value = '…')`
+  (InstanceValidator 7.0.2, line 6831) matched no entry. `children()` and
+  `descendants()` still leave `value` out, as HL7's do. Narrative's div
+  (type xhtml) has no `value`: validator_cli gives
+  `text.div.value.exists()` false (HL7's element model holds a div's
+  content as xhtml; its Element.setValue refuses xhtml, 7.0.2 lines
+  268 to 271). A JsonNode reads a div as xhtml only
+  when its element-type table says so; untyped, a div is a string.
 
 ## 0.15.13
 
