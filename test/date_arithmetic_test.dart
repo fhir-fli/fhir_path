@@ -1,0 +1,68 @@
+// Date/time arithmetic in the engine. FHIRPath N1 (hl7.org/fhirpath/N1,
+// read 2026-12-13), 6.6 Date/Time Arithmetic, month, verbatim: "If the
+// resulting date is not a valid date in the resulting year, the last day
+// of the resulting calendar month is used."
+import 'dart:io';
+
+import 'package:fhir_r4_path/fhir_r4_path.dart';
+import 'package:test/test.dart';
+
+Future<void> main() async {
+  final engine = await FHIRPathEngine.create(WorkerContext());
+
+  Future<List<String?>> eval(String expr) async => [
+        for (final n in await engine.evaluate(null, engine.parse(expr)))
+          n.primitiveValue,
+      ];
+
+  test('a month that lacks the day ends on its last day', () async {
+    expect(await eval('@2025-01-31 + 1 month'), ['2025-02-28']);
+    expect(await eval('@2024-02-29 + 1 year'), ['2025-02-28']);
+    expect(await eval('@2025-03-31 - 1 month'), ['2025-02-28']);
+  });
+
+  test('an offset keeps its minutes', () async {
+    expect(
+      await eval('@2015-02-04T14:30:00+05:30 + 1 hour'),
+      ['2015-02-04T15:30:00+05:30'],
+    );
+    expect(
+      await eval('@2015-02-04T14:30:00-03:30 + 1 minute'),
+      ['2015-02-04T14:31:00-03:30'],
+    );
+  });
+
+  test('a negative half-hour offset compares right', () async {
+    expect(
+      await eval('@2015-02-04T10:00:00-03:30 = @2015-02-04T13:30:00Z'),
+      ['true'],
+    );
+  });
+
+  test('an offset after a date is kept (R5 and R6 allow one)', () {
+    // R5 profiles-types.json, dateTime: the offset group follows the date.
+    // It was read only after a `T`, so + 1 day dropped it.
+    final value = SystemDateTime.parse('2025-03-07+05:30')!;
+    expect(
+      value.plus(TemporalDuration(days: 1)).toDateTimeString(),
+      '2025-03-08+05:30',
+    );
+    expect(SystemDateTime.parse('2025-03Z')!.toDateTimeString(), '2025-03Z');
+  });
+
+  test(
+    'a time with no offset is local (run in New York time)',
+    () async {
+      final result = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', 'test/tz_probe.dart'],
+        environment: {'TZ': 'America/New_York'},
+      );
+      expect(result.exitCode, 0, reason: '${result.stdout}${result.stderr}');
+      expect(result.stdout.toString().trim(), 'ok');
+    },
+    // A child `dart run` compiles the package first; under a full suite
+    // that can take more than the 30 s default.
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+}

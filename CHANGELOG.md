@@ -5,8 +5,23 @@
   YYYY[-MM[-DD]] and only for a real date (`'2025-03-07'.toDate()` gave a
   DateTime, and `'x2025y'.convertsToDate()` was true); a dateTime or instant
   gives its date part; another type gives empty, not an error.
-- `convertsToDateTime()` tests the whole string with the Java reference's
-  DATE_TIME_REGEX (it found a date anywhere in the string).
+- `convertsToDateTime()` and `toDateTime()` test the whole string with the
+  Java reference's DATE_TIME_REGEX (it found a date anywhere in the
+  string; `'2015T'.toDateTime()` gave a value). As in Java, only a
+  string, code or markdown converts (`toDateTime()` read a uri); another
+  type gives empty, not an error.
+- Date arithmetic: adding months or years ends on the month's last day
+  when it lacks the day (N1 6.6; `@2025-01-31 + 1 month` gave
+  2025-03-03), and runs on the value's own clock, not the machine's zone.
+  An offset keeps its minutes (`+05:30` + 1 hour came back `+05:00`).
+- An offset after a date or month (R5 and R6 allow `2025-03-07+05:30`)
+  is read and kept; it was read only after a `T`, so `+ 1 day` dropped
+  it. It moves no date when comparing.
+- Comparing: an offset is applied in whole minutes (a value at `-03:30`
+  was moved by 4:30), and a time with no offset is the machine's local
+  time, as in HL7's Java engine and FHIRPath N1 6.1 ("the timezone offset
+  of the local server"); it was taken as UTC.
+- Tested with fhir_r4 0.15.4 and fhir_r4_path 0.15.1.
 
 ## 0.15.13
 

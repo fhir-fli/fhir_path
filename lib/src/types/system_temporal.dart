@@ -82,8 +82,13 @@ class SystemDateTime {
   final num? timeZoneOffset;
   final bool isUtc;
 
+  // The offset may follow a month or a date with no time: R5 and R6's
+  // dateTime regex allows `2025-03-07+05:30` and `2025-03Z`
+  // (profiles-types.json). It was read only after
+  // a `T`, so arithmetic on such a value dropped it. On a date it moves
+  // nothing ([_offsetMinutes], [hasTimezone]), as in fhir_r5's model.
   static final RegExp _exp = RegExp(
-    r'(?<year>[0-9]{4})(-(?<month>0[1-9]|1[0-2])(-(?<day>0[1-9]|[1-2][0-9]|3[0-1])(T((?<hour>[01][0-9]|2[0-3])(:(?<minute>[0-5][0-9])(:(?<second>[0-5][0-9]|60)(\.(?<fraction>[0-9]+))?)?)?)?(?<timezone>Z|(\+|-)([0-1][0-9]|2[0-3])(:[0-5][0-9])?)?)?)?)?',
+    r'(?<year>[0-9]{4})(-(?<month>0[1-9]|1[0-2])(-(?<day>0[1-9]|[1-2][0-9]|3[0-1])(T((?<hour>[01][0-9]|2[0-3])(:(?<minute>[0-5][0-9])(:(?<second>[0-5][0-9]|60)(\.(?<fraction>[0-9]+))?)?)?)?)?)?(?<timezone>Z|(\+|-)([0-1][0-9]|2[0-3])(:[0-5][0-9])?)?)?',
   );
 
   /// Parses a FHIR/FHIRPath date-time string into components (full precision,
@@ -144,23 +149,40 @@ class SystemDateTime {
     return positive ? total : -total;
   }
 
-  /// Adds [o], defaulting missing parts to the FHIR-logical minimums and using
-  /// Dart's [DateTime] for rollover, while preserving this value's precision.
+  /// Adds [o], preserving this value's precision. FHIRPath N1
+  /// (hl7.org/fhirpath/N1, read 2026-12-13), 6.6 Date/Time Arithmetic,
+  /// month, verbatim: "If the resulting date is not a valid date in the
+  /// resulting year, the last day of the resulting calendar month is used."
+  /// Years and months move the month and the day is clamped; smaller units
+  /// roll over. On the value's own wall clock as UTC fields: a local
+  /// DateTime moved values across the machine's daylight-saving change, and
+  /// 2025-01-31 + 1 month was 2025-03-03. [microsecond] holds the fraction
+  /// digits after the millisecond: its first three are microseconds, any
+  /// more stay as they are (this padded them to six).
   SystemDateTime plus(TemporalDuration o) {
-    final micros = int.tryParse(microsecond?.padRight(6, '0') ?? '0') ?? 0;
-    final y = (year ?? 0) + o.years;
-    final m = (month ?? 1) + o.months;
+    final extra = microsecond;
+    final micros =
+        extra == null ? 0 : int.parse(extra.padRight(3, '0').substring(0, 3));
+    final belowMicro =
+        extra != null && extra.length > 3 ? extra.substring(3) : '';
+    final monthIndex =
+        (year ?? 0) * 12 + (month ?? 1) - 1 + o.years * 12 + o.months;
+    final y = (monthIndex / 12).floor();
+    final m = monthIndex - y * 12 + 1;
+    final lastDay = DateTime.utc(y, m + 1, 0).day;
+    final baseDay = day ?? 1;
     // A week is exactly 7 days (Java reference dateAdd: Calendar.DAY_OF_MONTH,
     // value * 7).
-    final d = (day ?? 1) + o.days + o.weeks * 7;
-    final h = (hour ?? 0) + o.hours;
-    final min = (minute ?? 0) + o.minutes;
-    final s = (second ?? 0) + o.seconds;
-    final ms = (millisecond ?? 0) + o.milliseconds;
-    final us = micros + o.microseconds;
-    final dt = isUtc
-        ? DateTime.utc(y, m, d, h, min, s, ms, us)
-        : DateTime(y, m, d, h, min, s, ms, us);
+    final dt = DateTime.utc(
+      y,
+      m,
+      (baseDay > lastDay ? lastDay : baseDay) + o.days + o.weeks * 7,
+      (hour ?? 0) + o.hours,
+      (minute ?? 0) + o.minutes,
+      (second ?? 0) + o.seconds,
+      (millisecond ?? 0) + o.milliseconds,
+      micros + o.microseconds,
+    );
     return SystemDateTime(
       year: dt.year,
       month: month != null ? dt.month : null,
@@ -169,7 +191,9 @@ class SystemDateTime {
       minute: minute != null ? dt.minute : null,
       second: second != null ? dt.second : null,
       millisecond: millisecond != null ? dt.millisecond : null,
-      microsecond: microsecond != null ? dt.microsecond.toString() : null,
+      microsecond: extra != null
+          ? '${dt.microsecond.toString().padLeft(3, '0')}$belowMicro'
+          : null,
       timeZoneOffset: timeZoneOffset,
       isUtc: isUtc,
     );
@@ -206,28 +230,21 @@ class SystemDateTime {
         }
       }
     }
+    // The offset straight after the value, in whole minutes with its sign.
+    // This wrote a `T` before an offset on a date (`2025-03-07TZ`, which no
+    // FHIR version reads) and `:00` for every offset, so +05:30 + 1 hour
+    // came back +05:00.
     if (isUtc) {
-      if (hour == null &&
-          minute == null &&
-          second == null &&
-          millisecond == null) {
-        buffer.write('T');
-      }
-      if (timeZoneOffset != null && timeZoneOffset == 0) {
-        buffer.write('+00:00');
-      } else {
-        buffer.write('Z');
-      }
-    } else if (timeZoneOffset != null) {
-      if (hour == null &&
-          minute == null &&
-          second == null &&
-          millisecond == null) {
-        buffer.write('T');
-      }
+      final signedZero = timeZoneOffset != null && timeZoneOffset == 0;
       buffer.write(
-        '${timeZoneOffset! >= 0 ? '+' : '-'}'
-        '${timeZoneOffset!.toInt().abs().toString().padLeft(2, '0')}:00',
+        signedZero ? (timeZoneOffset!.isNegative ? '-00:00' : '+00:00') : 'Z',
+      );
+    } else if (timeZoneOffset != null) {
+      final totalMinutes = (timeZoneOffset!.abs() * 60).round();
+      buffer.write(
+        '${timeZoneOffset!.isNegative ? '-' : '+'}'
+        '${(totalMinutes ~/ 60).toString().padLeft(2, '0')}:'
+        '${(totalMinutes % 60).toString().padLeft(2, '0')}',
       );
     }
     return buffer.toString();
@@ -318,9 +335,49 @@ class SystemDateTime {
     }
   }
 
+  /// The minutes to take off this value's clock to reach UTC. A time with
+  /// no offset is the machine's local time: the Java reference compares the
+  /// `Date` it parsed in the default zone (FHIRPathEngine
+  /// .compareDateTimeElements), and FHIRPath N1 (hl7.org/fhirpath/N1, read
+  /// 2026-12-13), 6.1 Equality, verbatim: "In the simplest case, it's the
+  /// timezone offset of the local server." This took it as UTC, and
+  /// fhir_r4's FhirDateTime as local, so the two disagreed. The local
+  /// instant comes from DateTime(...).toUtc(): a time in the hour skipped
+  /// when clocks go forward reads as Dart (and Java's lenient calendar)
+  /// reads it, an hour later. A date alone is not moved.
+  int get _offsetMinutes {
+    if (hour == null || isUtc) return 0;
+    if (timeZoneOffset != null) return (timeZoneOffset! * 60).round();
+    final parts = [
+      year ?? 0,
+      month ?? 1,
+      day ?? 1,
+      hour!,
+      minute ?? 0,
+      second ?? 0,
+    ];
+    final wall = DateTime.utc(
+      parts[0],
+      parts[1],
+      parts[2],
+      parts[3],
+      parts[4],
+      parts[5],
+    );
+    final local = DateTime(
+      parts[0],
+      parts[1],
+      parts[2],
+      parts[3],
+      parts[4],
+      parts[5],
+    ).toUtc();
+    return wall.difference(local).inMinutes;
+  }
+
   /// Whether this value carries an explicit timezone (a numeric offset or
   /// `Z`).
-  bool get hasTimezone => isUtc || timeZoneOffset != null;
+  bool get hasTimezone => hour != null && (isUtc || timeZoneOffset != null);
 
   /// The instant of this value's low edge in UTC epoch milliseconds (the
   /// missing finer components default to their minimums, and the timezone
@@ -336,8 +393,9 @@ class SystemDateTime {
       second ?? 0,
       millisecond ?? 0,
     );
-    final offsetMs =
-        ((timeZoneOffset ?? 0) * Duration.millisecondsPerHour).round();
+    final offsetMs = hour == null
+        ? 0
+        : ((timeZoneOffset ?? 0) * Duration.millisecondsPerHour).round();
     return naive.millisecondsSinceEpoch - offsetMs;
   }
 
@@ -424,17 +482,14 @@ class SystemDateTime {
       return _couldBeTheSameTime(lhsParsed, rhsParsed) ? null : false;
     }
 
-    final lhsTz = TemporalDuration(
-      hours: (lhsParsed.timeZoneOffset?.toInt() ?? 0) * -1,
-      minutes: ((lhsParsed.timeZoneOffset ?? 0) % 1 * 60).toInt() * -1,
+    // The offset in whole minutes: hours and `% 1` took -03:30 back by
+    // 4:30, since Dart's % is never negative.
+    final lhs = lhsParsed.plus(
+      TemporalDuration(minutes: -lhsParsed._offsetMinutes),
     );
-    final lhs = lhsParsed.plus(lhsTz);
-
-    final rhsTz = TemporalDuration(
-      hours: (rhsParsed.timeZoneOffset?.toInt() ?? 0) * -1,
-      minutes: ((rhsParsed.timeZoneOffset ?? 0) % 1 * 60).toInt() * -1,
+    final rhs = rhsParsed.plus(
+      TemporalDuration(minutes: -rhsParsed._offsetMinutes),
     );
-    final rhs = rhsParsed.plus(rhsTz);
 
     return _comparatorResult(comparator, lhs._compareWithPrecision(rhs));
   }

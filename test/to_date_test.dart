@@ -72,4 +72,31 @@ Future<void> main() async {
       ['boolean:true'],
     );
   });
+
+  test('toDateTime and convertsToDateTime agree on a string', () async {
+    for (final s in ['2015T', '2015-02-04T', 'x2015']) {
+      expect(await eval(null, "'$s'.toDateTime()"), isEmpty, reason: s);
+      expect(
+        await eval(null, "'$s'.convertsToDateTime()"),
+        ['boolean:false'],
+        reason: s,
+      );
+    }
+    expect(
+      await eval(null, "'2015-02-04T14'.toDateTime()"),
+      ['dateTime:2015-02-04T14'],
+    );
+    expect(await eval(null, '5.toDateTime()'), isEmpty);
+  });
+
+  test('toDateTime converts only a string, code or markdown', () async {
+    // Java funcToDateTime: `item instanceof StringType`. A uri is not one,
+    // and convertsToDateTime already said false for it.
+    final withUri = Patient(implicitRules: FhirUri('2015-02-04'));
+    expect(await eval(withUri, 'Patient.implicitRules.toDateTime()'), isEmpty);
+    expect(
+      await eval(withUri, 'Patient.implicitRules.convertsToDateTime()'),
+      ['boolean:false'],
+    );
+  });
 }

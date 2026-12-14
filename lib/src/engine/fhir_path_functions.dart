@@ -2610,36 +2610,50 @@ class FhirPathFunctions {
     }
   }
 
+  /// The Java reference's RegexConstants.DATE_TIME_REGEX
+  /// (hapifhir/org.hl7.fhir.core master, read 2026-12-13), anchored as its
+  /// String.matches is. convertsToDateTime and toDateTime both test a
+  /// string with it, so the two agree ('2015T' is neither).
+  static final RegExp _javaDateTimeRegex = RegExp(
+    '^([0-9]([0-9]([0-9][1-9]|[1-9]0)|[1-9]00)|[1-9]000)'
+    '(-(0[1-9]|1[0-2])(-(0[1-9]|[1-2][0-9]|3[0-1])'
+    r'(T([01][0-9]|2[0-3])(:[0-5][0-9](:([0-5][0-9]|60))?)?(\.[0-9]+)?'
+    r'(Z|(\+|-)((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?)?)?)?$',
+  );
+
   List<FhirNode> funcToDateTime(
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode expr,
   ) {
-    if (focus.isEmpty) {
-      return [];
-    } else if (focus.length == 1) {
-      if (utilities.isDateTimeNode(focus.first) &&
-          focus.first.primitiveValue != null) {
-        return [
-          fpContext.factory
-              .dateTimeOfType('dateTime', focus.first.primitiveValue!),
-        ];
-      } else if (focus.first.fhirType == 'string') {
-        final dateTime = focus.first.primitiveValue == null
-            ? null
-            : fpContext.factory.tryDateTime(focus.first.primitiveValue);
-        if (dateTime != null) {
-          return [dateTime];
-        }
-        return [];
-      }
+    if (focus.length > 1) {
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_NO_COLLECTION',
+        ['toDateTime', focus.length],
+      );
     }
-
-    throw fpContext.makeException(
-      expr,
-      'FHIRPATH_NO_COLLECTION',
-      ['toString'],
-    );
+    if (focus.isEmpty) return [];
+    final item = focus.first;
+    if (utilities.isDateTimeNode(item) && item.primitiveValue != null) {
+      return [
+        fpContext.factory.dateTimeOfType('dateTime', item.primitiveValue!),
+      ];
+    }
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-13), toDateTime(),
+    // verbatim: "If the item is not one of the above types, the result is
+    // empty." A string converts only if it matches the Java reference's
+    // DATE_TIME_REGEX and is a real date-time (funcToDateTime). Another
+    // type threw here. Java tests `item instanceof StringType` here, as its
+    // funcIsDateTime does: string, code and markdown, not uri or id.
+    final value = item.primitiveValue;
+    if (stringClassTypeNames.contains(item.fhirType) &&
+        value != null &&
+        _javaDateTimeRegex.hasMatch(value)) {
+      final dateTime = fpContext.factory.tryDateTime(value);
+      return dateTime == null ? [] : [dateTime];
+    }
+    return [];
   }
 
   List<FhirNode> funcToDate(
@@ -2848,15 +2862,7 @@ class FhirPathFunctions {
         focus.first.fhirType == 'date') {
       return [fpContext.factory.boolean(true, disallowExtensions: false)];
     } else if (stringClassTypeNames.contains(focus.first.fhirType)) {
-      final regex = RegExp(
-        // The Java reference's RegexConstants.DATE_TIME_REGEX
-        // (hapifhir/org.hl7.fhir.core master, read 2026-12-13), anchored as
-        // its String.matches is: this found a date anywhere in the string.
-        '^([0-9]([0-9]([0-9][1-9]|[1-9]0)|[1-9]00)|[1-9]000)'
-        '(-(0[1-9]|1[0-2])(-(0[1-9]|[1-2][0-9]|3[0-1])'
-        r'(T([01][0-9]|2[0-3])(:[0-5][0-9](:([0-5][0-9]|60))?)?(\.[0-9]+)?'
-        r'(Z|(\+|-)((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?)?)?)?$',
-      );
+      final regex = _javaDateTimeRegex;
       return [
         fpContext.factory.boolean(
           regex.hasMatch(focus.first.toString()),
