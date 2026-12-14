@@ -38,6 +38,11 @@ void main() {
           '2025-02-28T10:00:00-05:00')
         'a month, clamped, with no offset',
       // A value with an offset adds on its own clock and keeps its offset.
+      // N1 6.7 adds a day to the day component; HL7's Java engine adds in
+      // the machine's zone even here and gives 19:00:00Z.
+      if (add('2025-03-08T20:00:00Z', TemporalDuration(days: 1)) !=
+          '2025-03-09T20:00:00Z')
+        'a day with a fixed offset',
       if (add('2025-03-09T01:30:00-05:00', TemporalDuration(hours: 1)) !=
           '2025-03-09T02:30:00-05:00')
         'an hour with a fixed offset',

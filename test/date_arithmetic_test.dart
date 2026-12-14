@@ -32,6 +32,49 @@ Future<void> main() async {
     );
   });
 
+  test('an amount finer than the value is converted to its precision',
+      () async {
+    // N1 6.7.1: "converting the time-valued quantity to the highest
+    // precision in the partial (removing any decimal value off)", with
+    // N1 5.5.7's factors (1 year = 365 days, 1 month = 30 days). It added
+    // the days, as HL7's Java engine does: @2016 + 365 days gave 2016.
+    expect(await eval('@2016 + 365 days'), ['2017']);
+    expect(await eval('@2016 + 364 days'), ['2016']);
+    expect(await eval('@2025-01 + 30 days'), ['2025-02']);
+    expect(await eval('@2025-01 + 29 days'), ['2025-01']);
+    expect(await eval('@2025-01 - 30 days'), ['2024-12']);
+    expect(await eval('@2014 + 23 months'), ['2015']);
+    expect(await eval('@2025-03-07T10:00 + 90 seconds'), [
+      matches('^2025-03-07T10:01'),
+    ]);
+  });
+
+  test('a Date takes only years, months, weeks or days', () async {
+    // N1 6.7.1: "For Date values, the quantity unit must be one of: years,
+    // months, weeks, or days". HL7's Java engine adds the hours.
+    await expectLater(
+      eval('@2025-03-07 + 24 hours'),
+      throwsA(isA<PathEngineException>()),
+    );
+  });
+
+  test('a very large amount is out of range, not wrapped', () async {
+    // These wrapped a 64-bit int (213503982 days came back 2024-12-31) or
+    // threw an ArgumentError.
+    for (final e in [
+      '@2025-01-01 + 213503982 days',
+      '@2025 + 300000 years',
+      '@2025 + 3000000000 years',
+      '@2025-01-01T00:00:00Z + 9000000000000000 milliseconds',
+    ]) {
+      await expectLater(
+        eval(e),
+        throwsA(isA<PathEngineException>()),
+        reason: e,
+      );
+    }
+  });
+
   test('a fraction keeps its own length when added to', () async {
     // .1234 + 1 ms is .1244; it was written .124400.
     expect(
@@ -41,7 +84,7 @@ Future<void> main() async {
   });
 
   test('a year out of range is an error', () async {
-    // N1 6.7.1 + (addition), year: "If the resulting year is out of range,
+    // N1 6.7, year: "If the resulting year is out of range,
     // an error is thrown." It threw the model's ArgumentError.
     for (final e in ['@9999-12-31 + 1 day', '@0001-01-01 - 1 day']) {
       await expectLater(

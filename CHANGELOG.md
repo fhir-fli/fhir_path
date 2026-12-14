@@ -15,21 +15,32 @@
   empty. HL7's Java engine also says true there.
 - Date arithmetic: adding months or years ends on the month's last day
   when it lacks the day (N1 6.7; `@2025-01-31 + 1 month` gave
-  2025-03-03). Adding follows HL7's Java engine (FHIRPathEngine.dateAdd,
-  a GregorianCalendar): weeks and days keep the time of day, hours and
-  smaller move the moment. A value with an offset adds on its own clock,
-  and its offset keeps its minutes (`+05:30` + 1 hour came back
-  `+05:00`). A value with no offset adds in the machine's zone, and a
-  result with a time carries the machine's offset, as Java gives it: in
-  New York `@2025-03-09T01:30:00 + 1 hour` is `2025-03-09T03:30:00-04:00`
-  (it gave 02:30, a time the clocks skip, and `+ 24 hours` gave `+ 1
-  day`); in Apia `@2011-12-29 + 1 day` is 2011-12-31. Checked against
-  HL7's Java engine (validator_cli, core 7.0.2) in 12 zones: only a year
-  out of range, `-00:00` (kept here, written `+00:00` by Java), a fraction
-  longer than milliseconds and times Java cannot read differ. A fraction
-  keeps its length (`.1234` + 1 ms is `.1244`; it was `.124400`). A
-  resulting year outside 1-9999 is the engine's error (N1 6.7.1: "an
-  error is thrown"); it was the model's ArgumentError.
+  2025-03-03). An amount finer than the value is first converted to the
+  value's precision, as N1 6.7.1 says with its own example: `@2016 + 365
+  days` is 2017 and `@2025-01 + 30 days` is 2025-02 (they gave 2016 and
+  2025-01, as HL7's Java engine does). A Date takes only years, months,
+  weeks or days (N1 6.7.1); `@2025-03-07 + 24 hours` is an error (Java
+  adds the hours). A value with an offset adds on its own clock, and its
+  offset keeps its minutes (`+05:30` + 1 hour came back `+05:00`); Java
+  adds even these in the machine's zone, so in New York
+  `@2025-03-08T20:00:00Z + 1 day` is `19:00:00Z` there and `20:00:00Z`
+  here. A value with no offset adds as Java does: in the machine's zone,
+  weeks and days keeping the time of day and hours and smaller moving the
+  moment, and a result with a time carries the machine's offset. In New
+  York `@2025-03-09T01:30:00 + 1 hour` is `2025-03-09T03:30:00-04:00` (it
+  gave 02:30, a time the clocks skip, and `+ 24 hours` gave `+ 1 day`); in
+  Apia `@2011-12-29 + 1 day` is 2011-12-31. Because the result has an
+  offset, `(@2025-03-07T10:00:00 + 0 days) = @2025-03-07T10:00:00` is now
+  empty, as in Java (it was true). Checked against HL7's Java engine
+  (validator_cli, core 7.0.2) in 12 zones; the differences left are the
+  ones named here, `-00:00` (kept; Java writes `+00:00`), a fraction
+  (kept; Java cuts it to milliseconds), times Java cannot read, and
+  `(@2025-03-07 + 1 day) = @2025-03-08`, true here and empty in Java. A
+  fraction keeps its length (`.1234` + 1 ms is `.1244`; it was
+  `.124400`). A resulting year outside 1-9999 is the engine's error (N1
+  6.7, year: "an error is thrown"), including an amount so large it
+  wrapped (`@2025-01-01 + 213503982 days` gave 2024-12-31); it was the
+  model's ArgumentError.
 - An offset after a date or month (R5 and R6 allow `2025-03-07+05:30`)
   is read and kept; it was read only after a `T`, so `+ 1 day` dropped
   it. It moves no date when comparing, but the date starts at midnight

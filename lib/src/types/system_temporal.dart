@@ -205,8 +205,13 @@ class SystemDateTime {
   }
 
   /// Adds [o] as HL7's Java engine does (FHIRPathEngine.dateAdd:
-  /// BaseDateTimeType.add, a GregorianCalendar). A value with an offset
-  /// adds on its own clock ([_plusOnWall]). A value with no offset adds in
+  /// BaseDateTimeType.add, a GregorianCalendar), except for a value with an
+  /// offset, which adds on its own clock ([_plusOnWall]): N1 6.7 adds a day
+  /// "to the day component", and the value says which clock it is on.
+  /// Java adds in the machine's zone even then, so in New York
+  /// `@2025-03-08T20:00:00Z + 1 day` is 2025-03-09T19:00:00Z there (a
+  /// 23-hour day for a UTC value; measured with validator_cli, core 7.0.2);
+  /// here it is 20:00:00Z. A value with no offset adds in
   /// the machine's zone, read as Java reads it ([_localOffsetSeconds]):
   /// years and months keep the day or clamp it (N1 6.7), weeks and days keep
   /// the time of day, hours and smaller move the moment; a result with a
