@@ -590,11 +590,21 @@ class FHIRPathEngine {
   /// Whether [node] calls resolve() anywhere: only then are the holders of
   /// children noted (ResourceHolders.noting). Read afresh each evaluation:
   /// a parsed tree's fields are public and may be changed between runs.
-  bool _callsResolve(ExpressionNode node) =>
-      node.function == FpFunction.Resolve ||
-      node.parameters.any(_callsResolve) ||
-      [node.inner, node.group, node.opNext]
-          .any((n) => n != null && _callsResolve(n));
+  /// Walked with a list, not by recursion: an operator chain links its
+  /// terms one after another through opNext, and recursion overflowed the
+  /// stack at 4,500 terms that evaluation itself handles.
+  bool _callsResolve(ExpressionNode node) {
+    final pending = <ExpressionNode>[node];
+    while (pending.isNotEmpty) {
+      final n = pending.removeLast();
+      if (n.function == FpFunction.Resolve) return true;
+      pending.addAll(n.parameters);
+      for (final next in [n.inner, n.group, n.opNext]) {
+        if (next != null) pending.add(next);
+      }
+    }
+    return false;
+  }
 
   /// Evaluation with base and ExpressionNode
   Future<List<FhirNode>> evaluate(FhirNode? base, ExpressionNode node) async {

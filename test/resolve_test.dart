@@ -1068,5 +1068,19 @@ void main() {
       );
       expect(resolved.map((n) => n.fhirType), ['Device']);
     });
+
+    test('a long operator chain is scanned without recursion', () async {
+      // Evaluation handles 9,000 terms; the scan overflowed at 4,500.
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final chain = List.filled(6000, '1').join(' + ');
+      final result = await engine.evaluate(
+        JsonNode.resource({'resourceType': 'Patient'}),
+        engine.parse(chain),
+      );
+      expect(result.single.primitiveValue, '6000');
+    });
   });
 }
