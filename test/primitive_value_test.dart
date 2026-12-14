@@ -12,8 +12,9 @@ import 'support/stub_model.dart';
 /// org.hl7.fhir.r5.elementmodel Element.getProperty, line 426:
 /// `!Utilities.noString(value)`, then `new StringType(value)`). Every
 /// expected result here
-/// was measured with validator_cli 7.0.2's `fhirpath` command on the same
-/// Patient (R4). Before the fix each of these found nothing: HL7's
+/// was measured with validator_cli 7.0.2's `fhirpath` command (R4), on this
+/// Patient or one with the same elements. Before the fix the value tests
+/// found nothing: HL7's
 /// validator picks a slice by a primitive pattern with
 /// `where(value = '…')`, so no entry ever matched such a slice.
 void main() {
@@ -144,9 +145,8 @@ void main() {
       expect([for (final n in match) n.primitiveValue], ['true']);
     });
 
-    // An xhtml element keeps its content apart from `value`
-    // (org.hl7.fhir.core 7.0.2 Element.java, line 149); measured with
-    // validator_cli 7.0.2, `text.div.value.exists()` is false.
+    // Measured with validator_cli 7.0.2 on this Patient:
+    // `text.div.value.exists()` is false.
     test('a narrative div has no value', () async {
       final div = await evalTyped('text.div.value.exists()');
       expect([for (final n in div) n.primitiveValue], ['false']);
@@ -173,6 +173,20 @@ void main() {
           ];
       expect(await on('birthDate.exists()'), ['true']);
       expect(await on('birthDate.value.exists()'), ['false']);
+      // Measured the same way: `value` is not among its children.
+      expect(await on('birthDate.descendants().count()'), ['3']);
+    });
+
+    // Measured with validator_cli 7.0.2: `birthDate.children().count()`
+    // is 0 for a date with text and no extensions.
+    test('value is not among the children of a primitive', () async {
+      expect(
+        [
+          for (final n in await evalTyped('birthDate.children().count()'))
+            n.primitiveValue,
+        ],
+        ['0'],
+      );
     });
   });
 }

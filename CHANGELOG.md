@@ -10,10 +10,10 @@
   nothing, so a slice HL7's validator picks with `where(value = '…')`
   (InstanceValidator 7.0.2, line 6831) matched no entry. `children()` and
   `descendants()` still leave `value` out, as HL7's do. Narrative's div
-  (type xhtml) has no `value`: HL7's element model keeps its content
-  apart and leaves `value` null (org.hl7.fhir.core 7.0.2 Element.java,
-  line 149), and validator_cli gives
-  `text.div.value.exists()` false. A JsonNode reads a div as xhtml only
+  (type xhtml) has no `value`: validator_cli gives
+  `text.div.value.exists()` false (HL7's element model holds a div's
+  content as xhtml; its Element.setValue refuses xhtml, 7.0.2 lines
+  268 to 271). A JsonNode reads a div as xhtml only
   when its element-type table says so; untyped, a div is a string.
 
 ## 0.15.13
