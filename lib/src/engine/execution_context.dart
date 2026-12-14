@@ -166,6 +166,12 @@ class ResourceHolders {
 
   final Expando<FhirNode> _heldBy = Expando('heldBy');
 
+  /// Whether children are noted as they are handed out: only an
+  /// expression that calls resolve() reads the notes, and noting costs
+  /// ordinary navigation 2 to 4 times its time (2,000-entry Bundle,
+  /// `descendants().count()`).
+  bool noting = true;
+
   /// The resource holding [node]: the one noted when it was handed out,
   /// else [root]; with no [root], [node] itself if it is a resource (a
   /// root has no parent: HL7's climb stops at it), else [resource].
@@ -204,6 +210,7 @@ class ResourceHolders {
 
   /// Notes that [child] was handed out from [parent]'s element [name].
   void handOut(FhirNode parent, String name, FhirNode child) {
+    if (!noting) return;
     if (child.isResource && name != 'contained') {
       holdsItself(child);
       return;

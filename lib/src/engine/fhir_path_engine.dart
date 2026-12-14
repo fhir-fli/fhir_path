@@ -587,6 +587,16 @@ class FHIRPathEngine {
   /// CORE EVALUATION METHODS
   /// ***************************************
   ///
+  /// Whether [node] calls resolve() anywhere: only then are the holders of
+  /// children noted (ResourceHolders.noting).
+  bool _callsResolve(ExpressionNode node) =>
+      _resolveIn[node] ??= node.function == FpFunction.Resolve ||
+          node.parameters.any(_callsResolve) ||
+          [node.inner, node.group, node.opNext]
+              .any((n) => n != null && _callsResolve(n));
+
+  final Expando<bool> _resolveIn = Expando('callsResolve');
+
   /// Evaluation with base and ExpressionNode
   Future<List<FhirNode>> evaluate(FhirNode? base, ExpressionNode node) async {
     final list = <FhirNode>[];
@@ -602,6 +612,7 @@ class FHIRPathEngine {
       context: base,
       thisItem: base,
     );
+    context.holders.noting = _callsResolve(node);
     return execute(context, list, node, true);
   }
 
@@ -668,6 +679,7 @@ class FHIRPathEngine {
       context: base,
       thisItem: base,
     )..definedVariables = environment;
+    context.holders.noting = _callsResolve(node);
 
     return execute(context, list, node, true);
   }

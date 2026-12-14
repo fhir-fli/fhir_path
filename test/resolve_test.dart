@@ -661,6 +661,12 @@ void main() {
               n.primitiveValue ?? n.fhirType,
           ];
 
+      test('in brackets', () async {
+        expect(
+          await run('(Bundle.entry.resource.device.resolve()).count()'),
+          ['1'],
+        );
+      });
       test('all', () async {
         expect(
           await run('Bundle.entry.resource.all(device.resolve().exists())'),
@@ -985,6 +991,68 @@ void main() {
         );
         expect(resolved.map((n) => n.fhirType), ['Patient']);
       });
+    });
+
+    test('with no %rootResource, an element is held by %resource', () async {
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final patient = JsonNode.resource(
+        {
+          'resourceType': 'Patient',
+          'contained': [
+            {'resourceType': 'Organization', 'id': 'o1'},
+          ],
+          'generalPractitioner': [
+            {'reference': '#o1'},
+          ],
+        },
+        elementTypes: types,
+      );
+      final reference = patient.getChildrenByName('generalPractitioner').first;
+      final resolved = await engine.evaluateWithContext(
+        null,
+        patient,
+        null,
+        reference,
+        engine.parse('resolve()'),
+      );
+      expect(resolved.map((n) => n.fhirType), ['Organization']);
+    });
+
+    test('a modifierExtension notes holders too', () async {
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final bundle = JsonNode.resource(
+        {
+          'resourceType': 'Bundle',
+          'entry': [
+            {
+              'resource': {
+                'resourceType': 'Observation',
+                'contained': [device('d1')],
+                'modifierExtension': [
+                  {
+                    'url': 'http://e/u',
+                    'valueReference': {'reference': '#d1'},
+                  },
+                ],
+              },
+            },
+          ],
+        },
+        elementTypes: {...types, '*.valueReference': 'Reference'},
+      );
+      final resolved = await engine.evaluate(
+        bundle,
+        engine.parse(
+          "Bundle.entry.resource.extension('http://e/u').value.resolve()",
+        ),
+      );
+      expect(resolved.map((n) => n.fhirType), ['Device']);
     });
   });
 }

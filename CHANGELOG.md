@@ -20,7 +20,10 @@
   resources is taken, within one evaluation, to be in the one it was
   last reached through; a resource the host's resolve() returns that this
   evaluation reached before keeps where it was reached (so a clause read
-  earlier can change a later one's answer). A copy of a contained
+  earlier can change a later one's answer; for typed nodes only, since a
+  JSON node is made afresh on each read). Holders are noted only when the
+  expression calls resolve(): with noting, navigation took 2 to 4 times
+  as long (2,000-entry Bundle); without, it times as main did. A copy of a contained
   resource returned by the host is its own root, as in HL7, where main
   looked in `%rootResource`.
 
