@@ -152,34 +152,34 @@ class ResourceHolders {
   /// `%resource` [resource].
   ResourceHolders(this.root, [this.resource]);
 
-  /// The evaluation's `%resource`. When it is not [root], it is contained
-  /// in it: R4B fhirpath.html 2.9.1.4, "%rootResource // the container
-  /// resource for the resource identified by %resource" (HL7's validator
-  /// sets them so, ValidationContext.forContained); its references climb
-  /// to [root], as HL7's findContainingResource climbs past a CONTAINED
-  /// element.
+  /// The evaluation's `%resource`: what holds a node with no record when
+  /// there is no [root].
   final FhirNode? resource;
 
-  /// What holds a node with no record: most nodes are held by it, so
-  /// they are not noted one by one.
+  /// What holds a node with no record: the container of `%resource`
+  /// (R4B fhirpath.html 2.9.1.4, "%rootResource // the container resource
+  /// for the resource identified by %resource"). A node not reached in
+  /// this evaluation (the base, `%resource`, a contained resource handed
+  /// in as the base) is taken to be in it, as main read every `#id`; most
+  /// nodes reached are held by it too, so they are not noted one by one.
   final FhirNode? root;
 
   final Expando<FhirNode> _heldBy = Expando('heldBy');
 
   /// The resource holding [node]: the one noted when it was handed out,
-  /// else [node] itself if it is a resource (a root has no parent: HL7's
-  /// climb stops at it) other than a contained [resource], else [root].
+  /// else [root]; with no [root], [node] itself if it is a resource (a
+  /// root has no parent: HL7's climb stops at it), else [resource].
   FhirNode? of(FhirNode node) =>
-      _heldBy[node] ??
-      (node.isResource &&
-              !(identical(node, resource) && !identical(resource, root))
-          ? node
-          : root);
+      _heldBy[node] ?? root ?? (node.isResource ? node : resource);
+
+  /// Notes that [node], from outside the tree (the host's resolve()),
+  /// holds itself and what is read from it.
+  void holdsItself(FhirNode node) => _heldBy[node] = node;
 
   /// Notes that [child] was handed out from [parent]'s element [name].
   void handOut(FhirNode parent, String name, FhirNode child) {
     if (child.isResource && name != 'contained') {
-      _heldBy[child] = child;
+      holdsItself(child);
       return;
     }
     final holder = of(parent);

@@ -96,6 +96,22 @@ class _TypeFromString implements IEvaluationContext {
       null;
 }
 
+/// A host whose resolve() answers one resource, from outside the tree.
+class _Resolves extends _TypeFromString {
+  _Resolves(this.target);
+
+  final FhirNode target;
+
+  @override
+  FhirNode resolveReference(
+    FHIRPathEngine engine,
+    Object appContext,
+    String url,
+    FhirNode refContext,
+  ) =>
+      target;
+}
+
 /// The stub context with the one type question `is` asks.
 class _TypedStubWorkerContext extends StubWorkerContext {
   @override
@@ -504,6 +520,101 @@ void main() {
         engine.parse('%resource.generalPractitioner.resolve()'),
       );
       expect(asVariable.map((n) => n.fhirType), ['Organization']);
+    });
+
+    test('a contained resource handed in as the base is in %rootResource',
+        () async {
+      // HL7 climbs from the contained element to its container, whatever
+      // the variables say.
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final container = JsonNode.resource(
+        {
+          'resourceType': 'Observation',
+          'contained': [
+            {
+              'resourceType': 'Patient',
+              'id': 'p1',
+              'generalPractitioner': [
+                {'reference': '#o1'},
+              ],
+            },
+            {'resourceType': 'Organization', 'id': 'o1'},
+          ],
+        },
+        elementTypes: types,
+      );
+      final patient = container.getChildrenByName('contained').first;
+      final resolved = await engine.evaluateWithContext(
+        null,
+        container,
+        container,
+        patient,
+        engine.parse('generalPractitioner.resolve()'),
+      );
+      expect(resolved.map((n) => n.fhirType), ['Organization']);
+    });
+
+    test('with no %rootResource, a resource holds its own', () async {
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _TypeFromString(),
+      );
+      final patient = JsonNode.resource(
+        {
+          'resourceType': 'Patient',
+          'contained': [
+            {'resourceType': 'Organization', 'id': 'o1'},
+          ],
+          'generalPractitioner': [
+            {'reference': '#o1'},
+          ],
+        },
+        elementTypes: types,
+      );
+      final resolved = await engine.evaluateWithContext(
+        null,
+        patient,
+        null,
+        patient,
+        engine.parse('generalPractitioner.resolve()'),
+      );
+      expect(resolved.map((n) => n.fhirType), ['Organization']);
+    });
+
+    test("a resource the host resolved holds what is read from it", () async {
+      // HL7 climbs from the reference to the resolved resource, the root
+      // of its own tree.
+      final practitionerHolder = JsonNode.resource(
+        {
+          'resourceType': 'Patient',
+          'contained': [
+            {'resourceType': 'Practitioner', 'id': 'pr1'},
+          ],
+          'generalPractitioner': [
+            {'reference': '#pr1'},
+          ],
+        },
+        elementTypes: types,
+      );
+      final engine = await FHIRPathEngine.create(
+        _TypedStubWorkerContext(),
+        _Resolves(practitionerHolder),
+      );
+      final observation = JsonNode.resource(
+        {
+          'resourceType': 'Observation',
+          'subject': {'reference': 'Patient/x'},
+        },
+        elementTypes: {...types, '*.subject': 'Reference'},
+      );
+      final resolved = await engine.evaluate(
+        observation,
+        engine.parse('subject.resolve().generalPractitioner.resolve()'),
+      );
+      expect(resolved.map((n) => n.fhirType), ['Practitioner']);
     });
   });
 }

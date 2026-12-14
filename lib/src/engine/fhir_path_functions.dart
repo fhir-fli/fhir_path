@@ -2016,6 +2016,7 @@ class FhirPathFunctions {
             // reference is an empty result, as in the Java engine.
             res = null;
           }
+          if (res != null) execContext.holders.holdsItself(res);
         }
 
         if (res != null) {
