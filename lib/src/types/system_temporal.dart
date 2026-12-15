@@ -494,10 +494,11 @@ class SystemDateTime {
   /// Null when the next minute is in year 10000 (a leap second at the
   /// end of 9999), past the DateTime range (N1, read 2026-12-14,
   /// verbatim: "in the range @0001-01-01T00:00:00.000 to
-  /// @9999-12-31T23:59:59.999"). Left as written there, the value came
-  /// out after its own high boundary, since comparisons roll it; cut by
-  /// position, the rolled string gave lowBoundary(4) 1000. HL7's Java
-  /// engine gives 1000 at precision 4 and throws at 6, 8, 10, 14 and 17.
+  /// @9999-12-31T23:59:59.999"). Left as written there, the value comes
+  /// out after its own high boundary, since comparisons roll it; the
+  /// rolled string, cut by position, gives lowBoundary(4) 1000. HL7's
+  /// Java engine gives 1000 at precision 4 and throws at 6, 8, 10, 14 and
+  /// 17.
   static String? rollLeapSecondString(String? value) {
     final parsed = parse(value);
     if (parsed == null || parsed.second != 60) return value;

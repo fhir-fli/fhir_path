@@ -323,9 +323,9 @@ Future<void> main() async {
     expect(await eval('$leap <= $leap.highBoundary(17)'), ['true']);
     expect(await eval('$leap >= $leap.lowBoundary(17)'), ['true']);
     // At the end of 9999 the next minute is year 10000, past the
-    // DateTime range: the boundary functions throw (they gave 1000 at
-    // precision 4, cutting the rolled string by position) and toDate()
-    // is empty. Comparisons still roll it, in every zone, as Java does.
+    // DateTime range: the boundary functions throw and toDate() is
+    // empty. Comparisons still roll it, in every zone; HL7's Java engine
+    // rolls it for `<` and `>` and throws for `=`.
     const last = '@9999-12-31T23:59:60Z';
     for (final p in [4, 6, 8, 10, 14, 17]) {
       await expectLater(

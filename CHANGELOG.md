@@ -102,9 +102,11 @@
   the first second of the next minute in comparisons, `lowBoundary`,
   `highBoundary` and `toDate()` (`@2016-12-31T23:59:60Z.toDate()` is
   2017-01-01); N1 has no rule for it. At the end of 9999 that minute is
-  year 10000, past the DateTime range: comparisons still roll it, as
-  Java does, the boundary functions throw (they gave 1000 at precision 4
-  and a raw Dart error at the others), and `toDate()` is empty. HL7's
+  year 10000, past the DateTime range: comparisons still roll it (Java
+  does for `<` and `>`, and throws for `=`, `~` and union), the boundary
+  functions throw (0.15.14 cut the value as written, so
+  `@9999-12-31T23:59:60Z.lowBoundary(8)` was 9999-12-31), and
+  `toDate()` is empty (it was 9999-12-31). HL7's
   Java engine rolls it when it parses the value, so its `toString()`
   gives the next minute too; here `toString()` keeps `:60`. Checked over
   every pair and triple of 125
