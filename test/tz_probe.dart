@@ -202,6 +202,45 @@ void main() {
         ) !=
         false)
       'a date window starts',
+    // Values with offsets give the same answer in every zone. Moved to
+    // the machine's offset, an hour lost a half-hour or 45-minute
+    // offset's minutes: in Kolkata 10Z < 10:45Z was true and 10Z > 09:45Z
+    // empty. An hour at +05:30 covers 09:30Z to 10:30Z, so against 10:15Z
+    // the answer is empty.
+    for (final (a, b, op, want) in [
+      (
+        '2012-04-15T10Z',
+        '2012-04-15T10:45Z',
+        TemporalComparator.lessThan,
+        null
+      ),
+      (
+        '2012-04-15T10Z',
+        '2012-04-15T09:45Z',
+        TemporalComparator.greaterThan,
+        true
+      ),
+      ('2012-04-15T10Z', '2012-04-15T10:45Z', TemporalComparator.equal, null),
+      (
+        '2012-04-15T15+05:30',
+        '2012-04-15T10:15Z',
+        TemporalComparator.lessThan,
+        null
+      ),
+      (
+        '2012-04-15T15+05:30',
+        '2012-04-15T10:45Z',
+        TemporalComparator.lessThan,
+        true
+      ),
+      (
+        '2012-04-15T15+05:30',
+        '2012-04-15T15+05:30',
+        TemporalComparator.equal,
+        true
+      ),
+    ])
+      if (cmp(a, b, op) != want) '$a $op $b is not $want',
     // = with two values that both lack an offset compares them as
     // written: a date against 22:00 the same day is unknown, against the
     // next day false.

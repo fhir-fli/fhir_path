@@ -769,11 +769,6 @@ class FhirPathFunctions {
           if (res != 0) {
             return reversed[i] ? -res : res;
           }
-          // The next key decides only when these are equal by `=`; a tie in
-          // time that `=` leaves empty stops here (see [_compareDates]).
-          if (!_keysEqual(a.$2[i], b.$2[i])) {
-            return 0;
-          }
         }
         return 0;
       },
@@ -872,12 +867,14 @@ class FhirPathFunctions {
     bool? c(TemporalComparator op) => compare(s1, s2, op);
     if (c(TemporalComparator.lessThan) ?? false) return -1;
     if (c(TemporalComparator.greaterThan) ?? false) return 1;
-    // Neither before nor after. Equal by `=`, or the same moment where
+    // Neither before nor after: equal by `=`, or the same moment where
     // `=` is empty (10:00 with no offset against the same moment in UTC:
-    // `<=` and `>=` are true, HL7's testEquality23 makes `=` empty): a tie.
-    // Only `=` lets the next key decide (same text: "Items are considered
-    // equal if and only if the equals (=) operator returns true"), so
-    // [funcSort] stops at such a tie.
+    // `<=` and `>=` are true, HL7's testEquality23 makes `=` empty). Both
+    // tie, and the next key decides. That text counts items equal "if and
+    // only if the equals (=) operator returns true", which would stop at
+    // the second kind; but then the order is not consistent (A ties B, B
+    // ties C, and C sorts before A), and the result depends on the input
+    // order.
     if ((c(TemporalComparator.lessThanEqual) ?? false) &&
         (c(TemporalComparator.greaterThanEqual) ?? false)) {
       return 0;
@@ -888,23 +885,6 @@ class FhirPathFunctions {
           : 'The values $s1 and $s2 have no order for the sort criterion '
               '"$sorter"',
     );
-  }
-
-  /// Whether two sort keys that tie are equal by `=`: only dates and
-  /// times can tie without being equal.
-  bool _keysEqual(FhirNode? o1, FhirNode? o2) {
-    if (o1 == null || o2 == null) return true;
-    final s1 = o1.primitiveValue!;
-    final s2 = o2.primitiveValue!;
-    if (_sortDateNames.contains(o1.fhirType)) {
-      return SystemDateTime.compareStrings(s1, s2, TemporalComparator.equal) ??
-          false;
-    }
-    if (o1.fhirType == 'time') {
-      return SystemTime.compareStrings(s1, s2, TemporalComparator.equal) ??
-          false;
-    }
-    return true;
   }
 
   /// Whether two key types belong to the same sortable family — verbatim

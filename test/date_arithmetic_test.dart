@@ -233,14 +233,12 @@ Future<void> main() async {
     expect(circle, isFalse);
   });
 
-  test('sort() lets the next key decide only on =', () async {
-    // FHIRPath continuous build (3.1.0-ballot, read 2026-12-14), sort():
-    // "Items are considered equal if and only if the equals (=) operator
-    // returns true." 10:00 with no offset and the same moment in UTC tie
-    // (`<=` and `>=` are true) but `=` is empty (HL7's testEquality23), so
-    // they keep their order and the second key, which would swap them, is
-    // not used. The UTC moment is built from the machine's offset now, as
-    // the engine reads it.
+  test('sort() lets the next key decide a tie in time', () async {
+    // 10:00 with no offset and the same moment in UTC tie (`<=` and `>=`
+    // are true, `=` is empty: HL7's testEquality23), so the second key
+    // decides. Stopping at such a tie made the order depend on the input
+    // order. The UTC moment is built from the machine's offset now, as the
+    // engine reads it.
     final moment = DateTime.utc(
       2025,
       3,
@@ -248,12 +246,20 @@ Future<void> main() async {
       10,
     ).subtract(DateTime.now().timeZoneOffset);
     final z = '@${moment.toIso8601String().substring(0, 19)}Z';
-    expect(
-      await eval(
-        '(@2025-03-07T10:00:00 | ' '$z' r').sort($this, -$this.toString())',
-      ),
-      ['2025-03-07T10:00:00', z.substring(1)],
-    );
+    for (final items in [
+      "'a2' | 'b' | 'a1'",
+      "'a2' | 'a1' | 'b'",
+      "'b' | 'a1' | 'a2'",
+    ]) {
+      expect(
+        await eval(
+          "($items).sort(iif(\$this = 'b', $z, @2025-03-07T10:00:00), "
+          r'$this)',
+        ),
+        ['a1', 'a2', 'b'],
+        reason: items,
+      );
+    }
   });
 
   test('a time compares hours first, as a date-time does', () async {

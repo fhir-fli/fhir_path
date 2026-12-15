@@ -397,7 +397,23 @@ class SystemDateTime {
   /// missing finer components default to their minimums, and the timezone
   /// offset is applied). Millisecond resolution, like the Java reference's
   /// `getValue().getTime()`.
-  int get _lowEdgeUtcMs {
+  int get _lowEdgeUtcMs => _lowEdgeAt(_ownOffsetOrZero);
+
+  /// The value's own offset in seconds; none is read as UTC. Used for `=`
+  /// between a value with no offset and one with an offset
+  /// ([_couldBeTheSameTime]), where the offset is taken as unknown: the
+  /// wall clock is read as UTC and widened by 14 hours, so every real
+  /// offset is inside. Read at the machine's offset east of +09:00
+  /// (Sydney, Auckland, Kiritimati), the window missed and HL7's
+  /// testEquality23 (`@2012-04-15T15:00:00Z = @2012-04-15T10:00:00`,
+  /// expected empty) gave false, as HL7's Java engine does there. A date
+  /// with an offset (R5, R6, which HL7's Java parser does not read)
+  /// starts at midnight at its own offset.
+  int get _ownOffsetOrZero =>
+      isUtc || timeZoneOffset == null ? 0 : (timeZoneOffset! * 3600).round();
+
+  /// The low edge with this value's wall clock read at [offsetSeconds].
+  int _lowEdgeAt(int offsetSeconds) {
     final naive = DateTime.utc(
       year ?? 0,
       month ?? 1,
@@ -407,40 +423,25 @@ class SystemDateTime {
       second ?? 0,
       millisecond ?? 0,
     );
-    // Used only for `=` between a value with no offset and one with an
-    // offset ([_couldBeTheSameTime]), where the offset is taken as
-    // unknown: the wall clock is read as UTC and widened by 14 hours, so
-    // every real offset is inside. Read at the machine's offset east of
-    // +09:00 (Sydney, Auckland, Kiritimati), the window missed and HL7's
-    // testEquality23 (`@2012-04-15T15:00:00Z = @2012-04-15T10:00:00`,
-    // expected empty) gave false, as HL7's Java engine does there. A date
-    // with an offset (R5, R6, which HL7's Java parser does not read)
-    // starts at midnight at its own offset.
-    final int seconds;
-    if (isUtc || timeZoneOffset == null) {
-      seconds = 0;
-    } else {
-      seconds = (timeZoneOffset! * 3600).round();
-    }
-    final offsetMs = seconds * Duration.millisecondsPerSecond;
-    return naive.millisecondsSinceEpoch - offsetMs;
+    return naive.millisecondsSinceEpoch -
+        offsetSeconds * Duration.millisecondsPerSecond;
   }
 
   /// The instant one precision-unit past this value, in UTC epoch
   /// milliseconds — the exclusive upper bound of the interval the partial
   /// value denotes. Port of the Java reference `BaseDateTimeType.getHighEdge`
-  /// (a millisecond-precision value adds nothing). Every value has one
-  /// fixed offset here (its own, or UTC for none: see [_lowEdgeUtcMs]),
-  /// so a day, month or year is added on that offset's wall clock.
-  int get _highEdgeUtcMs {
-    final low = _lowEdgeUtcMs;
+  /// (a millisecond-precision value adds nothing).
+  int get _highEdgeUtcMs => _highEdgeAt(_ownOffsetOrZero);
+
+  /// The high edge with this value's wall clock read at [offsetSeconds]:
+  /// a day, month or year is added on that offset's wall clock.
+  int _highEdgeAt(int offsetSeconds) {
+    final low = _lowEdgeAt(offsetSeconds);
     if (millisecond != null || microsecond != null) return low;
     if (second != null) return low + Duration.millisecondsPerSecond;
     if (minute != null) return low + Duration.millisecondsPerMinute;
     if (hour != null) return low + Duration.millisecondsPerHour;
-    final offsetMs = isUtc || timeZoneOffset == null
-        ? 0
-        : (timeZoneOffset! * Duration.millisecondsPerHour).round();
+    final offsetMs = offsetSeconds * Duration.millisecondsPerSecond;
     final wall = DateTime.fromMillisecondsSinceEpoch(
       low + offsetMs,
       isUtc: true,
@@ -530,6 +531,16 @@ class SystemDateTime {
       return _couldBeTheSameTime(lhsParsed, rhsParsed) ? null : false;
     }
 
+    // Two values at the same offset compare as written.
+    final lhsOffset = lhsParsed.hasTimezone ? lhsParsed._ownOffsetOrZero : null;
+    final rhsOffset = rhsParsed.hasTimezone ? rhsParsed._ownOffsetOrZero : null;
+    if (lhsOffset == rhsOffset) {
+      return _comparatorResult(
+        comparator,
+        lhsParsed._compareWithPrecision(rhsParsed),
+      );
+    }
+
     // Otherwise each value with a time is moved to the common offset,
     // where a value with no offset already is. A date is not moved, even
     // one that carries an offset (R5 and R6 allow `2025-03-07+05:30`):
@@ -538,11 +549,41 @@ class SystemDateTime {
     // the two dates equal). The offset in whole seconds: hours and `% 1`
     // took -03:30 back by 4:30, since Dart's % is never negative.
     final common = EvaluationClock.offsetSeconds();
-    SystemDateTime toCommon(SystemDateTime v) => v.hour == null
-        ? v
-        : v._plusOnWall(TemporalDuration(seconds: common - v._offsetSeconds));
-    final lhs = toCommon(lhsParsed);
-    final rhs = toCommon(rhsParsed);
+    int shiftOf(SystemDateTime v) =>
+        v.hour == null || !v.hasTimezone ? 0 : common - v._offsetSeconds;
+    // A move the value's precision cannot hold (an hour moved by 5:30, a
+    // minute by a historic offset's seconds) would drop the remainder:
+    // `@2012-04-15T10Z < @2012-04-15T10:45Z` was true in Kolkata and empty
+    // in UTC. Such a pair is compared as the spans of time the two values
+    // cover: one wholly before the other is ordered, overlapping spans are
+    // empty, as values of different precision are (N1 6.2).
+    bool loses(SystemDateTime v, int shift) =>
+        v.hour != null &&
+        ((v.minute == null && shift % Duration.secondsPerHour != 0) ||
+            (v.second == null && shift % Duration.secondsPerMinute != 0));
+    final lhsShift = shiftOf(lhsParsed);
+    final rhsShift = shiftOf(rhsParsed);
+    if (loses(lhsParsed, lhsShift) || loses(rhsParsed, rhsShift)) {
+      (int, int) span(SystemDateTime v) {
+        final at = v.hasTimezone ? v._ownOffsetOrZero : common;
+        final low = v._lowEdgeAt(at);
+        final high = v._highEdgeAt(at);
+        return (low, high > low ? high : low + 1);
+      }
+
+      final (lLow, lHigh) = span(lhsParsed);
+      final (rLow, rHigh) = span(rhsParsed);
+      final order = lHigh <= rLow
+          ? -1
+          : rHigh <= lLow
+              ? 1
+              : null;
+      return _comparatorResult(comparator, order);
+    }
+    SystemDateTime toCommon(SystemDateTime v, int shift) =>
+        shift == 0 ? v : v._plusOnWall(TemporalDuration(seconds: shift));
+    final lhs = toCommon(lhsParsed, lhsShift);
+    final rhs = toCommon(rhsParsed, rhsShift);
 
     return _comparatorResult(comparator, lhs._compareWithPrecision(rhs));
   }

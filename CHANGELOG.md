@@ -91,7 +91,12 @@
   as UTC. Centred on the machine's offset, as HL7's Java engine does,
   testEquality23 and testNEquality17 fail east of +09:00 (Sydney,
   Auckland, Kiritimati). An offset is applied exactly (a value
-  at `-03:30` was moved by 4:30). A fraction of 20 digits compares as a
+  at `-03:30` was moved by 4:30). Two values at the same offset compare
+  as written. When a move cannot be held at a value's precision (an hour
+  moved by 5:30), the two are compared as the spans of time they cover:
+  one wholly before the other is ordered, overlapping spans are empty.
+  So `@2012-04-15T15+05:30 < @2012-04-15T10:15Z` is empty (that hour runs
+  09:30Z to 10:30Z); it was true, as in Java. A fraction of 20 digits compares as a
   decimal (it threw with assertions on and compared false with them
   off).
   HL7's Java engine (validator_cli, core 7.0.2) reads each value with no
@@ -115,9 +120,10 @@
   (05:00Z). Two values the operators cannot order (a date and a time
   that day: `<=` and `>=` are empty) are an error, as that text says. A
   time with no offset and the same moment in UTC tie (`<=` and `>=` are
-  true, `=` is empty); since that text counts items equal only when `=`
-  is true, a later sort key does not decide between them. The sort is
-  stable, so items that tie keep their input order (it was not). An
+  true, `=` is empty), and the next sort key decides. That text counts
+  items equal only when `=` is true; stopping at such a tie made the
+  order depend on the input order. The sort is stable, so items that tie
+  on every key keep their input order (it was not). An
   empty key still sorts last, as in Java and HL7's testSort10, though
   that text puts it first.
 - Times compare hours first, as date-times do (N1 6.1): the first part
