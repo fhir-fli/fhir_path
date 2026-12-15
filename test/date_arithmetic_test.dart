@@ -322,19 +322,32 @@ Future<void> main() async {
     expect(await eval('$leap.highBoundary(17)'), ['2017-01-01T00:00:00.999Z']);
     expect(await eval('$leap <= $leap.highBoundary(17)'), ['true']);
     expect(await eval('$leap >= $leap.lowBoundary(17)'), ['true']);
-    // At the end of 9999 it is left as written: rolled, it was year
-    // 10000, and lowBoundary(4) gave 1000.
+    // At the end of 9999 the next minute is year 10000, past the
+    // DateTime range: the boundary functions throw (they gave 1000 at
+    // precision 4, cutting the rolled string by position) and toDate()
+    // is empty. Comparisons still roll it, in every zone, as Java does.
     const last = '@9999-12-31T23:59:60Z';
-    expect(await eval('$last.lowBoundary(4)'), ['9999']);
-    expect(await eval('$last.highBoundary(6)'), ['9999-12']);
-    expect(await eval('$last.toDate()'), ['9999-12-31']);
-    // Inside its own boundaries at full precision. Against its date
-    // (toDate(), highBoundary(8)) the answer depends on the zone, as for
-    // any date-time against a date, so order_test.dart checks that in UTC
-    // through leap_year_end_probe.dart.
-    expect(await eval('$last <= $last.highBoundary(17)'), ['true']);
-    expect(await eval('$last >= $last.lowBoundary(17)'), ['true']);
+    for (final p in [4, 6, 8, 10, 14, 17]) {
+      await expectLater(
+        eval('$last.lowBoundary($p)'),
+        throwsA(isA<PathEngineException>()),
+      );
+      await expectLater(
+        eval('$last.highBoundary($p)'),
+        throwsA(isA<PathEngineException>()),
+      );
+    }
+    expect(await eval('$last.toDate()'), <String>[]);
     expect(await eval('$last > @9999-12-31T23:59:59Z'), ['true']);
+    expect(await eval('$last = @9999-12-31T19:00:00-05:00'), ['true']);
+    expect(
+      await eval('@9999-12-31T23:59:60-05:00 = @9999-12-31T19:00:00-10:00'),
+      ['true'],
+    );
+    expect(
+      await eval('@9999-12-31T23:59:60.5Z > @9999-12-31T19:00:00-05:00'),
+      ['true'],
+    );
   });
 
   test('time = goes part by part, seconds as a decimal', () async {

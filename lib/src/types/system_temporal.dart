@@ -490,11 +490,19 @@ class SystemDateTime {
   /// the boundary functions and toDate(), so a value stays inside its own
   /// boundaries; HL7's Java engine rolls there too
   /// (`@2016-12-31T23:59:60Z.lowBoundary(8)` is 2017-01-01).
+  ///
+  /// Null when the next minute is in year 10000 (a leap second at the
+  /// end of 9999), past the DateTime range (N1, read 2026-12-14,
+  /// verbatim: "in the range @0001-01-01T00:00:00.000 to
+  /// @9999-12-31T23:59:59.999"). Left as written there, the value came
+  /// out after its own high boundary, since comparisons roll it; cut by
+  /// position, the rolled string gave lowBoundary(4) 1000. HL7's Java
+  /// engine gives 1000 at precision 4 and throws at 6, 8, 10, 14 and 17.
   static String? rollLeapSecondString(String? value) {
     final parsed = parse(value);
     if (parsed == null || parsed.second != 60) return value;
     final rolled = _rollLeapSecond(parsed)!;
-    return identical(rolled, parsed) ? value : rolled.toDateTimeString();
+    return (rolled.year ?? 0) > 9999 ? null : rolled.toDateTimeString();
   }
 
   /// A leap second (`:60`) read as the first second of the next minute,
@@ -502,18 +510,12 @@ class SystemDateTime {
   /// FHIRPath N1 has no rule for it; HL7's Java engine reads it this way
   /// (`@2025-12-31T23:59:60Z = @2026-01-01T00:00:00Z` is true there). Left
   /// as written for a pair at one offset and rolled over when moved, the
-  /// answer depended on the zone, and `=` stopped being transitive.
-  ///
-  /// A leap second at the end of 9999 is left as written, here and so in
-  /// the boundary functions and toDate(): rolled, it is year 10000, which
-  /// the boundary functions cut by position (lowBoundary(4) gave 1000) or
-  /// could not read. HL7's Java engine gives 1000 at precision 4 and
-  /// throws at 6, 8 and 17.
-  static SystemDateTime? _rollLeapSecond(SystemDateTime? v) {
-    if (v == null || v.second != 60) return v;
-    final rolled = v._plusOnWall(TemporalDuration());
-    return (rolled.year ?? 0) > 9999 ? v : rolled;
-  }
+  /// answer depended on the zone, and `=` stopped being transitive. So it
+  /// is rolled even at the end of 9999, into year 10000: a value moved to
+  /// the common offset is rolled anyway, and leaving the rest as written
+  /// made answers depend on the zone.
+  static SystemDateTime? _rollLeapSecond(SystemDateTime? v) =>
+      v == null || v.second != 60 ? v : v._plusOnWall(TemporalDuration());
 
   /// Compares two date-time strings under FHIRPath semantics: normalises each
   /// to a common frame via its timezone offset, then compares with precision.

@@ -101,10 +101,13 @@
   empty in UTC and true in Kiritimati). A leap second (`:60`) is read as
   the first second of the next minute in comparisons, `lowBoundary`,
   `highBoundary` and `toDate()` (`@2016-12-31T23:59:60Z.toDate()` is
-  2017-01-01), except at the end of 9999, where it would be year 10000
-  and is left as written; N1 has no rule for it. HL7's
-  Java engine reads it so when it parses the value, so its `toString()`
-  gives the next minute too; here `toString()` keeps `:60`. Checked over every pair and triple of 120
+  2017-01-01); N1 has no rule for it. At the end of 9999 that minute is
+  year 10000, past the DateTime range: comparisons still roll it, as
+  Java does, the boundary functions throw (they gave 1000 at precision 4
+  and a raw Dart error at the others), and `toDate()` is empty. HL7's
+  Java engine rolls it when it parses the value, so its `toString()`
+  gives the next minute too; here `toString()` keeps `:60`. Checked over
+  every pair and triple of 125
   values in 7 zones (UTC, New York, Kolkata, Kathmandu, St John's,
   Kiritimati, UTC-12): no order goes in a circle, and answers between
   two values that both have a time and an offset are the same in every

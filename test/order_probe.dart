@@ -39,6 +39,12 @@ void main() {
     '2017-01-01T01:00:00+01:00',
     '2017-01-01T05:29:60+05:30',
     '2016-12-31T23:59:60',
+    // The same at the end of 9999, where the next minute is year 10000.
+    '9999-12-31T23:59:60Z',
+    '9999-12-31T19:00:00-05:00',
+    '9999-12-31T23:59:59Z',
+    '9999-12-31T23:59:60-05:00',
+    '9999-12-31T19:00:00-10:00',
   ]);
   const lt = TemporalComparator.lessThan;
   const gt = TemporalComparator.greaterThan;

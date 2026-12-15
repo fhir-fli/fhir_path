@@ -3560,6 +3560,23 @@ class FhirPathFunctions {
     return result;
   }
 
+  /// A dateTime's value with a leap second rolled into the next minute,
+  /// for the boundary functions. At the end of 9999 that minute is in year
+  /// 10000: an error, as N1 6.7 has date arithmetic do ("If the resulting
+  /// year is out of range, an error is thrown").
+  String _leapRolled(String? value, ExpressionNode expr) {
+    final rolled = SystemDateTime.rollLeapSecondString(value);
+    if (rolled == null && value != null) {
+      throw PathEngineException(
+        'The leap second in $value falls in year 10000, which is out of '
+        'range',
+        location: expr.start,
+        expression: expr.toString(),
+      );
+    }
+    return rolled ?? '';
+  }
+
   Future<List<FhirNode>> funcLowBoundary(
     ExecutionContext execContext,
     List<FhirNode> focus,
@@ -3617,7 +3634,7 @@ class FhirPathFunctions {
       result.add(
         fpContext.factory.dateTimeOfType(
           'dateTime',
-          (SystemDateTime.rollLeapSecondString(base.primitiveValue) ?? '')
+          _leapRolled(base.primitiveValue, expr)
               .lowBoundaryForDate(precision ?? 17),
           disallowExtensions: true,
         ),
@@ -3705,7 +3722,7 @@ class FhirPathFunctions {
       result.add(
         fpContext.factory.dateTimeOfType(
           'dateTime',
-          (SystemDateTime.rollLeapSecondString(base.primitiveValue) ?? '')
+          _leapRolled(base.primitiveValue, expr)
               .highBoundaryForDate(precision ?? 17),
           disallowExtensions: true,
         ),
