@@ -97,10 +97,12 @@
   of time they cover: one wholly before the other is ordered, the same
   span is equal, other overlapping spans are empty. A date is read at the
   common offset, even one that carries its own, so a date against a time
-  can still depend on the zone (`@2025-03-07Z < @2025-03-07T20:00Z` is
+  can still depend on the zone (`@2025-03-07T < @2025-03-07T20:00Z` is
   empty in UTC and true in Kiritimati). A leap second (`:60`) is read as
-  the first second of the next minute, as HL7's Java engine reads it;
-  N1 has no rule for it. Checked over every pair and triple of 120
+  the first second of the next minute, as HL7's Java engine reads it,
+  in comparisons, `lowBoundary`, `highBoundary` and `toDate()`
+  (`@2016-12-31T23:59:60Z.toDate()` is 2017-01-01); N1 has no rule for
+  it. Checked over every pair and triple of 120
   values in 7 zones (UTC, New York, Kolkata, Kathmandu, St John's,
   Kiritimati, UTC-12): no order goes in a circle, and answers between
   two values that both have a time and an offset are the same in every
@@ -143,7 +145,9 @@
   said false, as Java does, though HL7's testLessOrEqual27 has `<=` true
   for the pair), `@T10:00 = @T10:00:00` is empty (it was false), and
   `@T10:00:00.10000000000000001 > @T10:00:00.1` is true (read as a
-  double it was false). `@T10:00 > @T09:00:00` is true (as in Java and as
+  double it was false). A time with no value (only an extension) is now
+  compared as a date-time with no value is: `=` is empty and `~` false
+  (two such times were equal, as in Java). `@T10:00 > @T09:00:00` is true (as in Java and as
   `@2025-03-08T10:00 > @2025-03-08T09:00:00` already was); it was empty,
   as was every time pair with a different number of parts.
 - `subsetOf()` and `supersetOf()` decide membership with `=`, as N1

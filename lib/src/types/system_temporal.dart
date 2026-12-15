@@ -485,6 +485,17 @@ class SystemDateTime {
     return true;
   }
 
+  /// [value] with a leap second (`:60`) written as the first second of
+  /// the next minute ([_rollLeapSecond]); any other value unchanged. For
+  /// the boundary functions and toDate(), so a value stays inside its own
+  /// boundaries; HL7's Java engine rolls there too
+  /// (`@2016-12-31T23:59:60Z.lowBoundary(8)` is 2017-01-01).
+  static String? rollLeapSecondString(String? value) {
+    final parsed = parse(value);
+    if (parsed == null || parsed.second != 60) return value;
+    return _rollLeapSecond(parsed)!.toDateTimeString();
+  }
+
   /// A leap second (`:60`) read as the first second of the next minute,
   /// before anything else, so every comparison sees the same moment.
   /// FHIRPath N1 has no rule for it; HL7's Java engine reads it this way

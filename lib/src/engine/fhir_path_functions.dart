@@ -2743,9 +2743,11 @@ class FhirPathFunctions {
   /// (N1 5.5.4 toDate(): "the item is a DateTime"), so it is cut at the
   /// offset too.
   String? _asFhirPathDate(FhirNode item) {
-    final value = item.primitiveValue;
-    if (value == null) return null;
     final type = item.fhirType;
+    final value = type == 'dateTime' || type == 'instant'
+        ? SystemDateTime.rollLeapSecondString(item.primitiveValue)
+        : item.primitiveValue;
+    if (value == null) return null;
     if (type == 'dateTime' || type == 'instant') {
       // The date before a time or an offset. R5 and R6 allow an offset
       // straight after a date or month (2025-03-07+05:30, 2025-03Z); cut
@@ -3615,7 +3617,8 @@ class FhirPathFunctions {
       result.add(
         fpContext.factory.dateTimeOfType(
           'dateTime',
-          (base.primitiveValue ?? '').lowBoundaryForDate(precision ?? 17),
+          (SystemDateTime.rollLeapSecondString(base.primitiveValue) ?? '')
+              .lowBoundaryForDate(precision ?? 17),
           disallowExtensions: true,
         ),
       );
@@ -3702,7 +3705,8 @@ class FhirPathFunctions {
       result.add(
         fpContext.factory.dateTimeOfType(
           'dateTime',
-          (base.primitiveValue ?? '').highBoundaryForDate(precision ?? 17),
+          (SystemDateTime.rollLeapSecondString(base.primitiveValue) ?? '')
+              .highBoundaryForDate(precision ?? 17),
           disallowExtensions: true,
         ),
       );

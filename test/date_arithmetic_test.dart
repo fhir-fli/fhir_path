@@ -311,6 +311,19 @@ Future<void> main() async {
     );
   });
 
+  test('a leap second is the next minute in boundaries and toDate()', () async {
+    // As in comparisons. HL7's Java engine gives 2017-01-01 for
+    // lowBoundary(8) and 2017 for highBoundary(4); cut as written, the
+    // value sorted after its own high boundary.
+    const leap = '@2016-12-31T23:59:60Z';
+    expect(await eval('$leap.lowBoundary(8)'), ['2017-01-01']);
+    expect(await eval('$leap.highBoundary(4)'), ['2017']);
+    expect(await eval('$leap.toDate()'), ['2017-01-01']);
+    expect(await eval('$leap.highBoundary(17)'), ['2017-01-01T00:00:00.999Z']);
+    expect(await eval('$leap <= $leap.highBoundary(17)'), ['true']);
+    expect(await eval('$leap >= $leap.lowBoundary(17)'), ['true']);
+  });
+
   test('time = goes part by part, seconds as a decimal', () async {
     // FHIRPath N1 6.1: Time equality considers each precision in order,
     // and seconds with their fraction are one decimal. It compared the
