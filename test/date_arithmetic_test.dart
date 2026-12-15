@@ -322,6 +322,12 @@ Future<void> main() async {
     expect(await eval('$leap.highBoundary(17)'), ['2017-01-01T00:00:00.999Z']);
     expect(await eval('$leap <= $leap.highBoundary(17)'), ['true']);
     expect(await eval('$leap >= $leap.lowBoundary(17)'), ['true']);
+    // At the end of 9999 it is left as written: rolled, it was year
+    // 10000, and lowBoundary(4) gave 1000.
+    const last = '@9999-12-31T23:59:60Z';
+    expect(await eval('$last.lowBoundary(4)'), ['9999']);
+    expect(await eval('$last.highBoundary(6)'), ['9999-12']);
+    expect(await eval('$last.toDate()'), ['9999-12-31']);
   });
 
   test('time = goes part by part, seconds as a decimal', () async {

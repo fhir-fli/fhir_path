@@ -490,10 +490,15 @@ class SystemDateTime {
   /// the boundary functions and toDate(), so a value stays inside its own
   /// boundaries; HL7's Java engine rolls there too
   /// (`@2016-12-31T23:59:60Z.lowBoundary(8)` is 2017-01-01).
+  /// A leap second at the end of 9999 is left as written: rolled, it is
+  /// year 10000, which the boundary functions cut by position (to 1000)
+  /// or cannot read (HL7's Java engine gives 1000 too).
   static String? rollLeapSecondString(String? value) {
     final parsed = parse(value);
     if (parsed == null || parsed.second != 60) return value;
-    return _rollLeapSecond(parsed)!.toDateTimeString();
+    final rolled = _rollLeapSecond(parsed)!;
+    if ((rolled.year ?? 0) > 9999) return value;
+    return rolled.toDateTimeString();
   }
 
   /// A leap second (`:60`) read as the first second of the next minute,

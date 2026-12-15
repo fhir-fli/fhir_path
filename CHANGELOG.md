@@ -99,10 +99,11 @@
   common offset, even one that carries its own, so a date against a time
   can still depend on the zone (`@2025-03-07T < @2025-03-07T20:00Z` is
   empty in UTC and true in Kiritimati). A leap second (`:60`) is read as
-  the first second of the next minute, as HL7's Java engine reads it,
-  in comparisons, `lowBoundary`, `highBoundary` and `toDate()`
-  (`@2016-12-31T23:59:60Z.toDate()` is 2017-01-01); N1 has no rule for
-  it. Checked over every pair and triple of 120
+  the first second of the next minute in comparisons, `lowBoundary`,
+  `highBoundary` and `toDate()` (`@2016-12-31T23:59:60Z.toDate()` is
+  2017-01-01), except at the end of 9999; N1 has no rule for it. HL7's
+  Java engine reads it so when it parses the value, so its `toString()`
+  gives the next minute too; here `toString()` keeps `:60`. Checked over every pair and triple of 120
   values in 7 zones (UTC, New York, Kolkata, Kathmandu, St John's,
   Kiritimati, UTC-12): no order goes in a circle, and answers between
   two values that both have a time and an offset are the same in every
