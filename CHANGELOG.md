@@ -1,3 +1,21 @@
+## 0.15.15
+
+- Each expression node starts where HL7's does. The lexer moved its
+  location only over whitespace, never past a token, and nodes held the
+  lexer's own location object rather than a copy: in `code.coding.system`
+  every step started at column 1. As in org.hl7.fhir.core 7.0.10 (and master):
+  FHIRLexer.next copies the start location and moves on by the token's
+  length, skipWhitespaceAndComments moves on by each character it
+  skips, and parseExpression gives each node a copy of the location it
+  starts at; an indexer starts at its `[`.
+- An unknown function is "The name X is not a known function name", as
+  HL7's parser says it (was "not a valid function name").
+- A sign prints with its operand, `-1`, as 7.0.10's
+  ExpressionNode.toString prints it (was ` - 1`).
+- Measured against validator_cli 7.0.2 (built on core 7.0.10) through
+  fhir_validation's slicing discriminators, whose errors carry these
+  places and texts.
+
 ## 0.15.14
 
 - `value` on a primitive is its text, as a FHIR string, as in HL7's

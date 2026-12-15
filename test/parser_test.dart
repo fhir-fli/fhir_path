@@ -10,6 +10,55 @@ import 'support/stub_model.dart';
 Future<void> main() async {
   final engine = await FHIRPathEngine.create(StubWorkerContext());
 
+  // org.hl7.fhir.core 7.0.10 (and master) FHIRPathEngine.parseExpression
+  // sets each node's start to a copy of the lexer's current start
+  // location; FHIRLexer.next copies the location it starts from and moves
+  // it on by the token's length, and skipWhitespaceAndComments by each
+  // character skipped; an unknown function is "The name X is not a known
+  // function name"; ExpressionNode.toString prints a sign with its
+  // operand.
+  group('where each node starts (Java parity)', () {
+    test('each step starts where its token does', () {
+      final node = engine.parse('code.coding.system');
+      expect(node.start?.column, 1);
+      expect(node.inner?.start?.column, 6);
+      expect(node.inner?.inner?.start?.column, 13);
+    });
+
+    test('a function and a group start at their first character', () {
+      final node = engine.parse('name.where(given.exists()).family');
+      expect(node.inner?.start?.column, 6);
+      expect(node.inner?.parameters.single.start?.column, 12);
+      expect(node.inner?.inner?.start?.column, 28);
+      expect(engine.parse('(name).family').start?.column, 1);
+    });
+
+    test('an indexer starts at its bracket', () {
+      expect(engine.parse('identifier[0].value').inner?.start?.column, 11);
+    });
+
+    test('a sign prints with its operand', () {
+      expect(engine.parse('-1').toString(), '-1');
+    });
+
+    test('a block comment moves the location by its characters', () {
+      expect(engine.parse('/* ab */ name.given').inner?.start?.column, 15);
+    });
+
+    test('an unknown function is named as Java names it', () {
+      expect(
+        () => engine.parse('nosuch()'),
+        throwsA(
+          isA<FHIRLexerException>().having(
+            (e) => e.message,
+            'message',
+            'Error @1, 8: The name nosuch is not a known function name',
+          ),
+        ),
+      );
+    });
+  });
+
   group('allowUnknownFunctions (Java allowUknownFunctions)', () {
     test('off: an unknown function is a parse error', () {
       expect(

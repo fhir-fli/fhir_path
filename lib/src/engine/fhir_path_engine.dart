@@ -115,8 +115,8 @@ class FHIRPathEngine {
     // 1) Create our main 'result' node
     var result = ExpressionNode(lexer.nextId().toString());
     ExpressionNode? wrapper;
-    final c = lexer.currentStartLocation;
-    result.start = lexer.currentLocation;
+    final c = lexer.currentStartLocation.copy();
+    result.start = lexer.currentStartLocation.copy();
 
     // 2) Check if the current token is a standalone unary ('-' or '+') at this
     // point
@@ -126,7 +126,7 @@ class FHIRPathEngine {
       wrapper = ExpressionNode(lexer.nextId().toString())
         ..kind = ExpressionNodeKind.unary
         ..operation = FpOperation.fromCode(lexer.take())
-        ..start = lexer.currentLocation
+        ..start = lexer.currentLocation.copy()
         ..proximal = proximal;
     }
 
@@ -144,7 +144,7 @@ class FHIRPathEngine {
           ..kind = ExpressionNodeKind.unary
           ..operation = FpOperation.fromCode(lexer.current!.substring(0, 1))
           ..proximal = proximal
-          ..start = lexer.currentLocation;
+          ..start = lexer.currentLocation.copy();
         // Take the token and strip the sign before parsing
         // This preserves lexer state (cursor position) correctly
         final token = lexer.take();
@@ -247,7 +247,7 @@ class FHIRPathEngine {
           ucumCode: ucum,
         );
       }
-      result.end = lexer.currentLocation;
+      result.end = lexer.currentLocation.copy();
     } else if (lexer.current == '(') {
       // If the token is '(' => parse a group
       lexer.next();
@@ -258,7 +258,7 @@ class FHIRPathEngine {
       if (lexer.current != ')') {
         throw lexer.error('Found ${lexer.current} expecting a ")"');
       }
-      result.end = lexer.currentLocation;
+      result.end = lexer.currentLocation.copy();
       lexer.next(); // consume ')'
     } else {
       // Parse a named token or function
@@ -270,7 +270,7 @@ class FHIRPathEngine {
       } else {
         result.name = lexer.take();
       }
-      result.end = lexer.currentLocation;
+      result.end = lexer.currentLocation.copy();
       if (!result.checkName()) {
         throw lexer.error('Found ${result.name} expecting a valid token name');
       }
@@ -285,7 +285,7 @@ class FHIRPathEngine {
           }
           if (details == null && !allowUnknownFunctions) {
             throw lexer
-                .error('The name ${result.name} is not a valid function name');
+                .error('The name ${result.name} is not a known function name');
           }
           f = FpFunction.Custom;
         }
@@ -305,7 +305,7 @@ class FHIRPathEngine {
             );
           }
         }
-        result.end = lexer.currentLocation;
+        result.end = lexer.currentLocation.copy();
         lexer.next(); // consume ')'
         _checkParameters(lexer, c, result, details);
       } else {
@@ -316,16 +316,20 @@ class FHIRPathEngine {
     // 4) Possibly parse array indexing [x]
     var focus = result;
     if (lexer.current == '[') {
-      lexer.next();
+      // org.hl7.fhir.core 7.0.10: the indexer starts at its '[' and ends
+      // at its ']'.
       final item = ExpressionNode(lexer.nextId().toString())
         ..kind = ExpressionNodeKind.function
         ..function = FpFunction.Item
-        ..parameters.add(_parseExpression(lexer, true));
+        ..start = lexer.currentStartLocation.copy();
+      lexer.next();
+      item.parameters.add(_parseExpression(lexer, true));
       if (lexer.current != ']') {
         throw lexer.error(
           'The token ${lexer.current} is not expected here - a "]" expected',
         );
       }
+      item.end = lexer.currentLocation.copy();
       lexer.next();
       result.inner = item;
       focus = item;
@@ -346,8 +350,8 @@ class FHIRPathEngine {
       while (lexer.isOp()) {
         focus
           ..operation = FpOperation.fromCode(lexer.current)
-          ..opStart = lexer.currentStartLocation
-          ..opEnd = lexer.currentLocation;
+          ..opStart = lexer.currentStartLocation.copy()
+          ..opEnd = lexer.currentLocation.copy();
 
         lexer.next(); // Consume the operator
 

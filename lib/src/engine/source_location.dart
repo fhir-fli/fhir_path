@@ -32,4 +32,8 @@ class SourceLocation {
   }
 
   SourceLocation copy() => SourceLocation(line, column);
+
+  void incColumn([int i = 1]) {
+    column = column + i;
+  }
 }

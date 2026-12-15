@@ -145,8 +145,11 @@ class ExpressionNode {
           ..write('(')
           ..write(group.toString())
           ..write(')');
-      case null:
       case ExpressionNodeKind.unary:
+        // A sign and its operand: -x, not ' - x' (org.hl7.fhir.core 7.0.10
+        // ExpressionNode.toString).
+        return '${operation?.toCode() ?? ''}${opNext?.toString() ?? ''}';
+      case null:
     }
     if (inner != null) {
       if (!(inner!.kind == ExpressionNodeKind.function &&
