@@ -4,7 +4,10 @@
   FHIRPathEngine (asFHIRPathDate): a string converts only in the form
   YYYY[-MM[-DD]] and only for a real date (`'2025-03-07'.toDate()` gave a
   DateTime, and `'x2025y'.convertsToDate()` was true); a dateTime or instant
-  gives its date part; another type gives empty, not an error.
+  gives its date part; another type gives empty, not an error. With
+  fhir_r4/r5/r6 0.15.x the date part of a UTC time prints with a stray
+  `TZ` (`@2016-12-31T10:00:00Z.toDate()` gave `2016-12-31TZ`, which
+  equals no date); fhir_r4/r5/r6 0.16.0 write `2016-12-31`.
 - `convertsToDateTime()` and `toDateTime()` test the whole string with the
   Java reference's DATE_TIME_REGEX (it found a date anywhere in the
   string; `'2015T'.toDateTime()` gave a value). As in Java, only a
@@ -98,15 +101,17 @@
   span is equal, other overlapping spans are empty. A date is read at the
   common offset, even one that carries its own, so a date against a time
   can still depend on the zone (`@2025-03-07T < @2025-03-07T20:00Z` is
-  empty in UTC and true in Kiritimati). A leap second (`:60`) is read as
-  the first second of the next minute in comparisons, `lowBoundary`,
-  `highBoundary` and `toDate()` (`@2016-12-31T23:59:60Z.toDate()` is
-  2017-01-01); N1 has no rule for it. At the end of 9999 that minute is
-  year 10000, past the DateTime range: comparisons still roll it (Java
-  does for `<` and `>`, and throws for `=`, `~` and union), the boundary
-  functions throw (0.15.14 cut the value as written, so
-  `@9999-12-31T23:59:60Z.lowBoundary(8)` was 9999-12-31), and
-  `toDate()` is empty (it was 9999-12-31). HL7's
+  empty in UTC and true in Kiritimati). A leap second (`:60`) was
+  already read as the first second of the next minute in comparisons;
+  now `lowBoundary`, `highBoundary` and `toDate()` read it that way too
+  (`@2016-12-31T23:59:60Z.toDate()` is 2017-01-01; 0.15.14 cut the
+  value as written). N1 has no rule for it. At the end of 9999 that
+  minute is year 10000, past the DateTime range: comparisons still roll
+  it, as before (Java rolls it for `<`, `>`, `<=` and `>=`, and throws
+  for `=`, `!=`, `~` and union), the boundary functions throw (0.15.14
+  gave `@9999-12-31T23:59:60Z.lowBoundary(8)` = 9999-12-31), and
+  `toDate()` is empty (0.15.14 gave the date written, printed
+  9999-12-31TZ with fhir_r4/r5/r6 0.15.x). HL7's
   Java engine rolls it when it parses the value, so its `toString()`
   gives the next minute too; here `toString()` keeps `:60`. Checked over
   every pair and triple of 125
