@@ -45,8 +45,10 @@
     1023, and `@2025-01-01 + 213503982 days` wrapped to 2024-12-31. HL7's
     official tests testHackerNumberDateAdd and
     testHackerNumberDateAddSeconds expect such sums to give empty; this
-    follows N1's sentence and raises the error. Java gives `@0001-01-01 - 1 day` as 0001-12-31 (the
-    year before year 1) and goes past 9999.
+    follows N1's sentence and raises the error. Java gives `@0001-01-01 -
+    1 day` as 0001-12-31 (the year before year 1), `@9999-12-31 + 1 day`
+    as 10000-01-01, and wraps `@2015-01-01T00:00:00Z +
+    999999999999999999 seconds` to 1967-11-22T18:22:55Z.
   - Unchanged, and the same as Java: a UCUM 'd' or 'wk' adds and 'mo' or
     'a' is an error, and a decimal number of seconds is cut to whole
     seconds, as HL7's official tests (testPlusDate13-19) expect, though
@@ -64,32 +66,53 @@
   FormatException.
 - An offset after a date or month (R5 and R6 allow `2025-03-07+05:30`)
   is read and kept; it was read only after a `T`, so `+ 1 day` dropped
-  it. It moves no date when comparing, but the date starts at midnight
-  at that offset, so `=`'s 14-hour window against a time with no offset
-  is centred there (it was centred on local midnight).
-- Comparing: an offset is applied exactly (a value at `-03:30` was moved
-  by 4:30), and a time with no offset is the machine's local time, as in
-  HL7's Java engine (FHIRPath N1 6.1 leaves the default offset to the
-  implementation); it was taken as UTC, and `=`'s 14-hour window was
-  centred there. Two values that both lack an offset compare as written,
-  field by field, for every operator (N1 6.1: "either both values have no
-  timezone offset specified, or both values are converted to a common
-  timezone offset"), so adding and comparing agree: in New York
-  `(@2025-03-09T02:30:00 + 1 hour) = @2025-03-09T02:30:00` is false.
-  Java reads both through the machine's zone, so there 02:00 on
-  2025-03-09 `=` 03:00, and in Apia 2011-12-30 `=` 2011-12-31. Against a
-  value with an offset, a value with no offset is read through the
-  machine's zone, as in Java: a time the clocks skip reads later by the
-  gap, a skipped date as the next day, a repeated time as its second
-  occurrence (a repeat up to a day long); a date's window is centred on
-  local midnight;
-  a window's high edge moves the moment for a second or minute, and for
-  a day, month or year keeps the time of day, so a day whose midnight
-  the clocks skip or repeat ends where Java ends it (Havana 2025-03-09,
-  Sao Paulo 2018-11-04 were an hour out). A historic offset keeps its
-  seconds, as the machine's zone data gives them. A fraction of 20 digits
-  compares as a decimal (it threw with assertions on and compared false
-  with them off).
+  it. The date starts at midnight at that offset, and a time compared
+  with it is moved to that offset: `@2025-03-07+05:30 <
+  @2025-03-07T20:00:00Z` is true (01:30 on 03-08 there); it gave empty.
+- Comparing: a date-time with no offset is read at one common offset,
+  the machine zone's offset when the evaluation starts, the same instant
+  `now()` gives (FHIRPath N1 6.1: "both values are converted to a common
+  timezone offset. The timezone offset to use is an implementation
+  decision. In the simplest case, it's the timezone offset of the local
+  server."). It was taken as UTC. So two values with no offset compare as
+  written, field by field, for every operator, and adding and comparing
+  agree: in New York `(@2025-03-09T02:30:00 + 1 hour) =
+  @2025-03-09T02:30:00` is false, `(@2025-03-09T02:30:00 |
+  @2025-03-09T03:30:00).count()` is 2, and `@2025-03-07 <
+  @2025-03-07T22:00:00` is empty (N1 6.2: a different precision is
+  empty). A value with an offset is moved to the common offset to compare
+  with one that has none; a date is not moved. So in Kolkata `@2025 <
+  @2025-12-31T23:59:59Z` is true (it is 2026 there; it gave empty), and in
+  New York `@2018-11-04 < @2018-11-05T02:59:00Z` is empty (still 11-04
+  there; it gave true). `now() > today()` is now always empty, as HL7's
+  testDateTimeGreaterThanDate2 expects; it was true in the evening in New
+  York. `=` between a value with no offset and one with an offset is
+  still empty within 14 hours either side (HL7's testEquality23),
+  measured from the common offset. An offset is applied exactly (a value
+  at `-03:30` was moved by 4:30). A fraction of 20 digits compares as a
+  decimal (it threw with assertions on and compared false with them
+  off).
+  HL7's Java engine (validator_cli, core 7.0.2) reads each value with no
+  offset in the machine's zone on its own date instead. In New York it
+  reads 02:45 on 2025-03-09, which the clocks skip, as 03:45, so
+  `@2025-03-09T02:45:00 < @2025-03-09T03:30:00` is false there and true
+  here; it finds 02:00 `=` 03:00 that day and 2011-12-30 `=` 2011-12-31
+  in Apia; it makes the union above 1 item; and it gives `@2025-03-07 <
+  @2025-03-07T22:00:00` true. Across 389 expressions in 12 zones, this
+  release differs from the last commit before it in 0 to 18 answers per
+  zone (none in UTC, Dublin or Troll), all from this reading.
+- `now()`, `today()` and `timeOfDay()` give one value for the whole
+  expression, as N1 5.10 says ("now() should always return the same
+  DateTime in a given expression"); each call read the clock, so `now() =
+  now()` could be false.
+- `sort()` orders dates, date-times and times by time, with the
+  comparison operators, as the FHIRPath continuous build (3.1.0-ballot)
+  says; it compared the text, as HL7's Java engine does, so
+  `@2025-03-07T06:00:00Z` sorted before `@2025-03-07T10:00:00+05:00`
+  (05:00Z). Two values the operators cannot order (a date and a time that
+  day) are an error, as that text says.
+- `combine()`, `union()` and `contains()` work with no resource
+  (`1.combine(2).count()` is 2, as in Java); they threw.
 - Other differences from Java found in 12 zones, kept here: a sum with
   no offset equals the same value written out (`(@2025-03-07 + 1 day) =
   @2025-03-08` and `(@2025-03-07T10:00:00 + 0 days) =
@@ -99,8 +122,7 @@
   1582-10-15 Java uses the Julian calendar (`@1582-10-10 = @1582-10-20`
   is true there); comparing a time with no offset in year 0001 with one
   in UTC, Java's answer is reversed in Lord Howe, Kwajalein and Apia;
-  in Amsterdam `@1920-07-01T12:00:00 <= @1920-07-01T10:40:28Z` is false
-  in Java and true here (a historic offset with seconds); `@2025T + 366 days` is a dateTime here and a date in Java;
+  `@2025T + 366 days` is a dateTime here and a date in Java;
   `-00:00` is kept (Java writes `+00:00`); a fraction past milliseconds
   is kept (Java cuts it); and Java cannot read some times this reads,
   such as `@2025-03-07T10:00`.

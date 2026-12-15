@@ -2,6 +2,7 @@
 
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/src/internal.dart';
+import 'package:fhir_path/src/types/evaluation_clock.dart';
 import 'package:fhir_path/src/utils/path_string_extensions.dart';
 
 class FHIRPathEngine {
@@ -622,7 +623,7 @@ class FHIRPathEngine {
       thisItem: base,
     );
     context.holders.noting = _callsResolve(node);
-    return execute(context, list, node, true);
+    return EvaluationClock.run(() => execute(context, list, node, true));
   }
 
   // Evaluation with base and FHIRPath expression (String)
@@ -690,7 +691,7 @@ class FHIRPathEngine {
     )..definedVariables = environment;
     context.holders.noting = _callsResolve(node);
 
-    return execute(context, list, node, true);
+    return EvaluationClock.run(() => execute(context, list, node, true));
   }
 
   // Evaluation with appContext and path (String)

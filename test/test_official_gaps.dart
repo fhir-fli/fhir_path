@@ -188,14 +188,13 @@ Future<void> testOfficialGaps() async {
       );
     });
 
-    // testDateTimeGreaterThanDate2 (now() > today() => empty) is
-    // time-of-day dependent: the comparison timezone-normalises now() (the
-    // Java reference does the same via setTimeZoneZulu), so near the local
-    // day boundary the normalised date differs from today() and the result
-    // becomes true/false instead of empty. Deterministic only when the
-    // normalised date matches the local date, so it cannot be asserted
-    // reliably.
-    // expression: now() > today()
+    test('testDateTimeGreaterThanDate2', () async {
+      // now() is read at the common offset, where today() is (FHIRPath
+      // N1 6.1), so its date is today's and the precisions differ: empty
+      // at any hour. Normalised to UTC, as HL7's Java engine does, it was
+      // true or false for the hours when the UTC date is not the local one.
+      expect(await eval(patient1, 'now() > today()'), <String>[]);
+    });
 
     test('testLiteralNotOnEmpty', () async {
       expect(

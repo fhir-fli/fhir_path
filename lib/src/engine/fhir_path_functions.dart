@@ -7,6 +7,7 @@ import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/src/context/fhir_worker_context.dart';
 import 'package:fhir_path/src/internal.dart';
 import 'package:fhir_path/src/model/model_binding.dart';
+import 'package:fhir_path/src/types/evaluation_clock.dart';
 import 'package:fhir_path/src/utils/path_string_extensions.dart';
 import 'package:ucum/ucum.dart' show UcumException;
 
@@ -819,9 +820,44 @@ class FhirPathFunctions {
       return double.parse(s1).compareTo(double.parse(s2));
     } else if (o1.fhirType == 'boolean') {
       return s2.compareTo(s1); // order is deliberately reverse
+    } else if (_sortDateNames.contains(o1.fhirType)) {
+      return _compareDates(s1, s2, sorter, SystemDateTime.compareStrings);
+    } else if (o1.fhirType == 'time') {
+      return _compareDates(s1, s2, sorter, SystemTime.compareStrings);
     } else {
       return s1.compareTo(s2);
     }
+  }
+
+  /// Two dates, date-times or times in time order. FHIRPath continuous build
+  /// (build.fhir.org/ig/HL7/FHIRPath, 3.1.0-ballot, read 2026-12-14),
+  /// sort(), verbatim: "the sort uses the default ordering for the type of
+  /// data in the input collection, using the same comparison semantics as
+  /// defined for the equals (=) and comparison operators (>, >=, <, <=)",
+  /// and "Values that would result in comparison errors must be filtered
+  /// from the collection prior to sorting." So a pair the operators cannot
+  /// order (a date against a time that day) is an error. Java's
+  /// FHIRPathBaseSorter compares the text, which put 06:00:00Z before
+  /// 10:00:00+05:00 (05:00Z).
+  int _compareDates(
+    String s1,
+    String s2,
+    String? sorter,
+    bool? Function(String, String, TemporalComparator) compare,
+  ) {
+    bool? c(TemporalComparator op) => compare(s1, s2, op);
+    if (c(TemporalComparator.lessThan) ?? false) return -1;
+    if (c(TemporalComparator.greaterThan) ?? false) return 1;
+    if ((c(TemporalComparator.lessThanEqual) ?? false) &&
+        (c(TemporalComparator.greaterThanEqual) ?? false)) {
+      return 0;
+    }
+    throw PathEngineException(
+      sorter == null
+          ? 'The values $s1 and $s2 have no order in a natural sort'
+          : 'The values $s1 and $s2 have no order for the sort criterion '
+              '"$sorter"',
+    );
   }
 
   /// Whether two key types belong to the same sortable family — verbatim
@@ -1038,15 +1074,11 @@ class FhirPathFunctions {
       }
     }
 
-    if (execContext.thisItem == null) {
-      throw PathEngineException('The fpContext does not have a thisItem');
-    }
-
     final other = exp.parameters.isEmpty
         ? <FhirNode>[]
         : await engine.execute(
             execContext,
-            baseToList(execContext.thisItem!),
+            _this(execContext),
             exp.parameters[0],
             true,
           );
@@ -1065,15 +1097,11 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = List<FhirNode>.from(focus);
-    if (execContext.thisItem == null) {
-      throw PathEngineException('The fpContext does not have a thisItem');
-    }
-
     final other = exp.parameters.isEmpty
         ? <FhirNode>[]
         : await engine.execute(
             execContext,
-            baseToList(execContext.thisItem!),
+            _this(execContext),
             exp.parameters[0],
             true,
           );
@@ -1455,12 +1483,9 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    if (execContext.thisItem == null) {
-      throw PathEngineException('The fpContext does not have a thisItem');
-    }
     final swb = await engine.execute(
       execContext,
-      baseToList(execContext.thisItem!),
+      _this(execContext),
       exp.parameters[0],
       true,
     );
@@ -1736,7 +1761,7 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) {
-    return <FhirNode>[fpContext.factory.todayFrom(DateTime.now())];
+    return <FhirNode>[fpContext.factory.todayFrom(EvaluationClock.now())];
   }
 
   List<FhirNode> funcNow(
@@ -1744,7 +1769,7 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) {
-    return <FhirNode>[fpContext.factory.nowFrom(DateTime.now())];
+    return <FhirNode>[fpContext.factory.nowFrom(EvaluationClock.now())];
   }
 
   List<FhirNode> funcTimeOfDay(
@@ -1752,7 +1777,7 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) {
-    return <FhirNode>[fpContext.factory.timeOfDayFrom(DateTime.now())];
+    return <FhirNode>[fpContext.factory.timeOfDayFrom(EvaluationClock.now())];
   }
 
   Future<List<FhirNode>> funcAllFalse(

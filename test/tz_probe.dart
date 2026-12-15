@@ -1,5 +1,5 @@
 // Run by date_arithmetic_test.dart with TZ set (New York, Amsterdam,
-// Kwajalein, Apia or Havana). Prints `ok`, or what went wrong.
+// Kwajalein, Apia, Havana or Kolkata). Prints `ok`, or what went wrong.
 import 'dart:io';
 
 import 'package:fhir_path/fhir_path.dart';
@@ -8,8 +8,14 @@ void main() {
   bool? cmp(String? a, String? b, TemporalComparator c) =>
       SystemDateTime.compareStrings(a, b, c);
   final zone = Platform.environment['TZ'];
-  String utcPlus(DateTime local, int seconds) {
-    final moment = local.toUtc().add(Duration(seconds: seconds));
+
+  // [wall], a time with no offset, read at the common offset and moved
+  // [seconds], written in UTC.
+  final common = DateTime.now().timeZoneOffset;
+  String atCommon(String wall, int seconds) {
+    final moment = DateTime.parse('${wall}Z')
+        .subtract(common)
+        .add(Duration(seconds: seconds));
     return '${moment.toIso8601String().substring(0, 19)}Z';
   }
 
@@ -71,110 +77,6 @@ void main() {
       if (add('2025-03-09T01:30:00-05:00', TemporalDuration(hours: 1)) !=
           '2025-03-09T02:30:00-05:00')
         'an hour with a fixed offset',
-      // 01:30 on 2025-11-02 happens twice in New York. Java's calendar
-      // reads the second, standard-time one: 06:30Z. Dart's DateTime reads
-      // the first, 05:30Z.
-      if (cmp(
-            '2025-11-02T01:30:00',
-            '2025-11-02T06:00:00Z',
-            TemporalComparator.greaterThan,
-          ) !=
-          true)
-        'a repeated hour is read as standard time',
-      // A date's 14-hour window is centred on local midnight (05:00Z
-      // here), as Java's getValue().getTime() is: 03-06T15:00Z to
-      // 03-08T19:00Z.
-      if (cmp(
-            '2025-03-07',
-            '2025-03-08T16:00:00Z',
-            TemporalComparator.equal,
-          ) !=
-          null)
-        'a date window ends at 19:00Z the next day',
-      if (cmp(
-            '2025-03-07',
-            '2025-03-06T11:00:00Z',
-            TemporalComparator.equal,
-          ) !=
-          false)
-        'a date window starts at 15:00Z the day before',
-      // = with two values that both lack an offset compares them as
-      // written, as Java's equalsUsingFhirPathRules does: a date against
-      // 22:00 the same day is unknown, against the next day false. 22:00
-      // moved to 03:00Z the next day gave false and unknown.
-      if (cmp('2025-03-07', '2025-03-07T22:00:00', TemporalComparator.equal) !=
-          null)
-        'a date = a no-offset time that day is unknown',
-      if (cmp('2025-03-08', '2025-03-07T22:00:00', TemporalComparator.equal) !=
-          false)
-        'a date = a no-offset time the day before is false',
-      // The high edge of 00:59 on 2025-11-02 is a minute later in time,
-      // 05:00Z (Java Calendar.add), so its window ends at 19:00Z. Adding a
-      // minute to the wall clock gave 01:00 daylight time, 06:00Z.
-      if (cmp(
-            '2025-11-02T00:59',
-            '2025-11-02T19:30:00Z',
-            TemporalComparator.equal,
-          ) !=
-          false)
-        'the high edge moves the moment, not the wall clock',
-      // A leap second rolls 00:59:60 into the repeated 01:00, read as its
-      // second occurrence: 06:00Z, as Java reads it.
-      if (cmp(
-            '2025-11-02T00:59:60',
-            '2025-11-02T05:30:00Z',
-            TemporalComparator.greaterThan,
-          ) !=
-          true)
-        'a leap second into a repeated hour',
-      // No offset is New York time here: 10:00 is 15:00Z, after 13:00Z.
-      // Taken as UTC, it was 10:00Z, before.
-      if (cmp(
-            '2025-01-01T10:00:00',
-            '2025-01-01T12:00:00-01:00',
-            TemporalComparator.greaterThan,
-          ) !=
-          true)
-        'a time with no offset is local',
-      // 02:30 on 2025-03-09 does not exist in New York; Java's lenient
-      // calendar and Dart read it as 03:30 EDT, 07:30Z.
-      if (cmp(
-            '2025-03-09T02:30:00',
-            '2025-03-09T07:29:00Z',
-            TemporalComparator.greaterThan,
-          ) !=
-          true)
-        'a skipped hour is read an hour later',
-      // 10:00 New York is 15:00Z; the 14-hour window around it (Java
-      // couldBeTheSameTime) ends at 05:00Z the next day and starts at
-      // 01:00Z, after 20:30Z the day before. Centred on 10:00Z, it gave
-      // empty.
-      if (cmp(
-            '2025-01-01T10:00:00',
-            '2024-12-31T20:30:00Z',
-            TemporalComparator.equal,
-          ) !=
-          false)
-        'the equality window is centred on local time',
-      // A date with an offset starts at midnight in that offset:
-      // 2025-03-07+05:30 is 03-06T18:30Z, so its 14-hour window runs from
-      // 03-06T04:30Z to 03-08T08:30Z. Midnight here (00:00 on 03-06 is
-      // 05:00Z) falls inside; 04:00 on 03-08 (09:00Z) falls after. Centred
-      // on local midnight, the first gave false.
-      if (cmp(
-            '2025-03-07+05:30',
-            '2025-03-06T00:00:00',
-            TemporalComparator.equal,
-          ) !=
-          null)
-        'a date with an offset starts at midnight in that offset',
-      if (cmp(
-            '2025-03-07+05:30',
-            '2025-03-08T04:00:00',
-            TemporalComparator.equal,
-          ) !=
-          false)
-        'a date with an offset ends at midnight in that offset',
     ],
     // Two values with no offset compare as written (N1 6.1: "either both
     // values have no timezone offset specified, or both values are
@@ -199,53 +101,119 @@ void main() {
           '2011-12-30T12:00:00')
         '24 hours across a skipped day',
     ],
-    // Havana changes its clocks at midnight. A date's high edge is Java's
-    // Calendar.add(DATE, 1): the next day at the same time of day, so
-    // 2025-03-09 (which starts at 01:00, 05:00Z) ends at 05:00Z on 03-10,
-    // and its window at 19:00Z. 2018-11-03 ends at 04:00Z on 11-04, when
-    // midnight repeated, and its window at 18:00Z. Next midnight on the
-    // wall clock gave 04:00Z and 05:00Z. Both checked against HL7's Java.
-    if (zone == 'America/Havana') ...[
-      if (cmp('2025-03-09', '2025-03-10T19:00:00Z', TemporalComparator.equal) !=
-          null)
-        'a day that starts at 01:00 ends at 01:00 the next day',
-      if (cmp(
-            '2018-11-03',
-            '2018-11-04T18:00:01Z',
-            TemporalComparator.equal,
-          ) !=
-          false)
-        'a day before a repeated midnight ends at the first midnight',
-    ],
-    // The machine's own zone data decides a historic offset. Ubuntu's
-    // tzdata gives Amsterdam +1:19:32 on 1920-07-01 (12:00 there is
-    // 10:40:28Z); the JDK's own data gives +01:00. Checked against what
-    // Dart reads on this machine, 17 seconds either side: cut to whole
-    // minutes, 10:40:28Z became 10:41:00Z.
-    if (zone == 'Europe/Amsterdam') ...[
-      for (final (shift, comparator) in [
-        (17, TemporalComparator.lessThan),
-        (-17, TemporalComparator.greaterThan),
-      ])
-        if (cmp(
-              '1920-07-01T12:00:00',
-              utcPlus(DateTime(1920, 7, 1, 12), shift),
-              comparator,
-            ) !=
-            true)
-          'a local offset keeps its seconds ($shift s)',
-    ],
-    // Kwajalein repeated 23 hours on 1969-09-30. Java reads 12:00 that day
-    // as its second time, 1969-10-01T00:00Z; looking only 3 hours either
-    // side found the first, 01:00Z.
-    if (zone == 'Pacific/Kwajalein' &&
-        cmp(
-              '1969-09-30T12:00:00',
-              '1969-09-30T23:59:00Z',
-              TemporalComparator.greaterThan,
-            ) !=
-            true)
-      'a day-long repeat',
+    // Every zone: a value with no offset is read at one common offset,
+    // the machine zone's offset now (FHIRPath N1 6.1: "both values are
+    // converted to a common timezone offset ... In the simplest case,
+    // it's the timezone offset of the local server"). HL7's Java engine
+    // reads each in the machine's zone on its own date: 01:30 on
+    // 2025-11-02 in New York as standard time, 02:30 on 2025-03-09 an hour
+    // later, Amsterdam 1920 at +1:19:32, Kwajalein 1969-09-30 at its
+    // second 12:00. Each of these is now read at the same offset.
+    for (final wall in [
+      '2025-01-01T10:00:00',
+      '2025-07-01T10:00:00',
+      '2025-03-09T02:30:00',
+      '2025-11-02T01:30:00',
+      '1920-07-01T12:00:00',
+      '1969-09-30T12:00:00',
+      '2011-12-30T12:00:00',
+      '1993-08-21T12:00:00',
+    ])
+      if (cmp(wall, atCommon(wall, 1), TemporalComparator.lessThan) != true ||
+          cmp(wall, atCommon(wall, -1), TemporalComparator.greaterThan) !=
+              true ||
+          cmp(wall, atCommon(wall, 0), TemporalComparator.lessThanEqual) !=
+              true ||
+          cmp(wall, atCommon(wall, 0), TemporalComparator.greaterThanEqual) !=
+              true)
+        '$wall is read at the common offset',
+    // Three values order one way. Read on each date's own offset, the
+    // first two were an hour apart and the third fell between them both
+    // ways: in New York 02:45 < 03:30, 02:45 > 07:40Z and 03:30 < 07:40Z;
+    // the same in Apia and Kwajalein on the days they skipped.
+    for (final (a, b, z) in [
+      ('2025-03-09T02:45:00', '2025-03-09T03:30:00', '2025-03-09T07:40:00Z'),
+      ('2011-12-30T20:00:00', '2011-12-31T10:00:00', '2011-12-31T00:00:00Z'),
+      ('1993-08-21T20:00:00', '1993-08-22T10:00:00', '1993-08-22T00:00:00Z'),
+    ])
+      if (cmp(a, b, TemporalComparator.lessThan) != true ||
+          (cmp(a, z, TemporalComparator.greaterThan) == true &&
+              cmp(b, z, TemporalComparator.greaterThan) != true) ||
+          (cmp(b, z, TemporalComparator.lessThan) == true &&
+              cmp(a, z, TemporalComparator.lessThan) != true))
+        '$a, $b and $z order in a circle',
+    // = between a value with no offset and one with an offset is empty
+    // within 14 hours either side (HL7's testEquality23, Java
+    // couldBeTheSameTime), measured from the common offset. A date runs
+    // from midnight at the common offset to the next midnight.
+    if (cmp(
+          '2025-01-01T10:00:00',
+          atCommon('2025-01-01T10:00:00', 14 * 3600),
+          TemporalComparator.equal,
+        ) !=
+        null)
+      '14 hours after is within the window',
+    if (cmp(
+          '2025-01-01T10:00:00',
+          atCommon('2025-01-01T10:00:00', 14 * 3600 + 2),
+          TemporalComparator.equal,
+        ) !=
+        false)
+      'past 14 hours after is outside the window',
+    if (cmp(
+          '2025-03-07',
+          atCommon('2025-03-08T00:00:00', 14 * 3600),
+          TemporalComparator.equal,
+        ) !=
+        null)
+      'a date window ends 14 hours after its last moment',
+    if (cmp(
+          '2025-03-07',
+          atCommon('2025-03-08T00:00:00', 14 * 3600 + 1),
+          TemporalComparator.equal,
+        ) !=
+        false)
+      'a date window ends',
+    if (cmp(
+          '2025-03-07',
+          atCommon('2025-03-07T00:00:00', -14 * 3600),
+          TemporalComparator.equal,
+        ) !=
+        null)
+      'a date window starts 14 hours before midnight',
+    if (cmp(
+          '2025-03-07',
+          atCommon('2025-03-07T00:00:00', -14 * 3600 - 2),
+          TemporalComparator.equal,
+        ) !=
+        false)
+      'a date window starts',
+    // = with two values that both lack an offset compares them as
+    // written: a date against 22:00 the same day is unknown, against the
+    // next day false.
+    if (cmp('2025-03-07', '2025-03-07T22:00:00', TemporalComparator.equal) !=
+        null)
+      'a date = a no-offset time that day is unknown',
+    if (cmp('2025-03-08', '2025-03-07T22:00:00', TemporalComparator.equal) !=
+        false)
+      'a date = a no-offset time the day before is false',
+    // A date that carries an offset (R5 and R6 allow one) is the frame:
+    // 20:00Z is 01:30 on 03-08 at +05:30. Moved to UTC or the common
+    // offset, it stayed on 03-07 and gave empty.
+    if (cmp(
+          '2025-03-07+05:30',
+          '2025-03-07T20:00:00Z',
+          TemporalComparator.lessThan,
+        ) !=
+        true)
+      'a date with an offset is the frame',
+    if (cmp(
+          '2025-03-07+05:30',
+          '2025-03-07T18:00:00Z',
+          TemporalComparator.lessThan,
+        ) !=
+        null)
+      'a time on a date with an offset is a different precision',
   ];
   stdout.writeln(wrong.isEmpty ? 'ok' : wrong.join('; '));
 }

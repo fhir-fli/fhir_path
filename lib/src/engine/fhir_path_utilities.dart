@@ -927,8 +927,12 @@ class FhirPathUtilities {
     // thrown." A FHIR year is 0001 to 9999. With fhir_r4 0.15.3 this gave
     // a wrong year (`@9999-12-31 + 1 day` was 1000). HL7's official tests
     // testHackerNumberDateAdd and testHackerNumberDateAddSeconds expect
-    // empty for such sums, and HL7's Java engine gives years past 9999;
-    // this follows N1's sentence.
+    // empty for such sums; this follows N1's sentence. HL7's Java engine
+    // (validator_cli, core 7.0.2, TZ=UTC, run 2026-12-14) gives
+    // 10000-01-01 for `@9999-12-31 + 1 day` and 267015011-02-14 for
+    // `@2015-01-01 + 999999999999999999 years`, and wraps
+    // `@2015-01-01T00:00:00Z + 999999999999999999 seconds` to
+    // 1967-11-22T18:22:55Z.
     final year = result.year;
     if (year == null || year < 1 || year > 9999) {
       throw PathEngineException(

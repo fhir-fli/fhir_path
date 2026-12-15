@@ -137,12 +137,94 @@ Future<void> main() async {
     expect(SystemDateTime.parse('2025-03Z')!.toDateTimeString(), '2025-03Z');
   });
 
+  test('now(), today() and timeOfDay() give one value per expression',
+      () async {
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.10 Utility
+    // functions, verbatim: "now() should always return the same DateTime
+    // in a given expression, timeOfDay() should always return the same
+    // Time in a given expression, and today() should always return the
+    // same Date in a given expression." Each call read the clock again,
+    // so with work between the two calls they differed. The select()
+    // makes 1,000 items so that a millisecond passes.
+    const ten = '(1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10)';
+    const slow = '$ten.select($ten).select($ten).count() > 0';
+    for (final f in ['now()', 'timeOfDay()', 'today()']) {
+      expect(await eval('$f = iif($slow, $f, {})'), ['true'], reason: f);
+    }
+  });
+
+  test('sort() orders date-times by time, not by text', () async {
+    // FHIRPath continuous build (build.fhir.org/ig/HL7/FHIRPath, 3.1.0-
+    // ballot, read 2026-12-14), sort(), verbatim: "the sort uses the
+    // default ordering for the type of data in the input collection,
+    // using the same comparison semantics as defined for the equals (=)
+    // and comparison operators (>, >=, <, <=)." 10:00+05:00 is 05:00Z,
+    // before 06:00Z; sorted as text it came second.
+    expect(
+      await eval(
+        '(@2025-03-07T06:00:00Z | @2025-03-07T10:00:00+05:00).sort()',
+      ),
+      ['2025-03-07T10:00:00+05:00', '2025-03-07T06:00:00Z'],
+    );
+    expect(
+      await eval(
+        r'(@2025-03-07T06:00:00Z | @2025-03-07T10:00:00+05:00).sort(-$this)',
+      ),
+      ['2025-03-07T06:00:00Z', '2025-03-07T10:00:00+05:00'],
+    );
+    // Same text: "Values that would result in comparison errors must be
+    // filtered from the collection prior to sorting." A date and a
+    // date-time that day have no order (N1 6.2: different precision is
+    // empty).
+    await expectLater(
+      eval('(@2025-03-07T10:00:00Z | @2025-03-07).sort()'),
+      throwsA(isA<PathEngineException>()),
+    );
+    await expectLater(
+      eval('(@T10:00:00 | @T10:00).sort()'),
+      throwsA(isA<PathEngineException>()),
+    );
+    expect(await eval('(@T10:00:00 | @T09:30:00).sort()'), [
+      '09:30:00',
+      '10:00:00',
+    ]);
+  });
+
+  test('values with no offset compare as written everywhere', () async {
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 6.2, verbatim:
+    // "If one value is specified to a different level of precision than
+    // the other, the result is empty ( { } )". Two values with no offset
+    // are at the common offset (N1 6.1), so 22:00 stays on 03-07. HL7's
+    // Java engine (validator_cli, core 7.0.2, TZ=America/New_York) moves
+    // it to 03:00Z on 03-08 and answers true; it also reads 02:30 on
+    // 2025-03-09, the hour New York skips, as 03:30, so the union below
+    // has 1 item and `in` is true there.
+    expect(await eval('@2025-03-07 < @2025-03-07T22:00:00'), <String>[]);
+    expect(await eval('@2025-03-07 < @2025-03-08T10:00:00'), ['true']);
+    expect(
+      await eval('(@2025-03-09T02:30:00 | @2025-03-09T03:30:00).count()'),
+      ['2'],
+    );
+    expect(
+      await eval(
+        '@2025-03-09T02:30:00.combine(@2025-03-09T03:30:00)'
+        '.distinct().count()',
+      ),
+      ['2'],
+    );
+    expect(
+      await eval('@2025-03-09T02:30:00 in (@2025-03-09T03:30:00)'),
+      ['false'],
+    );
+  });
+
   for (final zone in [
     'America/New_York',
     'Europe/Amsterdam',
     'Pacific/Kwajalein',
     'Pacific/Apia',
     'America/Havana',
+    'Asia/Kolkata',
   ]) {
     test(
       'a time with no offset is local (run in $zone time)',
