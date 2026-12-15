@@ -531,10 +531,14 @@ class SystemDateTime {
       return _couldBeTheSameTime(lhsParsed, rhsParsed) ? null : false;
     }
 
-    // Two values at the same offset compare as written.
+    // Two values with a time at the same offset compare as written. Not a
+    // date: a date is read at the common offset (below), and taking its
+    // own offset as the frame made values order in a circle.
     final lhsOffset = lhsParsed.hasTimezone ? lhsParsed._ownOffsetOrZero : null;
     final rhsOffset = rhsParsed.hasTimezone ? rhsParsed._ownOffsetOrZero : null;
-    if (lhsOffset == rhsOffset) {
+    if (lhsOffset == rhsOffset &&
+        lhsParsed.hour != null &&
+        rhsParsed.hour != null) {
       return _comparatorResult(
         comparator,
         lhsParsed._compareWithPrecision(rhsParsed),
@@ -555,8 +559,13 @@ class SystemDateTime {
     // minute by a historic offset's seconds) would drop the remainder:
     // `@2012-04-15T10Z < @2012-04-15T10:45Z` was true in Kolkata and empty
     // in UTC. Such a pair is compared as the spans of time the two values
-    // cover: one wholly before the other is ordered, overlapping spans are
-    // empty, as values of different precision are (N1 6.2).
+    // cover: one wholly before the other is ordered, the same span is
+    // equal (N1 6.2 compares the same precision and values as equal), and
+    // spans that overlap otherwise are empty, as values of different
+    // precision are. A date's span is its day at the common offset, as the
+    // field comparison reads it; read at the date's own offset, values
+    // ordered in a circle. Where no move loses precision, this gives the
+    // same answers as the field comparison.
     bool loses(SystemDateTime v, int shift) =>
         v.hour != null &&
         ((v.minute == null && shift % Duration.secondsPerHour != 0) ||
@@ -565,7 +574,8 @@ class SystemDateTime {
     final rhsShift = shiftOf(rhsParsed);
     if (loses(lhsParsed, lhsShift) || loses(rhsParsed, rhsShift)) {
       (int, int) span(SystemDateTime v) {
-        final at = v.hasTimezone ? v._ownOffsetOrZero : common;
+        final at =
+            v.hour != null && v.hasTimezone ? v._ownOffsetOrZero : common;
         final low = v._lowEdgeAt(at);
         final high = v._highEdgeAt(at);
         return (low, high > low ? high : low + 1);
@@ -573,11 +583,13 @@ class SystemDateTime {
 
       final (lLow, lHigh) = span(lhsParsed);
       final (rLow, rHigh) = span(rhsParsed);
-      final order = lHigh <= rLow
-          ? -1
-          : rHigh <= lLow
-              ? 1
-              : null;
+      final order = lLow == rLow && lHigh == rHigh
+          ? 0
+          : lHigh <= rLow
+              ? -1
+              : rHigh <= lLow
+                  ? 1
+                  : null;
       return _comparatorResult(comparator, order);
     }
     SystemDateTime toCommon(SystemDateTime v, int shift) =>

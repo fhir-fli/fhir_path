@@ -91,10 +91,16 @@
   as UTC. Centred on the machine's offset, as HL7's Java engine does,
   testEquality23 and testNEquality17 fail east of +09:00 (Sydney,
   Auckland, Kiritimati). An offset is applied exactly (a value
-  at `-03:30` was moved by 4:30). Two values at the same offset compare
-  as written. When a move cannot be held at a value's precision (an hour
-  moved by 5:30), the two are compared as the spans of time they cover:
-  one wholly before the other is ordered, overlapping spans are empty.
+  at `-03:30` was moved by 4:30). Two values with a time at the same
+  offset compare as written. When a move cannot be held at a value's
+  precision (an hour moved by 5:30), the two are compared as the spans
+  of time they cover: one wholly before the other is ordered, the same
+  span is equal, other overlapping spans are empty. A date is read at the
+  common offset, even one that carries its own. Checked over every pair
+  and triple of 115 values in 7 zones (UTC, New York, Kolkata,
+  Kathmandu, St John's, Kiritimati, UTC-12): no order goes in a circle,
+  and answers between values that all carry an offset are the same in
+  every zone.
   So `@2012-04-15T15+05:30 < @2012-04-15T10:15Z` is empty (that hour runs
   09:30Z to 10:30Z); it was true, as in Java. A fraction of 20 digits compares as a
   decimal (it threw with assertions on and compared false with them
