@@ -86,8 +86,11 @@
   there; it gave true). `now() > today()` is now always empty, as HL7's
   testDateTimeGreaterThanDate2 expects; it was true in the evening in New
   York. `=` between a value with no offset and one with an offset is
-  still empty within 14 hours either side (HL7's testEquality23),
-  measured from the common offset. An offset is applied exactly (a value
+  still empty within 14 hours either side (HL7's testEquality23); there
+  the offset is unknown, so the window is centred on the wall clock read
+  as UTC. Centred on the machine's offset, as HL7's Java engine does,
+  testEquality23 and testNEquality17 fail east of +09:00 (Sydney,
+  Auckland, Kiritimati). An offset is applied exactly (a value
   at `-03:30` was moved by 4:30). A fraction of 20 digits compares as a
   decimal (it threw with assertions on and compared false with them
   off).
@@ -99,7 +102,7 @@
   in Apia; it makes the union above 1 item; and it gives `@2025-03-07 <
   @2025-03-07T22:00:00` true. Across 389 expressions in 12 zones, run on
   2026-12-14, this release differs from the last commit before it in 0
-  to 18 answers per zone (none in UTC, Dublin or Troll, which were all at
+  to 23 answers per zone (none in UTC, Dublin or Troll, which were all at
   +00:00 that day), all from this reading.
 - `now()`, `today()` and `timeOfDay()` give one value for the whole
   expression, as N1 5.10 says ("now() should always return the same
@@ -109,11 +112,24 @@
   comparison operators, as the FHIRPath continuous build (3.1.0-ballot)
   says; it compared the text, as HL7's Java engine does, so
   `@2025-03-07T06:00:00Z` sorted before `@2025-03-07T10:00:00+05:00`
-  (05:00Z). Two values are equal only when `=` is true, and two the
-  operators cannot order (a date and a time that day, or a time with no
-  offset and the same moment in UTC) are an error, as that text says. An
+  (05:00Z). Two values the operators cannot order (a date and a time
+  that day: `<=` and `>=` are empty) are an error, as that text says. A
+  time with no offset and the same moment in UTC tie (`<=` and `>=` are
+  true, `=` is empty); since that text counts items equal only when `=`
+  is true, a later sort key does not decide between them. The sort is
+  stable, so items that tie keep their input order (it was not). An
   empty key still sorts last, as in Java and HL7's testSort10, though
   that text puts it first.
+- Times compare hours first, as date-times do (N1 6.1): the first part
+  that differs decides, and empty comes only when the parts both have
+  are equal. `@T10:00 > @T09:00:00` is true (as in Java and as
+  `@2025-03-08T10:00 > @2025-03-08T09:00:00` already was); it was empty,
+  as was every time pair with a different number of parts.
+- `subsetOf()` and `supersetOf()` decide membership with `=`, as N1
+  5.1.8 and 5.1.9 say ("Membership is determined using the = (Equals)
+  (=) operation"), so they agree with `in`. They used the model's deep
+  equality, as HL7's Java engine does, which matched a time with no
+  offset to the same moment in UTC where `=` is empty.
 - `distinct()` keeps two items whose `=` is empty, and `isDistinct()` is
   then true (N1 5.1.11 keeps "the unique items in the input", judged by
   `=`, and the union operator already read empty as not the same). It

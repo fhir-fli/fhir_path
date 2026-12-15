@@ -3,6 +3,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:collection/collection.dart' show mergeSort;
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/src/context/fhir_worker_context.dart';
 import 'package:fhir_path/src/internal.dart';
@@ -380,7 +381,12 @@ class FhirPathFunctions {
     for (final item in focus) {
       var found = false;
       for (final t in target) {
-        if (utilities.deepEqual(item, t)) {
+        // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.8 and
+        // 5.1.9: "Membership is determined using the = (Equals) (=)
+        // operation." An empty `=` is not membership, as for `in`. Model
+        // deep equality (HL7's Java engine uses compareDeep) matched a
+        // time with no offset to one in UTC that `=` leaves empty.
+        if (utilities.doEquals(item, t) ?? false) {
           found = true;
           break;
         }
@@ -751,18 +757,27 @@ class FhirPathFunctions {
       keyed.add((item, keys));
     }
 
-    keyed.sort((a, b) {
-      if (keyExprs.isEmpty) {
-        return _compareNatural(a.$2[0], b.$2[0], null);
-      }
-      for (var i = 0; i < keyExprs.length; i++) {
-        final res = _compareNatural(a.$2[i], b.$2[i], keyExprs[i].toString());
-        if (res != 0) {
-          return reversed[i] ? -res : res;
+    // Stable, so items that tie keep their input order.
+    mergeSort(
+      keyed,
+      compare: (a, b) {
+        if (keyExprs.isEmpty) {
+          return _compareNatural(a.$2[0], b.$2[0], null);
         }
-      }
-      return 0;
-    });
+        for (var i = 0; i < keyExprs.length; i++) {
+          final res = _compareNatural(a.$2[i], b.$2[i], keyExprs[i].toString());
+          if (res != 0) {
+            return reversed[i] ? -res : res;
+          }
+          // The next key decides only when these are equal by `=`; a tie in
+          // time that `=` leaves empty stops here (see [_compareDates]).
+          if (!_keysEqual(a.$2[i], b.$2[i])) {
+            return 0;
+          }
+        }
+        return 0;
+      },
+    );
     return keyed.map((e) => e.$1).toList();
   }
 
@@ -844,7 +859,8 @@ class FhirPathFunctions {
   /// defined for the equals (=) and comparison operators (>, >=, <, <=)",
   /// and "Values that would result in comparison errors must be filtered
   /// from the collection prior to sorting." So a pair the operators cannot
-  /// order (a date against a time that day) is an error. Java's
+  /// order (a date against a time that day: `<=` and `>=` empty) is an
+  /// error. Java's
   /// FHIRPathBaseSorter compares the text, which put 06:00:00Z before
   /// 10:00:00+05:00 (05:00Z).
   int _compareDates(
@@ -854,17 +870,41 @@ class FhirPathFunctions {
     bool? Function(String, String, TemporalComparator) compare,
   ) {
     bool? c(TemporalComparator op) => compare(s1, s2, op);
-    // "Items are considered equal if and only if the equals (=) operator
-    // returns true." (same text)
-    if (c(TemporalComparator.equal) ?? false) return 0;
     if (c(TemporalComparator.lessThan) ?? false) return -1;
     if (c(TemporalComparator.greaterThan) ?? false) return 1;
+    // Neither before nor after. Equal by `=`, or the same moment where
+    // `=` is empty (10:00 with no offset against the same moment in UTC:
+    // `<=` and `>=` are true, HL7's testEquality23 makes `=` empty): a tie.
+    // Only `=` lets the next key decide (same text: "Items are considered
+    // equal if and only if the equals (=) operator returns true"), so
+    // [funcSort] stops at such a tie.
+    if ((c(TemporalComparator.lessThanEqual) ?? false) &&
+        (c(TemporalComparator.greaterThanEqual) ?? false)) {
+      return 0;
+    }
     throw PathEngineException(
       sorter == null
           ? 'The values $s1 and $s2 have no order in a natural sort'
           : 'The values $s1 and $s2 have no order for the sort criterion '
               '"$sorter"',
     );
+  }
+
+  /// Whether two sort keys that tie are equal by `=`: only dates and
+  /// times can tie without being equal.
+  bool _keysEqual(FhirNode? o1, FhirNode? o2) {
+    if (o1 == null || o2 == null) return true;
+    final s1 = o1.primitiveValue!;
+    final s2 = o2.primitiveValue!;
+    if (_sortDateNames.contains(o1.fhirType)) {
+      return SystemDateTime.compareStrings(s1, s2, TemporalComparator.equal) ??
+          false;
+    }
+    if (o1.fhirType == 'time') {
+      return SystemTime.compareStrings(s1, s2, TemporalComparator.equal) ??
+          false;
+    }
+    return true;
   }
 
   /// Whether two key types belong to the same sortable family — verbatim
@@ -3786,7 +3826,12 @@ class FhirPathFunctions {
     for (final item in target) {
       var found = false;
       for (final t in focus) {
-        if (utilities.deepEqual(item, t)) {
+        // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.8 and
+        // 5.1.9: "Membership is determined using the = (Equals) (=)
+        // operation." An empty `=` is not membership, as for `in`. Model
+        // deep equality (HL7's Java engine uses compareDeep) matched a
+        // time with no offset to one in UTC that `=` leaves empty.
+        if (utilities.doEquals(item, t) ?? false) {
           found = true;
           break;
         }

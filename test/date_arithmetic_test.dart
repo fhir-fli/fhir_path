@@ -177,7 +177,7 @@ Future<void> main() async {
     // date-time that day have no order (N1 6.2: different precision is
     // empty).
     await expectLater(
-      eval('(@2025-03-07T10:00:00Z | @2025-03-07).sort()'),
+      eval('(@2025-03-07T10:00:00 | @2025-03-07).sort()'),
       throwsA(isA<PathEngineException>()),
     );
     await expectLater(
@@ -233,21 +233,54 @@ Future<void> main() async {
     expect(circle, isFalse);
   });
 
-  test('sort() treats as equal only what = finds equal', () async {
+  test('sort() lets the next key decide only on =', () async {
     // FHIRPath continuous build (3.1.0-ballot, read 2026-12-14), sort():
     // "Items are considered equal if and only if the equals (=) operator
-    // returns true. (i.e. false and empty both indicate that the items
-    // are not equal)." A time with no offset and the same moment in UTC:
-    // `=` is empty (HL7's testEquality23), `<` and `>` are false, so the
-    // pair has no order, and it is an error. It kept the input's order.
-    final moment = DateTime.utc(2025, 3, 7, 10).subtract(
-      DateTime(2025, 3, 7, 10).timeZoneOffset,
+    // returns true." 10:00 with no offset and the same moment in UTC tie
+    // (`<=` and `>=` are true) but `=` is empty (HL7's testEquality23), so
+    // they keep their order and the second key, which would swap them, is
+    // not used. The UTC moment is built from the machine's offset now, as
+    // the engine reads it.
+    final moment = DateTime.utc(
+      2025,
+      3,
+      7,
+      10,
+    ).subtract(DateTime.now().timeZoneOffset);
+    final z = '@${moment.toIso8601String().substring(0, 19)}Z';
+    expect(
+      await eval(
+        '(@2025-03-07T10:00:00 | ' '$z' r').sort($this, -$this.toString())',
+      ),
+      ['2025-03-07T10:00:00', z.substring(1)],
     );
-    final z = '${moment.toIso8601String().substring(0, 19)}Z';
-    await expectLater(
-      eval('(@2025-03-07T10:00:00 | @$z).sort()'),
-      throwsA(isA<PathEngineException>()),
-    );
+  });
+
+  test('a time compares hours first, as a date-time does', () async {
+    // FHIRPath N1 6.1: the first precision that differs decides; a
+    // missing one after equal ones gives empty. `@T10:00 > @T09:00:00`
+    // was empty.
+    expect(await eval('@T10:00 > @T09:00:00'), ['true']);
+    expect(await eval('@T10:00 = @T09:00:00'), ['false']);
+    expect(await eval('@T10:30 > @T10:30:00'), <String>[]);
+    expect(await eval('(@T10:00 | @T09:00:00).sort()'), ['09:00:00', '10:00']);
+  });
+
+  test('subsetOf() and supersetOf() count membership as in does', () async {
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.8
+    // subsetOf, verbatim: "Membership is determined using the = (Equals)
+    // (=) operation." An empty `=` was taken as a match (model deep
+    // equality, as HL7's Java engine does): `in` said false and subsetOf
+    // true.
+    // The same moment as the local time, so the model finds them equal in
+    // every zone.
+    final moment = DateTime.utc(2025, 3, 8, 10)
+        .subtract(DateTime(2025, 3, 8, 10).timeZoneOffset);
+    final z = '@${moment.toIso8601String().substring(0, 19)}Z';
+    const local = '@2025-03-08T10:00:00';
+    expect(await eval('$z in ($local)'), ['false']);
+    expect(await eval('($z).subsetOf($local)'), ['false']);
+    expect(await eval('($local).supersetOf($z)'), ['false']);
   });
 
   test('distinct() keeps items whose = is empty', () async {
@@ -270,6 +303,8 @@ Future<void> main() async {
     'Pacific/Apia',
     'America/Havana',
     'Asia/Kolkata',
+    'Australia/Sydney',
+    'Pacific/Kiritimati',
   ]) {
     test(
       'a time with no offset is local (run in $zone time)',

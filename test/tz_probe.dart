@@ -1,5 +1,6 @@
 // Run by date_arithmetic_test.dart with TZ set (New York, Amsterdam,
-// Kwajalein, Apia, Havana or Kolkata). Prints `ok`, or what went wrong.
+// Kwajalein, Apia, Havana, Kolkata, Sydney or Kiritimati). Prints `ok`,
+// or what went wrong.
 import 'dart:io';
 
 import 'package:fhir_path/fhir_path.dart';
@@ -16,6 +17,12 @@ void main() {
     final moment = DateTime.parse('${wall}Z')
         .subtract(common)
         .add(Duration(seconds: seconds));
+    return '${moment.toIso8601String().substring(0, 19)}Z';
+  }
+
+  // [wall], a time with no offset, read as UTC and moved [seconds].
+  String atWall(String wall, int seconds) {
+    final moment = DateTime.parse('${wall}Z').add(Duration(seconds: seconds));
     return '${moment.toIso8601String().substring(0, 19)}Z';
   }
 
@@ -143,47 +150,54 @@ void main() {
               cmp(a, z, TemporalComparator.lessThan) != true))
         '$a, $b and $z order in a circle',
     // = between a value with no offset and one with an offset is empty
-    // within 14 hours either side (HL7's testEquality23, Java
-    // couldBeTheSameTime), measured from the common offset. A date runs
-    // from midnight at the common offset to the next midnight.
+    // within 14 hours either side of its wall clock read as UTC, since its
+    // offset is unknown (HL7's testEquality23, Java couldBeTheSameTime).
+    // A date runs from midnight to the next midnight.
+    if (cmp(
+          '2012-04-15T15:00:00Z',
+          '2012-04-15T10:00:00',
+          TemporalComparator.equal,
+        ) !=
+        null)
+      'testEquality23 is empty',
     if (cmp(
           '2025-01-01T10:00:00',
-          atCommon('2025-01-01T10:00:00', 14 * 3600),
+          atWall('2025-01-01T10:00:00', 14 * 3600),
           TemporalComparator.equal,
         ) !=
         null)
       '14 hours after is within the window',
     if (cmp(
           '2025-01-01T10:00:00',
-          atCommon('2025-01-01T10:00:00', 14 * 3600 + 2),
+          atWall('2025-01-01T10:00:00', 14 * 3600 + 2),
           TemporalComparator.equal,
         ) !=
         false)
       'past 14 hours after is outside the window',
     if (cmp(
           '2025-03-07',
-          atCommon('2025-03-08T00:00:00', 14 * 3600),
+          atWall('2025-03-08T00:00:00', 14 * 3600),
           TemporalComparator.equal,
         ) !=
         null)
       'a date window ends 14 hours after its last moment',
     if (cmp(
           '2025-03-07',
-          atCommon('2025-03-08T00:00:00', 14 * 3600 + 1),
+          atWall('2025-03-08T00:00:00', 14 * 3600 + 1),
           TemporalComparator.equal,
         ) !=
         false)
       'a date window ends',
     if (cmp(
           '2025-03-07',
-          atCommon('2025-03-07T00:00:00', -14 * 3600),
+          atWall('2025-03-07T00:00:00', -14 * 3600),
           TemporalComparator.equal,
         ) !=
         null)
       'a date window starts 14 hours before midnight',
     if (cmp(
           '2025-03-07',
-          atCommon('2025-03-07T00:00:00', -14 * 3600 - 2),
+          atWall('2025-03-07T00:00:00', -14 * 3600 - 2),
           TemporalComparator.equal,
         ) !=
         false)

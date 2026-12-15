@@ -407,17 +407,20 @@ class SystemDateTime {
       second ?? 0,
       millisecond ?? 0,
     );
-    // A value with no offset is read at the common offset
-    // ([_offsetSeconds]), a date from midnight there; the ±14 hours are
-    // added around that. A date with an offset (R5, R6, which HL7's Java
-    // parser does not read) starts at midnight at its own offset.
+    // Used only for `=` between a value with no offset and one with an
+    // offset ([_couldBeTheSameTime]), where the offset is taken as
+    // unknown: the wall clock is read as UTC and widened by 14 hours, so
+    // every real offset is inside. Read at the machine's offset east of
+    // +09:00 (Sydney, Auckland, Kiritimati), the window missed and HL7's
+    // testEquality23 (`@2012-04-15T15:00:00Z = @2012-04-15T10:00:00`,
+    // expected empty) gave false, as HL7's Java engine does there. A date
+    // with an offset (R5, R6, which HL7's Java parser does not read)
+    // starts at midnight at its own offset.
     final int seconds;
-    if (isUtc) {
+    if (isUtc || timeZoneOffset == null) {
       seconds = 0;
-    } else if (timeZoneOffset != null) {
-      seconds = (timeZoneOffset! * 3600).round();
     } else {
-      seconds = EvaluationClock.offsetSeconds();
+      seconds = (timeZoneOffset! * 3600).round();
     }
     final offsetMs = seconds * Duration.millisecondsPerSecond;
     return naive.millisecondsSinceEpoch - offsetMs;
@@ -427,19 +430,17 @@ class SystemDateTime {
   /// milliseconds — the exclusive upper bound of the interval the partial
   /// value denotes. Port of the Java reference `BaseDateTimeType.getHighEdge`
   /// (a millisecond-precision value adds nothing). Every value has one
-  /// fixed offset here (its own, or the common one), so a day, month or
-  /// year is added on that offset's wall clock.
+  /// fixed offset here (its own, or UTC for none: see [_lowEdgeUtcMs]),
+  /// so a day, month or year is added on that offset's wall clock.
   int get _highEdgeUtcMs {
     final low = _lowEdgeUtcMs;
     if (millisecond != null || microsecond != null) return low;
     if (second != null) return low + Duration.millisecondsPerSecond;
     if (minute != null) return low + Duration.millisecondsPerMinute;
     if (hour != null) return low + Duration.millisecondsPerHour;
-    final offsetMs = isUtc
+    final offsetMs = isUtc || timeZoneOffset == null
         ? 0
-        : timeZoneOffset != null
-            ? (timeZoneOffset! * Duration.millisecondsPerHour).round()
-            : EvaluationClock.offsetSeconds() * Duration.millisecondsPerSecond;
+        : (timeZoneOffset! * Duration.millisecondsPerHour).round();
     final wall = DateTime.fromMillisecondsSinceEpoch(
       low + offsetMs,
       isUtc: true,
@@ -547,9 +548,18 @@ class SystemDateTime {
   }
 }
 
-/// A model-independent FHIRPath `System.Time` value. Time comparison is a
-/// component-wise comparison of the `:`-separated parts, yielding null when the
-/// two operands have a differing number of components.
+/// A model-independent FHIRPath `System.Time` value. Times are compared
+/// component by component, hours first, as date-times are
+/// ([SystemDateTime._compareWithPrecision]): the first component that
+/// differs decides; when every component both have is the same and one
+/// has more, the result is empty. FHIRPath N1 (hl7.org/fhirpath/N1, read
+/// 2026-12-14), 6.1, verbatim: "If the values are the same, comparison
+/// proceeds to the next precision; if the values are different, the
+/// comparison stops and the result is false. If one input has a value for
+/// the precision and the other does not, the comparison stops and the
+/// result is empty". A different number of components gave empty at once,
+/// so `@T10:00 > @T09:00:00` was empty while `@2025-03-08T10:00 >
+/// @2025-03-08T09:00:00` is true; HL7's Java engine gives true for both.
 class SystemTime {
   static bool? compareStrings(
     String? lhsStr,
@@ -561,35 +571,26 @@ class SystemTime {
     }
     final lhsParts = lhsStr.split(':');
     final rhsParts = rhsStr.split(':');
-    if (lhsParts.length != rhsParts.length) {
-      return null;
-    }
-    for (var i = 0; i < lhsParts.length; i++) {
+    final common =
+        lhsParts.length < rhsParts.length ? lhsParts.length : rhsParts.length;
+    for (var i = 0; i < common; i++) {
       final lhsVal = double.parse(lhsParts[i]);
       final rhsVal = double.parse(rhsParts[i]);
+      if (lhsVal == rhsVal) continue;
       switch (comparator) {
         case TemporalComparator.equal:
         case TemporalComparator.equivalent:
-          if (lhsVal != rhsVal) {
-            return false;
-          }
+          return false;
         case TemporalComparator.greaterThan:
         case TemporalComparator.greaterThanEqual:
-          if (lhsVal < rhsVal) {
-            return false;
-          }
-          if (lhsVal > rhsVal) {
-            return true;
-          }
+          return lhsVal > rhsVal;
         case TemporalComparator.lessThan:
         case TemporalComparator.lessThanEqual:
-          if (lhsVal > rhsVal) {
-            return false;
-          }
-          if (lhsVal < rhsVal) {
-            return true;
-          }
+          return lhsVal < rhsVal;
       }
+    }
+    if (lhsParts.length != rhsParts.length) {
+      return null;
     }
     return comparator == TemporalComparator.equal ||
         comparator == TemporalComparator.equivalent ||
