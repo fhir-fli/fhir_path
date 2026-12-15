@@ -46,30 +46,43 @@ Future<void> testBasicTypes() async {
       expect(testEngine.parse('3.1415927').constant, 3.1415927.toFhirDecimal);
     });
 
+    // A date literal's constant is its text, as for DateTime below. These
+    // compared it with a FhirDate, which was equal only because fhir_r4's
+    // parser read the date out of '@2015-02-04'; fhir_r4 0.16.0 reads a
+    // string whole, and '@2015-02-04' is not a date.
     test('Date', () async {
       final node1 = testEngine.parse('@2015-02-04');
       expect(
         (node1.constant as FHIRConstant?)?.value,
-        equals(FhirDate.fromString('2015-02-04')),
+        '@2015-02-04',
       );
 
       final node2 = testEngine.parse('@2018-06-12');
       expect(
         (node2.constant as FHIRConstant?)?.value,
-        equals(FhirDate.fromString('2018-06-12')),
+        '@2018-06-12',
       );
 
       final node3 = testEngine.parse('@2018-06');
       expect(
         (node3.constant as FHIRConstant?)?.value,
-        equals(FhirDate.fromString('2018-06')),
+        '@2018-06',
       );
 
       final node4 = testEngine.parse('@2018');
       expect(
         (node4.constant as FHIRConstant?)?.value,
-        equals(FhirDate.fromString('2018')),
+        '@2018',
       );
+
+      // Evaluated, each literal is the date it names, whole.
+      for (final literal in ['2015-02-04', '2018-06', '2018']) {
+        final result =
+            await testEngine.evaluate(null, testEngine.parse('@$literal'));
+        expect(result, hasLength(1), reason: literal);
+        expect(result.single.fhirType, 'date', reason: literal);
+        expect(result.single.primitiveValue, literal, reason: literal);
+      }
     });
 
     test('DateTime', () async {

@@ -59,14 +59,15 @@ Future<void> testDateTimes() async {
         ['2015'.toFhirDate],
       );
 
-      // 2016 is a leap year: 2016-01-01 + 365 days = 2016-12-31, which at
-      // year precision is still 2016 (Java reference adds days via
-      // Calendar.add). An earlier expectation of 2017 encoded a duration-
-      // normalisation bug that folded 365 days into "1 year 1 month 1 day".
+      // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 6.7.1, verbatim:
+      // "The second example returns 2017 because even though 2016 is a
+      // leap-year, the time-valued quantity (365 days) is converted to 1
+      // year". HL7's Java engine adds the days and gives 2016; this test
+      // expected 2016 too, against the specification's own example.
       final node9 = testEngine.parse('@2016 + 365 days');
       expect(
         await testEngine.evaluate(response, node9),
-        ['2016'.toFhirDate],
+        ['2017'.toFhirDate],
       );
 
       final node10 = testEngine.parse('@2014 - 24 months');

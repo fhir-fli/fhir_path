@@ -595,15 +595,18 @@ Future<void> testNoArgFxns() async {
         await testEngine.evaluate(patient3, node),
         ['2021-01-01'.toFhirDateTime],
       );
+      // Hours and minutes with no offset are a FHIRPath DateTime, not a FHIR
+      // dateTime: fhir_r4 0.16.0's fromString (and toFhirDateTime) refuse
+      // them as fromJson does, and fromFhirPath reads them.
       node = testEngine.parse('@2021-01-01T12:12.toDateTime()');
       expect(
         await testEngine.evaluate(patient3, node),
-        ['2021-01-01T12:12'.toFhirDateTime],
+        [FhirDateTime.fromFhirPath('2021-01-01T12:12')],
       );
       node = testEngine.parse("'2021-01-01T12:12'.toDateTime()");
       expect(
         await testEngine.evaluate(patient3, node),
-        ['2021-01-01T12:12'.toFhirDateTime],
+        [FhirDateTime.fromFhirPath('2021-01-01T12:12')],
       );
     });
     test('convertsToDateTime', () async {

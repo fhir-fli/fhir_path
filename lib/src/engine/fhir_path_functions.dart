@@ -3,10 +3,12 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:collection/collection.dart' show mergeSort;
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/src/context/fhir_worker_context.dart';
 import 'package:fhir_path/src/internal.dart';
 import 'package:fhir_path/src/model/model_binding.dart';
+import 'package:fhir_path/src/types/evaluation_clock.dart';
 import 'package:fhir_path/src/utils/path_string_extensions.dart';
 import 'package:ucum/ucum.dart' show UcumException;
 
@@ -379,7 +381,12 @@ class FhirPathFunctions {
     for (final item in focus) {
       var found = false;
       for (final t in target) {
-        if (utilities.deepEqual(item, t)) {
+        // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.8 and
+        // 5.1.9: "Membership is determined using the = (Equals) (=)
+        // operation." An empty `=` is not membership, as for `in`. Model
+        // deep equality (HL7's Java engine uses compareDeep) matched a
+        // time with no offset to one in UTC that `=` leaves empty.
+        if (utilities.doEquals(item, t) ?? false) {
           found = true;
           break;
         }
@@ -408,10 +415,8 @@ class FhirPathFunctions {
     var distinct = true;
     for (var i = 0; i < focus.length; i++) {
       for (var j = i + 1; j < focus.length; j++) {
-        final eq = utilities.doEquals(focus[j], focus[i]);
-        if (eq == null) {
-          return [];
-        } else if (eq) {
+        // Empty is not the same (see [funcDistinct]).
+        if (utilities.doEquals(focus[j], focus[i]) ?? false) {
           distinct = false;
           break;
         }
@@ -435,9 +440,12 @@ class FhirPathFunctions {
       var found = false;
 
       for (var j = i + 1; j < focus.length; j++) {
-        final eq = utilities.doEquals(focus[j], focus[i]);
-        if (eq == null) return <FhirNode>[];
-        if (eq) {
+        // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.11,
+        // verbatim: "To determine whether two items are the same, the =
+        // (Equals) (=) operator is used". An empty `=` (a time with no
+        // offset against one with an offset) is not the same, as the union
+        // operator reads it. HL7's Java engine returns no items at all.
+        if (utilities.doEquals(focus[j], focus[i]) ?? false) {
           found = true;
           break;
         }
@@ -749,18 +757,22 @@ class FhirPathFunctions {
       keyed.add((item, keys));
     }
 
-    keyed.sort((a, b) {
-      if (keyExprs.isEmpty) {
-        return _compareNatural(a.$2[0], b.$2[0], null);
-      }
-      for (var i = 0; i < keyExprs.length; i++) {
-        final res = _compareNatural(a.$2[i], b.$2[i], keyExprs[i].toString());
-        if (res != 0) {
-          return reversed[i] ? -res : res;
+    // Stable, so items that tie keep their input order.
+    mergeSort(
+      keyed,
+      compare: (a, b) {
+        if (keyExprs.isEmpty) {
+          return _compareNatural(a.$2[0], b.$2[0], null);
         }
-      }
-      return 0;
-    });
+        for (var i = 0; i < keyExprs.length; i++) {
+          final res = _compareNatural(a.$2[i], b.$2[i], keyExprs[i].toString());
+          if (res != 0) {
+            return reversed[i] ? -res : res;
+          }
+        }
+        return 0;
+      },
+    );
     return keyed.map((e) => e.$1).toList();
   }
 
@@ -791,11 +803,18 @@ class FhirPathFunctions {
 
   /// Natural ordering for sort keys — verbatim port of the Java reference
   /// `FHIRPathBaseSorter.compareNatural` (including its deliberate reversed
-  /// boolean comparison; a missing key sorts last).
+  /// boolean comparison; a missing key sorts last), except that dates and
+  /// times sort by time.
   int _compareNatural(FhirNode? o1, FhirNode? o2, String? sorter) {
     if (o1 == null && o2 == null) {
       return 0;
     }
+    // A missing key sorts last, as in Java and as HL7's testSort10
+    // expects (`Patient.name.sort(-family, ...)` puts the name with no
+    // family first). The continuous build's sort() text (3.1.0-ballot,
+    // read 2026-12-14) says "An empty value is considered lower than all
+    // other values", which fails testSort10; that text also uses another
+    // syntax (`asc`/`desc`), so this follows the tests.
     if (o1 == null) {
       return 1;
     }
@@ -819,9 +838,53 @@ class FhirPathFunctions {
       return double.parse(s1).compareTo(double.parse(s2));
     } else if (o1.fhirType == 'boolean') {
       return s2.compareTo(s1); // order is deliberately reverse
+    } else if (_sortDateNames.contains(o1.fhirType)) {
+      return _compareDates(s1, s2, sorter, SystemDateTime.compareStrings);
+    } else if (o1.fhirType == 'time') {
+      return _compareDates(s1, s2, sorter, SystemTime.compareStrings);
     } else {
       return s1.compareTo(s2);
     }
+  }
+
+  /// Two dates, date-times or times in time order. FHIRPath continuous build
+  /// (build.fhir.org/ig/HL7/FHIRPath, 3.1.0-ballot, read 2026-12-14),
+  /// sort(), verbatim: "the sort uses the default ordering for the type of
+  /// data in the input collection, using the same comparison semantics as
+  /// defined for the equals (=) and comparison operators (>, >=, <, <=)",
+  /// and "Values that would result in comparison errors must be filtered
+  /// from the collection prior to sorting." So a pair the operators cannot
+  /// order (a date against a time that day: `<=` and `>=` empty) is an
+  /// error. Java's
+  /// FHIRPathBaseSorter compares the text, which put 06:00:00Z before
+  /// 10:00:00+05:00 (05:00Z).
+  int _compareDates(
+    String s1,
+    String s2,
+    String? sorter,
+    bool? Function(String, String, TemporalComparator) compare,
+  ) {
+    bool? c(TemporalComparator op) => compare(s1, s2, op);
+    if (c(TemporalComparator.lessThan) ?? false) return -1;
+    if (c(TemporalComparator.greaterThan) ?? false) return 1;
+    // Neither before nor after: equal by `=`, or the same moment where
+    // `=` is empty (10:00 with no offset against the same moment in UTC:
+    // `<=` and `>=` are true, HL7's testEquality23 makes `=` empty). Both
+    // tie, and the next key decides. That text counts items equal "if and
+    // only if the equals (=) operator returns true", which would stop at
+    // the second kind; but then the order is not consistent (A ties B, B
+    // ties C, and C sorts before A), and the result depends on the input
+    // order.
+    if ((c(TemporalComparator.lessThanEqual) ?? false) &&
+        (c(TemporalComparator.greaterThanEqual) ?? false)) {
+      return 0;
+    }
+    throw PathEngineException(
+      sorter == null
+          ? 'The values $s1 and $s2 have no order in a natural sort'
+          : 'The values $s1 and $s2 have no order for the sort criterion '
+              '"$sorter"',
+    );
   }
 
   /// Whether two key types belong to the same sortable family — verbatim
@@ -1038,15 +1101,11 @@ class FhirPathFunctions {
       }
     }
 
-    if (execContext.thisItem == null) {
-      throw PathEngineException('The fpContext does not have a thisItem');
-    }
-
     final other = exp.parameters.isEmpty
         ? <FhirNode>[]
         : await engine.execute(
             execContext,
-            baseToList(execContext.thisItem!),
+            _this(execContext),
             exp.parameters[0],
             true,
           );
@@ -1065,15 +1124,11 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = List<FhirNode>.from(focus);
-    if (execContext.thisItem == null) {
-      throw PathEngineException('The fpContext does not have a thisItem');
-    }
-
     final other = exp.parameters.isEmpty
         ? <FhirNode>[]
         : await engine.execute(
             execContext,
-            baseToList(execContext.thisItem!),
+            _this(execContext),
             exp.parameters[0],
             true,
           );
@@ -1455,12 +1510,9 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    if (execContext.thisItem == null) {
-      throw PathEngineException('The fpContext does not have a thisItem');
-    }
     final swb = await engine.execute(
       execContext,
-      baseToList(execContext.thisItem!),
+      _this(execContext),
       exp.parameters[0],
       true,
     );
@@ -1736,7 +1788,7 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) {
-    return <FhirNode>[fpContext.factory.todayFrom(DateTime.now())];
+    return <FhirNode>[fpContext.factory.todayFrom(EvaluationClock.now())];
   }
 
   List<FhirNode> funcNow(
@@ -1744,7 +1796,7 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) {
-    return <FhirNode>[fpContext.factory.nowFrom(DateTime.now())];
+    return <FhirNode>[fpContext.factory.nowFrom(EvaluationClock.now())];
   }
 
   List<FhirNode> funcTimeOfDay(
@@ -1752,7 +1804,7 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) {
-    return <FhirNode>[fpContext.factory.timeOfDayFrom(DateTime.now())];
+    return <FhirNode>[fpContext.factory.timeOfDayFrom(EvaluationClock.now())];
   }
 
   Future<List<FhirNode>> funcAllFalse(
@@ -2610,36 +2662,50 @@ class FhirPathFunctions {
     }
   }
 
+  /// The Java reference's RegexConstants.DATE_TIME_REGEX
+  /// (hapifhir/org.hl7.fhir.core master, read 2026-12-13), anchored as its
+  /// String.matches is. convertsToDateTime and toDateTime both test a
+  /// string with it ('2015T' is neither), and both need a real date-time.
+  static final RegExp _javaDateTimeRegex = RegExp(
+    '^([0-9]([0-9]([0-9][1-9]|[1-9]0)|[1-9]00)|[1-9]000)'
+    '(-(0[1-9]|1[0-2])(-(0[1-9]|[1-2][0-9]|3[0-1])'
+    r'(T([01][0-9]|2[0-3])(:[0-5][0-9](:([0-5][0-9]|60))?)?(\.[0-9]+)?'
+    r'(Z|(\+|-)((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?)?)?)?$',
+  );
+
   List<FhirNode> funcToDateTime(
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode expr,
   ) {
-    if (focus.isEmpty) {
-      return [];
-    } else if (focus.length == 1) {
-      if (utilities.isDateTimeNode(focus.first) &&
-          focus.first.primitiveValue != null) {
-        return [
-          fpContext.factory
-              .dateTimeOfType('dateTime', focus.first.primitiveValue!),
-        ];
-      } else if (focus.first.fhirType == 'string') {
-        final dateTime = focus.first.primitiveValue == null
-            ? null
-            : fpContext.factory.tryDateTime(focus.first.primitiveValue);
-        if (dateTime != null) {
-          return [dateTime];
-        }
-        return [];
-      }
+    if (focus.length > 1) {
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_NO_COLLECTION',
+        ['toDateTime', focus.length],
+      );
     }
-
-    throw fpContext.makeException(
-      expr,
-      'FHIRPATH_NO_COLLECTION',
-      ['toString'],
-    );
+    if (focus.isEmpty) return [];
+    final item = focus.first;
+    if (utilities.isDateTimeNode(item) && item.primitiveValue != null) {
+      return [
+        fpContext.factory.dateTimeOfType('dateTime', item.primitiveValue!),
+      ];
+    }
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-13), toDateTime(),
+    // verbatim: "If the item is not one of the above types, the result is
+    // empty." A string converts only if it matches the Java reference's
+    // DATE_TIME_REGEX and is a real date-time (funcToDateTime). Another
+    // type threw here. Java tests `item instanceof StringType` here, as its
+    // funcIsDateTime does: string, code and markdown, not uri or id.
+    final value = item.primitiveValue;
+    if (stringClassTypeNames.contains(item.fhirType) &&
+        value != null &&
+        _javaDateTimeRegex.hasMatch(value)) {
+      final dateTime = fpContext.factory.tryDateTime(value);
+      return dateTime == null ? [] : [dateTime];
+    }
+    return [];
   }
 
   List<FhirNode> funcToDate(
@@ -2647,32 +2713,101 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode expr,
   ) {
-    if (focus.isEmpty) {
-      return [];
-    } else if (focus.length == 1) {
-      if (utilities.isDateTimeNode(focus.first)) {
-        final date = fpContext.factory.tryDate(focus.first.primitiveValue);
-        if (date != null) {
-          return [date];
-        }
-        return [];
-      } else if (focus.first.fhirType == 'string') {
-        final date = focus.first.primitiveValue == null
-            ? null
-            : fpContext.factory.tryDateTime(focus.first.primitiveValue);
-        if (date != null) {
-          return [date];
-        }
-        return [];
-      }
+    if (focus.length > 1) {
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_NO_COLLECTION',
+        ['toDate', focus.length],
+      );
     }
-
-    throw fpContext.makeException(
-      expr,
-      'FHIRPATH_NO_COLLECTION',
-      ['toString'],
-    );
+    if (focus.isEmpty) return [];
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-13), toDate(),
+    // verbatim: "If the item is not one of the above types, the result is
+    // empty." This threw for any other type, sent a string to tryDateTime
+    // (so '2025-03-07'.toDate() was a DateTime), and sent a DateTime's
+    // whole string to tryDate.
+    final date = _asFhirPathDate(focus.first);
+    if (date == null) return [];
+    final result = fpContext.factory.tryDate(date);
+    return result == null ? [] : [result];
   }
+
+  /// The item as a FHIRPath date string, or null: a date as it is, the
+  /// date part of a dateTime or instant (its offset not applied), or a
+  /// string of the form YYYY[-MM[-DD]] that is a real date. As the Java
+  /// reference's FHIRPathEngine.asFHIRPathDate and FHIRPathDates.isDate /
+  /// datePart (hapifhir/org.hl7.fhir.core master, read 2026-12-13), with
+  /// one difference: Java's datePart cuts only at `T`, so it gives no date
+  /// for R5 and R6's offset straight after a date (`2025-03-07+05:30`),
+  /// which Java's R4B parser cannot read either. That value has a date
+  /// (N1 5.5.4 toDate(): "the item is a DateTime"), so it is cut at the
+  /// offset too.
+  String? _asFhirPathDate(FhirNode item) {
+    final type = item.fhirType;
+    final value = type == 'dateTime' || type == 'instant'
+        ? SystemDateTime.rollLeapSecondString(item.primitiveValue)
+        : item.primitiveValue;
+    if (value == null) return null;
+    if (type == 'dateTime' || type == 'instant') {
+      // The date before a time or an offset. R5 and R6 allow an offset
+      // straight after a date or month (2025-03-07+05:30, 2025-03Z); cut
+      // only at `T`, such a value gave no date.
+      for (final length in [10, 7, 4]) {
+        if (value.length < length) continue;
+        final rest = value.substring(length);
+        if (rest.isEmpty || _afterDate.hasMatch(rest)) {
+          final part = value.substring(0, length);
+          return _isFhirPathDate(part) ? part : null;
+        }
+      }
+      return null;
+    }
+    if (type == 'date' || _javaStringTypeNames.contains(type)) {
+      return _isFhirPathDate(value) ? value : null;
+    }
+    return null;
+  }
+
+  /// What may follow the date part of a dateTime: a time, or an offset.
+  static final RegExp _afterDate = RegExp(r'^(T|Z$|[+-][0-9]{2}:[0-9]{2}$)');
+
+  /// FHIRPathDates.isDate: YYYY, YYYY-MM or YYYY-MM-DD, year from 1, a
+  /// month 1-12 and a day the month has.
+  static bool _isFhirPathDate(String s) {
+    final match = RegExp(r'^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$').firstMatch(s);
+    if (match == null) return false;
+    final year = int.parse(match.group(1)!);
+    if (year < 1) return false;
+    if (match.group(2) == null) return true;
+    final month = int.parse(match.group(2)!);
+    if (month < 1 || month > 12) return false;
+    if (match.group(3) == null) return true;
+    final day = int.parse(match.group(3)!);
+    final leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    final days = switch (month) {
+      2 => leap ? 29 : 28,
+      4 || 6 || 9 || 11 => 30,
+      _ => 31,
+    };
+    return day >= 1 && day <= days;
+  }
+
+  /// The Java reference's FHIR_TYPES_STRING (FHIRPathEngine, read
+  /// 2026-12-13).
+  static const Set<String> _javaStringTypeNames = {
+    'string',
+    'uri',
+    'code',
+    'oid',
+    'id',
+    'uuid',
+    'sid',
+    'markdown',
+    'base64Binary',
+    'canonical',
+    'url',
+    'xhtml',
+  };
 
   List<FhirNode> funcToTime(
     ExecutionContext execContext,
@@ -2798,12 +2933,19 @@ class FhirPathFunctions {
         focus.first.fhirType == 'date') {
       return [fpContext.factory.boolean(true, disallowExtensions: false)];
     } else if (stringClassTypeNames.contains(focus.first.fhirType)) {
-      final regex = RegExp(
-        r'(\d{4}(-\d{2}(-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|([-+]\d{2}:\d{2})))?)?)?)',
-      );
+      // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.5.5
+      // convertsToDateTime(), verbatim: "If the item is not one of the above
+      // types, or is not convertible to a DateTime (using the format
+      // YYYY-MM-DDThh:mm:ss.fff(+|-)hh:mm), the result is false." A date
+      // that does not exist does not convert: '2025-02-30' was true here
+      // while toDateTime() gave empty. HL7's Java engine gives true; it
+      // tests only the regex.
+      final value = focus.first.primitiveValue;
       return [
         fpContext.factory.boolean(
-          regex.hasMatch(focus.first.toString()),
+          value != null &&
+              _javaDateTimeRegex.hasMatch(value) &&
+              fpContext.factory.tryDateTime(value) != null,
           disallowExtensions: false,
         ),
       ];
@@ -2813,24 +2955,15 @@ class FhirPathFunctions {
   }
 
   List<FhirNode> funcIsDate(List<FhirNode> focus) {
-    if (focus.length != 1) {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
-    } else if (focus.first.fhirType == 'dateTime' ||
-        focus.first.fhirType == 'date') {
-      return [fpContext.factory.boolean(true, disallowExtensions: false)];
-    } else if (stringClassTypeNames.contains(focus.first.fhirType)) {
-      final regex = RegExp(
-        r'\d{4}(-\d{2}(-\d{2})?)?',
-      );
-      return [
-        fpContext.factory.boolean(
-          regex.hasMatch(focus.first.toString()),
-          disallowExtensions: false,
-        ),
-      ];
-    } else {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
-    }
+    // As the Java reference's funcIsDate (asFHIRPathDate != null). The
+    // string test was an unanchored regex, so 'x2025y' converted, and an
+    // instant did not.
+    return [
+      fpContext.factory.boolean(
+        focus.length == 1 && _asFhirPathDate(focus.first) != null,
+        disallowExtensions: false,
+      ),
+    ];
   }
 
   Future<List<FhirNode>> funcConformsTo(
@@ -3427,6 +3560,23 @@ class FhirPathFunctions {
     return result;
   }
 
+  /// A dateTime's value with a leap second rolled into the next minute,
+  /// for the boundary functions. At the end of 9999 that minute is in year
+  /// 10000: an error, as N1 6.7 has date arithmetic do ("If the resulting
+  /// year is out of range, an error is thrown").
+  String _leapRolled(String? value, ExpressionNode expr) {
+    final rolled = SystemDateTime.rollLeapSecondString(value);
+    if (rolled == null && value != null) {
+      throw PathEngineException(
+        'The leap second in $value falls in year 10000, which is out of '
+        'range',
+        location: expr.start,
+        expression: expr.toString(),
+      );
+    }
+    return rolled ?? '';
+  }
+
   Future<List<FhirNode>> funcLowBoundary(
     ExecutionContext execContext,
     List<FhirNode> focus,
@@ -3484,7 +3634,8 @@ class FhirPathFunctions {
       result.add(
         fpContext.factory.dateTimeOfType(
           'dateTime',
-          (base.primitiveValue ?? '').lowBoundaryForDate(precision ?? 17),
+          _leapRolled(base.primitiveValue, expr)
+              .lowBoundaryForDate(precision ?? 17),
           disallowExtensions: true,
         ),
       );
@@ -3571,7 +3722,8 @@ class FhirPathFunctions {
       result.add(
         fpContext.factory.dateTimeOfType(
           'dateTime',
-          (base.primitiveValue ?? '').highBoundaryForDate(precision ?? 17),
+          _leapRolled(base.primitiveValue, expr)
+              .highBoundaryForDate(precision ?? 17),
           disallowExtensions: true,
         ),
       );
@@ -3675,7 +3827,12 @@ class FhirPathFunctions {
     for (final item in target) {
       var found = false;
       for (final t in focus) {
-        if (utilities.deepEqual(item, t)) {
+        // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.8 and
+        // 5.1.9: "Membership is determined using the = (Equals) (=)
+        // operation." An empty `=` is not membership, as for `in`. Model
+        // deep equality (HL7's Java engine uses compareDeep) matched a
+        // time with no offset to one in UTC that `=` leaves empty.
+        if (utilities.doEquals(item, t) ?? false) {
           found = true;
           break;
         }

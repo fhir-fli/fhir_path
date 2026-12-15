@@ -188,14 +188,13 @@ Future<void> testOfficialGaps() async {
       );
     });
 
-    // testDateTimeGreaterThanDate2 (now() > today() => empty) is
-    // time-of-day dependent: the comparison timezone-normalises now() (the
-    // Java reference does the same via setTimeZoneZulu), so near the local
-    // day boundary the normalised date differs from today() and the result
-    // becomes true/false instead of empty. Deterministic only when the
-    // normalised date matches the local date, so it cannot be asserted
-    // reliably.
-    // expression: now() > today()
+    test('testDateTimeGreaterThanDate2', () async {
+      // now() is read at the common offset, where today() is (FHIRPath
+      // N1 6.1), so its date is today's and the precisions differ: empty
+      // at any hour. Normalised to UTC, as HL7's Java engine does, it was
+      // true or false for the hours when the UTC date is not the local one.
+      expect(await eval(patient1, 'now() > today()'), <String>[]);
+    });
 
     test('testLiteralNotOnEmpty', () async {
       expect(
@@ -1355,6 +1354,25 @@ Future<void> testOfficialGaps() async {
   });
 
   group('official-LowBoundary', () {
+    test('LowBoundaryTimeHour', () async {
+      expect(await eval(patient1, '@T10:30.lowBoundary(2)'), ['10']);
+    });
+
+    test('LowBoundaryTimeMinute', () async {
+      expect(await eval(patient1, '@T10:30:15.lowBoundary(4)'), ['10:30']);
+    });
+
+    test('LowBoundaryTimeSecond', () async {
+      expect(await eval(patient1, '@T10:30.lowBoundary(6)'), ['10:30:00']);
+    });
+
+    test('LowBoundaryDateTimeSecond', () async {
+      expect(
+        await eval(patient1, '@2014-01-01T08:05+08:00.lowBoundary(14)'),
+        ['2014-01-01T08:05:00+08:00'],
+      );
+    });
+
     test('LowBoundaryDecimal1', () async {
       expect(
         await eval(patient1, '1.587.lowBoundary(6)'),
@@ -1547,6 +1565,25 @@ Future<void> testOfficialGaps() async {
   });
 
   group('official-HighBoundary', () {
+    test('HighBoundaryTimeHour', () async {
+      expect(await eval(patient1, '@T10:30.highBoundary(2)'), ['10']);
+    });
+
+    test('HighBoundaryTimeMinute', () async {
+      expect(await eval(patient1, '@T10:30:15.highBoundary(4)'), ['10:30']);
+    });
+
+    test('HighBoundaryTimeSecond', () async {
+      expect(await eval(patient1, '@T10:30.highBoundary(6)'), ['10:30:59']);
+    });
+
+    test('HighBoundaryDateTimeSecond', () async {
+      expect(
+        await eval(patient1, '@2014-01-01T08:05-05:00.highBoundary(14)'),
+        ['2014-01-01T08:05:59-05:00'],
+      );
+    });
+
     test('HighBoundaryDecimal1', () async {
       expect(
         await eval(patient1, '1.587.highBoundary(2)'),

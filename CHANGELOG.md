@@ -1,3 +1,194 @@
+## 0.15.15
+
+- `toDate()` and `convertsToDate()` as FHIRPath N1 5.5.4 and HL7's
+  FHIRPathEngine (asFHIRPathDate): a string converts only in the form
+  YYYY[-MM[-DD]] and only for a real date (`'2025-03-07'.toDate()` gave a
+  DateTime, and `'x2025y'.convertsToDate()` was true); a dateTime or instant
+  gives its date part; another type gives empty, not an error. With
+  fhir_r4/r5/r6 0.15.x the date part of a UTC time prints with a stray
+  `TZ` (`@2016-12-31T10:00:00Z.toDate()` gave `2016-12-31TZ`, which
+  equals no date); fhir_r4/r5/r6 0.16.0 write `2016-12-31`.
+- `convertsToDateTime()` and `toDateTime()` test the whole string with the
+  Java reference's DATE_TIME_REGEX (it found a date anywhere in the
+  string; `'2015T'.toDateTime()` gave a value). As in Java, only a
+  string, code or markdown converts; another type gives empty, not an
+  error. `convertsToDateTime()` is false for a date that does not exist
+  (`'2025-02-30'`), as N1 5.5.5 says ("is not convertible to a
+  DateTime"); it was true. HL7's Java engine also says true there. Both
+  need fhir_r4/r5/r6 0.16.0 (use the 0.16.0 bindings): with 0.15.x,
+  `'2025-02-30'.convertsToDateTime()` is still true and `toDateTime()`
+  still gives the impossible `2025-02-30`.
+- Date arithmetic, as FHIRPath N1 6.7 says, where HL7's Java engine
+  (validator_cli, core 7.0.2) differs as noted:
+  - Adding months or years ends on the month's last day when it lacks the
+    day (`@2025-01-31 + 1 month` gave 2025-03-03; Java agrees).
+  - An amount finer than the value is first converted to the value's
+    precision, dropping what is left over toward zero (N1 6.7.1, 6.7.2,
+    with N1's own example): `@2016 + 365 days` is 2017, `@2025-01 + 30
+    days` is 2025-02, `@2025-01 - 45 days` is 2024-12, `@2014 - 23
+    months` is 2013. They gave 2016, 2025-01, 2024-11 and 2012, as Java
+    does.
+  - A Date takes only years, months, weeks or days (N1 6.7.1):
+    `@2025-03-07 + 24 hours` is an error (it gave 2025-03-08, as Java
+    does).
+  - Every value adds on its own clock, field by field (N1 6.7, hour:
+    "added to the hour component, with each 24 hour block counting as a
+    calendar day"); a value with no offset gets none, as before. Java
+    adds in the machine's zone and writes its offset: in New York it
+    gives `@2025-03-08T12:00:00 + 24 hours` as `2025-03-09T13:00:00-04:00`
+    (`12:00:00` here) and `@2025-03-08T20:00:00Z + 1 day` as `19:00:00Z`
+    (`20:00:00Z` here); in Apia `@2011-12-29 + 1 day` is 2011-12-31 in
+    Java (2011-12-30 here).
+  - An offset keeps its minutes (`+05:30` + 1 hour came back `+05:00`).
+  - A fraction keeps its length (`.1234` + 1 ms is `.1244`; it was
+    `.5240`).
+  - A resulting year outside 1-9999 is the engine's error (N1 6.7, year:
+    "an error is thrown"). With fhir_r4 0.15.3 it gave a wrong year:
+    `@9999-12-31 + 1 day` gave 1000, `@2025-01-01 + 3000000 days` gave
+    1023, and `@2025-01-01 + 213503982 days` wrapped to 2024-12-31. HL7's
+    official tests testHackerNumberDateAdd and
+    testHackerNumberDateAddSeconds expect such sums to give empty; this
+    follows N1's sentence and raises the error. Java gives `@0001-01-01 -
+    1 day` as 0001-12-31 (the year before year 1), `@9999-12-31 + 1 day`
+    as 10000-01-01, and wraps `@2015-01-01T00:00:00Z +
+    999999999999999999 seconds` to 1967-11-22T18:22:55Z.
+  - Unchanged, and the same as Java: a UCUM 'd' or 'wk' adds and 'mo' or
+    'a' is an error, and a decimal number of seconds is cut to whole
+    seconds, as HL7's official tests (testPlusDate13-19) expect, though
+    N1 6.7 reads otherwise. Adding to a Time is still an error, though
+    N1 6.7.1 allows it (Java errors too).
+- `lowBoundary` and `highBoundary` of a DateTime to 14 digits, and of a
+  Time to 2, 4 or 6, end at the seconds, minutes or hour, as HL7's
+  official tests expect (LowBoundaryDateTimeSecond, LowBoundaryTimeHour,
+  LowBoundaryTimeMinute, LowBoundaryTimeSecond and the four HighBoundary
+  ones): `@2014-01-01T08:05+08:00.lowBoundary(14)` is
+  `2014-01-01T08:05:00+08:00` and `@T10:30.highBoundary(6)` is
+  `@T10:30:59`. They cut one character late, as Java does
+  (`2014-01-01T08:05:+08:00`, `10:30:59.`), which is not a value: the
+  DateTime one fhir_r4 0.16.0 refuses, and the Time ones threw a
+  FormatException.
+- An offset after a date or month (R5 and R6 allow `2025-03-07+05:30`)
+  is read and kept; it was read only after a `T`, so `+ 1 day` dropped
+  it. Comparing, such a date is not moved: a time is compared with it at
+  the common offset (below), as with any date.
+- Comparing: a date-time with no offset is read at one common offset,
+  the machine zone's offset when the evaluation starts, the same instant
+  `now()` gives (FHIRPath N1 6.1: "both values are converted to a common
+  timezone offset. The timezone offset to use is an implementation
+  decision. In the simplest case, it's the timezone offset of the local
+  server."). It was taken as UTC. So two values with no offset compare as
+  written, field by field, for every operator, and adding and comparing
+  agree: in New York `(@2025-03-09T02:30:00 + 1 hour) =
+  @2025-03-09T02:30:00` is false, `(@2025-03-09T02:30:00 |
+  @2025-03-09T03:30:00).count()` is 2, and `@2025-03-07 <
+  @2025-03-07T22:00:00` is empty (N1 6.2: a different precision is
+  empty). A value with an offset is moved to the common offset to compare
+  with one that has none; a date is not moved. So in Kolkata `@2025 <
+  @2025-12-31T23:59:59Z` is true (it is 2026 there; it gave empty), and in
+  New York `@2018-11-04 < @2018-11-05T02:59:00Z` is empty (still 11-04
+  there; it gave true). `now() > today()` is now always empty, as HL7's
+  testDateTimeGreaterThanDate2 expects; it was true in the evening in New
+  York. `=` between a value with no offset and one with an offset is
+  still empty within 14 hours either side (HL7's testEquality23); there
+  the offset is unknown, so the window is centred on the wall clock read
+  as UTC. Centred on the machine's offset, as HL7's Java engine does,
+  testEquality23 and testNEquality17 fail east of +09:00 (Sydney,
+  Auckland, Kiritimati). An offset is applied exactly (a value
+  at `-03:30` was moved by 4:30). Two values with a time at the same
+  offset compare as written. When a move cannot be held at a value's
+  precision (an hour moved by 5:30), the two are compared as the spans
+  of time they cover: one wholly before the other is ordered, the same
+  span is equal, other overlapping spans are empty. A date is read at the
+  common offset, even one that carries its own, so a date against a time
+  can still depend on the zone (`@2025-03-07T < @2025-03-07T20:00Z` is
+  empty in UTC and true in Kiritimati). A leap second (`:60`) was
+  already read as the first second of the next minute in comparisons;
+  now `lowBoundary`, `highBoundary` and `toDate()` read it that way too
+  (`@2016-12-31T23:59:60Z.toDate()` is 2017-01-01; 0.15.14 cut the
+  value as written). N1 has no rule for it. At the end of 9999 that
+  minute is year 10000, past the DateTime range: comparisons still roll
+  it, as before (Java rolls it for `<`, `>`, `<=` and `>=`, and throws
+  for `=`, `!=`, `~` and union), the boundary functions throw (0.15.14
+  gave `@9999-12-31T23:59:60Z.lowBoundary(8)` = 9999-12-31), and
+  `toDate()` is empty (0.15.14 gave the date written, printed
+  9999-12-31TZ with fhir_r4/r5/r6 0.15.x). HL7's
+  Java engine rolls it when it parses the value, so its `toString()`
+  gives the next minute too; here `toString()` keeps `:60`. Checked over
+  every pair and triple of 125
+  values in 7 zones (UTC, New York, Kolkata, Kathmandu, St John's,
+  Kiritimati, UTC-12): no order goes in a circle, and answers between
+  two values that both have a time and an offset are the same in every
+  zone.
+  So `@2012-04-15T15+05:30 < @2012-04-15T10:15Z` is empty (that hour runs
+  09:30Z to 10:30Z); it was true, as in Java. A fraction of 20 digits compares as a
+  decimal (it threw with assertions on and compared false with them
+  off).
+  HL7's Java engine (validator_cli, core 7.0.2) reads each value with no
+  offset in the machine's zone on its own date instead. In New York it
+  reads 02:45 on 2025-03-09, which the clocks skip, as 03:45, so
+  `@2025-03-09T02:45:00 < @2025-03-09T03:30:00` is false there and true
+  here; it finds 02:00 `=` 03:00 that day and 2011-12-30 `=` 2011-12-31
+  in Apia; it makes the union above 1 item; and it gives `@2025-03-07 <
+  @2025-03-07T22:00:00` true. Across 389 expressions in 12 zones, run on
+  2026-12-14, this release differs from the last commit before it in 0
+  to 23 answers per zone (none in UTC, Dublin or Troll, which were all at
+  +00:00 that day), all from this reading.
+- `now()`, `today()` and `timeOfDay()` give one value for the whole
+  expression, as N1 5.10 says ("now() should always return the same
+  DateTime in a given expression"); each call read the clock, so `now() =
+  now()` could be false.
+- `sort()` orders dates, date-times and times by time, with the
+  comparison operators, as the FHIRPath continuous build (3.1.0-ballot)
+  says; it compared the text, as HL7's Java engine does, so
+  `@2025-03-07T06:00:00Z` sorted before `@2025-03-07T10:00:00+05:00`
+  (05:00Z). Two values the operators cannot order (a date and a time
+  that day: `<=` and `>=` are empty) are an error, as that text says. A
+  time with no offset and the same moment in UTC tie (`<=` and `>=` are
+  true, `=` is empty), and the next sort key decides. That text counts
+  items equal only when `=` is true; stopping at such a tie made the
+  order depend on the input order. The sort is stable, so items that tie
+  on every key keep their input order (it was not). An
+  empty key still sorts last, as in Java and HL7's testSort10, though
+  that text puts it first.
+- Times compare hours first, as date-times do (N1 6.1): the first part
+  that differs decides, and empty comes only when the parts both have
+  are equal. Seconds and their fraction compare as one decimal, for `=`
+  too: `@T10:30:00 = @T10:30:00.0` is true (it compared the text and
+  said false, as Java does, though HL7's testLessOrEqual27 has `<=` true
+  for the pair), `@T10:00 = @T10:00:00` is empty (it was false), and
+  `@T10:00:00.10000000000000001 > @T10:00:00.1` is true (read as a
+  double it was false). A time with no value (only an extension) is now
+  compared as a date-time with no value is: `=` is empty and `~` false
+  (two such times were equal, as in Java). `@T10:00 > @T09:00:00` is true (as in Java and as
+  `@2025-03-08T10:00 > @2025-03-08T09:00:00` already was); it was empty,
+  as was every time pair with a different number of parts.
+- `subsetOf()` and `supersetOf()` decide membership with `=`, as N1
+  5.1.8 and 5.1.9 say ("Membership is determined using the = (Equals)
+  (=) operation"), so they agree with `in`. They used the model's deep
+  equality, as HL7's Java engine does, which matched a time with no
+  offset to the same moment in UTC where `=` is empty.
+- `distinct()` keeps two items whose `=` is empty, and `isDistinct()` is
+  then true (N1 5.1.11 keeps "the unique items in the input", judged by
+  `=`, and the union operator already read empty as not the same). It
+  returned no items at all, and `isDistinct()` empty, as HL7's Java
+  engine does.
+- `combine()`, `union()` and `contains()` work with no resource
+  (`1.combine(2).count()` is 2, as in Java); they threw.
+- Other differences from Java found in 12 zones, kept here: a sum with
+  no offset equals the same value written out (`(@2025-03-07 + 1 day) =
+  @2025-03-08` and `(@2025-03-07T10:00:00 + 0 days) =
+  @2025-03-07T10:00:00` are true; Java gives empty); a fraction past milliseconds compares in full
+  (`@2025-03-07T10:00:00.1234Z = @2025-03-07T10:00:00.1235Z` is false;
+  Java cuts both to `.123` and says true); before
+  1582-10-15 Java uses the Julian calendar (`@1582-10-10 = @1582-10-20`
+  is true there); comparing a time with no offset in year 0001 with one
+  in UTC, Java's answer is reversed in Lord Howe, Kwajalein and Apia;
+  `@2025T + 366 days` is a dateTime here and a date in Java;
+  `-00:00` is kept (Java writes `+00:00`); a fraction past milliseconds
+  is kept (Java cuts it); and Java cannot read some times this reads,
+  such as `@2025-03-07T10:00`.
+- Tested with fhir_r4 0.16.0 and fhir_r4_path 0.16.0.
+
 ## 0.15.14
 
 - `value` on a primitive is its text, as a FHIR string, as in HL7's

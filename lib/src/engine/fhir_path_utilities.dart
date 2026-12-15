@@ -462,6 +462,13 @@ class FhirPathUtilities {
       );
     } else if (isDateTimeNode(left) && isDateTimeNode(right)) {
       return compareDateTimeNodes(left, right, TemporalComparator.equal);
+    } else if (isTimeNode(left) && isTimeNode(right)) {
+      // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 6.1, verbatim:
+      // "For Date, DateTime and Time equality, the comparison is performed
+      // by considering each precision in order". Compared as text,
+      // `@T10:30:00 = @T10:30:00.0` was false and `@T10:00 = @T10:00:00`
+      // false, not empty.
+      return compareTimeNodes(left, right, TemporalComparator.equal);
     } else if (left.fhirType == 'decimal' || right.fhirType == 'decimal') {
       return decEqual(left.toString(), right.toString());
     } else if (left.isPrimitive && right.isPrimitive) {
@@ -669,6 +676,10 @@ class FhirPathUtilities {
       return compareDateTimeNodes(left, right, TemporalComparator.equivalent) ??
           false;
     }
+    if (isTimeNode(left) && isTimeNode(right)) {
+      return compareTimeNodes(left, right, TemporalComparator.equivalent) ??
+          false;
+    }
     if (fpContext.FHIR_TYPES_STRING.contains(left.fhirType) &&
         fpContext.FHIR_TYPES_STRING.contains(right.fhirType)) {
       return equivalentString(
@@ -816,58 +827,130 @@ class FhirPathUtilities {
       );
     }
 
-    final rawValue = qtyValue(q)!.toInt();
-    final value = negate ? -rawValue : rawValue;
     final unit = qtyCode(q) ?? qtyUnit(q);
+    final rank = _calendarUnitRank[unit];
+    // N1 6.7 (hl7.org/fhirpath/N1, read 2026-12-14) says two things here.
+    // Verbatim: "If a definite-quantity duration above seconds appears in a
+    // date/time arithmetic calculation, the evaluation will end and signal
+    // an error", which refuses 'd' and 'wk' too; and 6.7.1 allows a unit
+    // "(or an equivalent unit)", where its table makes 1 day ~ 1 'd' and
+    // 1 year ~ 1 'a' alike. HL7's official tests (fhir-test-cases
+    // tests-fhir-r4.xml testPlusDate13-17) settle it the way HL7's Java
+    // engine does: 'd' and 'wk' add, 'mo' and 'a' are errors.
+    if (unit == 'a' || unit == 'mo') {
+      throw PathEngineException(
+        'Error in date arithmetic: attempt to add a definite quantity '
+        'duration time unit $unit',
+        location: holder.opStart,
+        expression: holder.toString(),
+      );
+    }
+    if (rank == null) {
+      throw PathEngineException(
+        'Error in date arithmetic: unrecognized time unit $unit',
+      );
+    }
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 6.7.1 + (addition),
+    // verbatim: "For Date values, the quantity unit must be one of: years,
+    // months, weeks, or days". HL7's Java engine adds hours to a Date (and
+    // drops what is left over); this follows the specification.
+    if (d.fhirType == 'date' && rank > _rankDay) {
+      throw PathEngineException(
+        'Error in date arithmetic: a Date takes years, months, weeks or '
+        'days, not $unit',
+        location: holder.opStart,
+        expression: holder.toString(),
+      );
+    }
+    final amount = qtyValue(q)!;
+    // N1 6.7, year: "If the resulting year is out of range, an error is
+    // thrown." An amount past 10,000 years in its unit is out of range from
+    // any start; checked first, so the sums below cannot wrap a 64-bit int
+    // (`@2025-01-01 + 213503982 days` came back 2024-12-31).
+    if (amount.abs() > _maxAmount[rank]!) {
+      throw PathEngineException(
+        'Error in date arithmetic: the resulting year is out of range',
+        location: holder.opStart,
+        expression: holder.toString(),
+      );
+    }
+    // N1 6.7.1, verbatim: "For precisions above seconds, the decimal portion
+    // of the time-valued quantity is ignored". Read alone that keeps 1.5
+    // seconds; HL7's official testPlusDate19 has `+ 0.1 's'` add nothing,
+    // and HL7's Java engine drops the decimal for every unit. This follows
+    // the test.
+    final raw = amount.toInt();
+    var value = negate ? -raw : raw;
+    var unitRank = rank == _rankWeek ? _rankDay : rank;
+    if (rank == _rankWeek) value *= 7;
 
-    SystemDateTime result;
-    switch (unit) {
-      case 'years':
-      case 'year':
-        result = base.plus(TemporalDuration(years: value));
-      case 'a':
-        throw PathEngineException(
-          'Error in date arithmetic: attempt to add a definite quantity '
-          'duration time unit $unit',
-        );
-      case 'months':
-      case 'month':
-        result = base.plus(TemporalDuration(months: value));
-      case 'mo':
-        throw PathEngineException(
-          'Error in date arithmetic: attempt to add a definite quantity '
-          'duration time unit $unit',
-          location: holder.opStart,
-          expression: holder.toString(),
-        );
-      case 'weeks':
-      case 'week':
-      case 'wk':
-        result = base.plus(TemporalDuration(weeks: value));
-      case 'days':
-      case 'day':
-      case 'd':
-        result = base.plus(TemporalDuration(days: value));
-      case 'hours':
-      case 'hour':
-      case 'h':
-        result = base.plus(TemporalDuration(hours: value));
-      case 'minutes':
-      case 'minute':
-      case 'min':
-        result = base.plus(TemporalDuration(minutes: value));
-      case 'seconds':
-      case 'second':
-      case 's':
-        result = base.plus(TemporalDuration(seconds: value));
-      case 'milliseconds':
-      case 'millisecond':
-      case 'ms':
-        result = base.plus(TemporalDuration(milliseconds: value));
-      default:
-        throw PathEngineException(
-          'Error in date arithmetic: unrecognized time unit $unit',
-        );
+    // N1 6.7.1, verbatim: "For partial date/time values where the
+    // time-valued quantity is more precise than the partial date/time, the
+    // operation is performed by converting the time-valued quantity to the
+    // highest precision in the partial (removing any decimal value off) and
+    // then adding to the date/time value." Its example: "@2016 + 365 days
+    // ... returns 2017 because even though 2016 is a leap-year, the
+    // time-valued quantity (365 days) is converted to 1 year". Conversion
+    // factors are N1 5.5.7's: 1 year = 12 months or 365 days, 1 month = 30
+    // days, 1 day = 24 hours. HL7's Java engine adds the days (2016); this
+    // follows the specification.
+    final precision = base.month == null
+        ? _rankYear
+        : base.day == null
+            ? _rankMonth
+            : base.hour == null
+                ? _rankDay
+                : base.minute == null
+                    ? _rankHour
+                    : base.second == null
+                        ? _rankMinute
+                        : base.millisecond == null && base.microsecond == null
+                            ? _rankSecond
+                            : _rankMillisecond;
+    if (unitRank > precision) {
+      if (unitRank == _rankMonth) {
+        value ~/= 12;
+      } else {
+        final ms = value * _msPerUnit[unitRank]!;
+        value = switch (precision) {
+          _rankYear => ms ~/ (365 * _msPerUnit[_rankDay]!),
+          _rankMonth => ms ~/ (30 * _msPerUnit[_rankDay]!),
+          _ => ms ~/ _msPerUnit[precision]!,
+        };
+      }
+      unitRank = precision;
+    }
+
+    // The amount is bounded above, so this stays inside DateTime's range.
+    final result = base.plus(
+      switch (unitRank) {
+        _rankYear => TemporalDuration(years: value),
+        _rankMonth => TemporalDuration(months: value),
+        _rankDay => TemporalDuration(days: value),
+        _rankHour => TemporalDuration(hours: value),
+        _rankMinute => TemporalDuration(minutes: value),
+        _rankSecond => TemporalDuration(seconds: value),
+        _ => TemporalDuration(milliseconds: value),
+      },
+    );
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 6.7 year,
+    // verbatim: "If the resulting year is out of range, an error is
+    // thrown." A FHIR year is 0001 to 9999. With fhir_r4 0.15.3 this gave
+    // a wrong year (`@9999-12-31 + 1 day` was 1000). HL7's official tests
+    // testHackerNumberDateAdd and testHackerNumberDateAddSeconds expect
+    // empty for such sums; this follows N1's sentence. HL7's Java engine
+    // (validator_cli, core 7.0.2, TZ=UTC, run 2026-12-14) gives
+    // 10000-01-01 for `@9999-12-31 + 1 day` and 267015011-02-14 for
+    // `@2015-01-01 + 999999999999999999 years`, and wraps
+    // `@2015-01-01T00:00:00Z + 999999999999999999 seconds` to
+    // 1967-11-22T18:22:55Z.
+    final year = result.year;
+    if (year == null || year < 1 || year > 9999) {
+      throw PathEngineException(
+        'Error in date arithmetic: the resulting year $year is out of range',
+        location: holder.opStart,
+        expression: holder.toString(),
+      );
     }
 
     return fpContext.factory
@@ -896,3 +979,62 @@ class FhirPathUtilities {
     );
   }
 }
+
+const int _rankYear = 0;
+const int _rankMonth = 1;
+const int _rankWeek = 2;
+const int _rankDay = 3;
+const int _rankHour = 4;
+const int _rankMinute = 5;
+const int _rankSecond = 6;
+const int _rankMillisecond = 7;
+
+/// FHIRPath N1 6.7's calendar duration units, and the UCUM codes HL7's
+/// official tests accept for them ('wk', 'd', 'h', 'min', 's', 'ms'; see
+/// dateAdd), coarsest first.
+const Map<String, int> _calendarUnitRank = {
+  'year': _rankYear,
+  'years': _rankYear,
+  'month': _rankMonth,
+  'months': _rankMonth,
+  'week': _rankWeek,
+  'weeks': _rankWeek,
+  'wk': _rankWeek,
+  'day': _rankDay,
+  'days': _rankDay,
+  'd': _rankDay,
+  'hour': _rankHour,
+  'hours': _rankHour,
+  'h': _rankHour,
+  'minute': _rankMinute,
+  'minutes': _rankMinute,
+  'min': _rankMinute,
+  'second': _rankSecond,
+  'seconds': _rankSecond,
+  's': _rankSecond,
+  'millisecond': _rankMillisecond,
+  'milliseconds': _rankMillisecond,
+  'ms': _rankMillisecond,
+};
+
+/// Milliseconds in a day and the units below it.
+const Map<int, int> _msPerUnit = {
+  _rankDay: 86400000,
+  _rankHour: 3600000,
+  _rankMinute: 60000,
+  _rankSecond: 1000,
+  _rankMillisecond: 1,
+};
+
+/// The largest amount of each unit that can land inside years 1-9999 from
+/// some start: a little over 10,000 years.
+const Map<int, num> _maxAmount = {
+  _rankYear: 10000,
+  _rankMonth: 120000,
+  _rankWeek: 530000,
+  _rankDay: 3700000,
+  _rankHour: 3700000 * 24,
+  _rankMinute: 3700000 * 1440,
+  _rankSecond: 3700000 * 86400,
+  _rankMillisecond: 3700000 * 86400000,
+};
