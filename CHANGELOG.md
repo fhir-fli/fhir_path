@@ -101,7 +101,8 @@
   empty in UTC and true in Kiritimati). A leap second (`:60`) is read as
   the first second of the next minute in comparisons, `lowBoundary`,
   `highBoundary` and `toDate()` (`@2016-12-31T23:59:60Z.toDate()` is
-  2017-01-01), except at the end of 9999; N1 has no rule for it. HL7's
+  2017-01-01), except at the end of 9999, where it would be year 10000
+  and is left as written; N1 has no rule for it. HL7's
   Java engine reads it so when it parses the value, so its `toString()`
   gives the next minute too; here `toString()` keeps `:60`. Checked over every pair and triple of 120
   values in 7 zones (UTC, New York, Kolkata, Kathmandu, St John's,

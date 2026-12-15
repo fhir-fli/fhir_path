@@ -328,6 +328,13 @@ Future<void> main() async {
     expect(await eval('$last.lowBoundary(4)'), ['9999']);
     expect(await eval('$last.highBoundary(6)'), ['9999-12']);
     expect(await eval('$last.toDate()'), ['9999-12-31']);
+    // Inside its own boundaries at full precision. Against its date
+    // (toDate(), highBoundary(8)) the answer depends on the zone, as for
+    // any date-time against a date, so order_test.dart checks that in UTC
+    // through leap_year_end_probe.dart.
+    expect(await eval('$last <= $last.highBoundary(17)'), ['true']);
+    expect(await eval('$last >= $last.lowBoundary(17)'), ['true']);
+    expect(await eval('$last > @9999-12-31T23:59:59Z'), ['true']);
   });
 
   test('time = goes part by part, seconds as a decimal', () async {

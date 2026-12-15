@@ -18,6 +18,27 @@ Future<List<String>> probe(String zone) async {
 }
 
 void main() {
+  test(
+    'a leap second at the end of 9999 stays inside its own date (UTC)',
+    () async {
+      // Rolled into year 10000 in comparisons while the boundary functions
+      // left it as written, it came out after its own toDate() and
+      // highBoundary(8).
+      final result = await Process.run(
+        Platform.resolvedExecutable,
+        ['run', 'test/leap_year_end_probe.dart'],
+        environment: {'TZ': 'UTC'},
+      );
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(result.stdout.toString().trim().split('\n'), [
+        '@9999-12-31T23:59:60Z > @9999-12-31T23:59:60Z.toDate() => []',
+        '@9999-12-31T23:59:60Z > @9999-12-31T23:59:60Z.highBoundary(8) => []',
+        '@9999-12-31T23:59:60Z <= @9999-12-31T23:59:60Z.highBoundary(8) => []',
+      ]);
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
   late String utcDigest;
   setUpAll(() async {
     final utc = await probe('UTC');
