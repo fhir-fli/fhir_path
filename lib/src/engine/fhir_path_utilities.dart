@@ -462,6 +462,13 @@ class FhirPathUtilities {
       );
     } else if (isDateTimeNode(left) && isDateTimeNode(right)) {
       return compareDateTimeNodes(left, right, TemporalComparator.equal);
+    } else if (isTimeNode(left) && isTimeNode(right)) {
+      // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 6.1, verbatim:
+      // "For Date, DateTime and Time equality, the comparison is performed
+      // by considering each precision in order". Compared as text,
+      // `@T10:30:00 = @T10:30:00.0` was false and `@T10:00 = @T10:00:00`
+      // false, not empty.
+      return compareTimeNodes(left, right, TemporalComparator.equal);
     } else if (left.fhirType == 'decimal' || right.fhirType == 'decimal') {
       return decEqual(left.toString(), right.toString());
     } else if (left.isPrimitive && right.isPrimitive) {
@@ -667,6 +674,10 @@ class FhirPathUtilities {
       // "not equivalent" (Java compareDateTimeElements equivalence path maps
       // equalsUsingFhirPathRules == TRUE ? 0 : 1).
       return compareDateTimeNodes(left, right, TemporalComparator.equivalent) ??
+          false;
+    }
+    if (isTimeNode(left) && isTimeNode(right)) {
+      return compareTimeNodes(left, right, TemporalComparator.equivalent) ??
           false;
     }
     if (fpContext.FHIR_TYPES_STRING.contains(left.fhirType) &&

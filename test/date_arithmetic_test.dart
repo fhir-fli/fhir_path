@@ -289,6 +289,44 @@ Future<void> main() async {
     expect(await eval('($local).supersetOf($z)'), ['false']);
   });
 
+  test('a leap second is the next minute in every comparison', () async {
+    // N1 has no rule for `:60`; HL7's Java engine reads it as the first
+    // second of the next minute. Left as written for a pair at one
+    // offset and rolled over when moved, `=` answered by zone: in UTC the
+    // first was false and the count 2, in New York true and 1.
+    expect(
+      await eval('@2016-12-31T23:59:60Z = @2017-01-01T01:00:00+01:00'),
+      ['true'],
+    );
+    expect(
+      await eval('@2016-12-31T23:59:60Z = @2017-01-01T00:00:00Z'),
+      ['true'],
+    );
+    expect(
+      await eval(
+        '(@2016-12-31T23:59:60Z | @2017-01-01T01:00:00+01:00 | '
+        '@2017-01-01T00:00:00Z).count()',
+      ),
+      ['1'],
+    );
+  });
+
+  test('time = goes part by part, seconds as a decimal', () async {
+    // FHIRPath N1 6.1: Time equality considers each precision in order,
+    // and seconds with their fraction are one decimal. It compared the
+    // text: `@T10:30:00 = @T10:30:00.0` was false (HL7's testLessOrEqual27
+    // has `<=` true for that pair) and `@T10:00 = @T10:00:00` false.
+    expect(await eval('@T10:30:00 = @T10:30:00.0'), ['true']);
+    expect(await eval('(@T10:30:00 | @T10:30:00.0).count()'), ['1']);
+    expect(await eval('@T10:00 = @T10:00:00'), <String>[]);
+    expect(await eval('@T10:00 ~ @T10:00:00'), ['false']);
+    expect(await eval('@T10:30:00 ~ @T10:30:00.0'), ['true']);
+    expect(
+      await eval('@T10:00:00.10000000000000001 > @T10:00:00.1'),
+      ['true'],
+    );
+  });
+
   test('distinct() keeps items whose = is empty', () async {
     // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.11,
     // verbatim: "Returns a collection containing only the unique items in

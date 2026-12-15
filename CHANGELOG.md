@@ -96,11 +96,15 @@
   precision (an hour moved by 5:30), the two are compared as the spans
   of time they cover: one wholly before the other is ordered, the same
   span is equal, other overlapping spans are empty. A date is read at the
-  common offset, even one that carries its own. Checked over every pair
-  and triple of 115 values in 7 zones (UTC, New York, Kolkata,
-  Kathmandu, St John's, Kiritimati, UTC-12): no order goes in a circle,
-  and answers between values that all carry an offset are the same in
-  every zone.
+  common offset, even one that carries its own, so a date against a time
+  can still depend on the zone (`@2025-03-07Z < @2025-03-07T20:00Z` is
+  empty in UTC and true in Kiritimati). A leap second (`:60`) is read as
+  the first second of the next minute, as HL7's Java engine reads it;
+  N1 has no rule for it. Checked over every pair and triple of 120
+  values in 7 zones (UTC, New York, Kolkata, Kathmandu, St John's,
+  Kiritimati, UTC-12): no order goes in a circle, and answers between
+  two values that both have a time and an offset are the same in every
+  zone.
   So `@2012-04-15T15+05:30 < @2012-04-15T10:15Z` is empty (that hour runs
   09:30Z to 10:30Z); it was true, as in Java. A fraction of 20 digits compares as a
   decimal (it threw with assertions on and compared false with them
@@ -134,7 +138,12 @@
   that text puts it first.
 - Times compare hours first, as date-times do (N1 6.1): the first part
   that differs decides, and empty comes only when the parts both have
-  are equal. `@T10:00 > @T09:00:00` is true (as in Java and as
+  are equal. Seconds and their fraction compare as one decimal, for `=`
+  too: `@T10:30:00 = @T10:30:00.0` is true (it compared the text and
+  said false, as Java does, though HL7's testLessOrEqual27 has `<=` true
+  for the pair), `@T10:00 = @T10:00:00` is empty (it was false), and
+  `@T10:00:00.10000000000000001 > @T10:00:00.1` is true (read as a
+  double it was false). `@T10:00 > @T09:00:00` is true (as in Java and as
   `@2025-03-08T10:00 > @2025-03-08T09:00:00` already was); it was empty,
   as was every time pair with a different number of parts.
 - `subsetOf()` and `supersetOf()` decide membership with `=`, as N1

@@ -29,7 +29,17 @@ void main() {
       }
     }
   }
-  vals.addAll(['2025-03', '2025-03Z', '2025']);
+  vals.addAll([
+    '2025-03',
+    '2025-03Z',
+    '2025',
+    // A leap second, the minute after it, and one at +05:30.
+    '2016-12-31T23:59:60Z',
+    '2017-01-01T00:00:00Z',
+    '2017-01-01T01:00:00+01:00',
+    '2017-01-01T05:29:60+05:30',
+    '2016-12-31T23:59:60',
+  ]);
   const lt = TemporalComparator.lessThan;
   const gt = TemporalComparator.greaterThan;
   const le = TemporalComparator.lessThanEqual;

@@ -485,6 +485,15 @@ class SystemDateTime {
     return true;
   }
 
+  /// A leap second (`:60`) read as the first second of the next minute,
+  /// before anything else, so every comparison sees the same moment.
+  /// FHIRPath N1 has no rule for it; HL7's Java engine reads it this way
+  /// (`@2025-12-31T23:59:60Z = @2026-01-01T00:00:00Z` is true there). Left
+  /// as written for a pair at one offset and rolled over when moved, the
+  /// answer depended on the zone, and `=` stopped being transitive.
+  static SystemDateTime? _rollLeapSecond(SystemDateTime? v) =>
+      v == null || v.second != 60 ? v : v._plusOnWall(TemporalDuration());
+
   /// Compares two date-time strings under FHIRPath semantics: normalises each
   /// to a common frame via its timezone offset, then compares with precision.
   /// Returns null when the result is indeterminate (differing precision, or
@@ -495,11 +504,11 @@ class SystemDateTime {
     String? rhsStr,
     TemporalComparator comparator,
   ) {
-    final lhsParsed = parse(lhsStr);
+    final lhsParsed = _rollLeapSecond(parse(lhsStr));
     if (lhsParsed == null) {
       return null;
     }
-    final rhsParsed = parse(rhsStr);
+    final rhsParsed = _rollLeapSecond(parse(rhsStr));
     if (rhsParsed == null) {
       return false;
     }
@@ -614,6 +623,20 @@ class SystemDateTime {
 /// so `@T10:00 > @T09:00:00` was empty while `@2025-03-08T10:00 >
 /// @2025-03-08T09:00:00` is true; HL7's Java engine gives true for both.
 class SystemTime {
+  /// One part of a time, `hh`, `mm` or `ss[.fff...]`, compared as a
+  /// decimal: the whole number, then the fraction's digits padded to one
+  /// length.
+  static int _comparePart(String a, String b) {
+    final ap = a.split('.');
+    final bp = b.split('.');
+    final whole = int.parse(ap[0]).compareTo(int.parse(bp[0]));
+    if (whole != 0) return whole;
+    final af = ap.length > 1 ? ap[1] : '';
+    final bf = bp.length > 1 ? bp[1] : '';
+    final length = af.length > bf.length ? af.length : bf.length;
+    return af.padRight(length, '0').compareTo(bf.padRight(length, '0'));
+  }
+
   static bool? compareStrings(
     String? lhsStr,
     String? rhsStr,
@@ -627,19 +650,21 @@ class SystemTime {
     final common =
         lhsParts.length < rhsParts.length ? lhsParts.length : rhsParts.length;
     for (var i = 0; i < common; i++) {
-      final lhsVal = double.parse(lhsParts[i]);
-      final rhsVal = double.parse(rhsParts[i]);
-      if (lhsVal == rhsVal) continue;
+      // Seconds and their fraction are one decimal (N1 6.1): compared as
+      // digits, not as a double, which could not tell .1 from
+      // .10000000000000001.
+      final order = _comparePart(lhsParts[i], rhsParts[i]);
+      if (order == 0) continue;
       switch (comparator) {
         case TemporalComparator.equal:
         case TemporalComparator.equivalent:
           return false;
         case TemporalComparator.greaterThan:
         case TemporalComparator.greaterThanEqual:
-          return lhsVal > rhsVal;
+          return order > 0;
         case TemporalComparator.lessThan:
         case TemporalComparator.lessThanEqual:
-          return lhsVal < rhsVal;
+          return order < 0;
       }
     }
     if (lhsParts.length != rhsParts.length) {

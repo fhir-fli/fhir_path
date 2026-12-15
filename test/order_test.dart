@@ -7,8 +7,23 @@ import 'dart:io';
 
 import 'package:test/test.dart';
 
+Future<List<String>> probe(String zone) async {
+  final result = await Process.run(
+    Platform.resolvedExecutable,
+    ['run', 'test/order_probe.dart'],
+    environment: {'TZ': zone},
+  );
+  expect(result.exitCode, 0, reason: '${result.stderr}');
+  return result.stdout.toString().trim().split('\n');
+}
+
 void main() {
-  final digests = <String, String>{};
+  late String utcDigest;
+  setUpAll(() async {
+    final utc = await probe('UTC');
+    expect(utc.first, '0 ', reason: 'UTC');
+    utcDigest = utc.last;
+  });
   for (final zone in [
     'UTC',
     'America/New_York',
@@ -21,16 +36,9 @@ void main() {
     test(
       'orders are consistent in $zone',
       () async {
-        final result = await Process.run(
-          Platform.resolvedExecutable,
-          ['run', 'test/order_probe.dart'],
-          environment: {'TZ': zone},
-        );
-        expect(result.exitCode, 0, reason: '${result.stderr}');
-        final lines = result.stdout.toString().trim().split('\n');
+        final lines = await probe(zone);
         expect(lines.first, '0 ', reason: zone);
-        digests[zone] = lines.last;
-        expect(lines.last, digests['UTC'], reason: 'answers differ from UTC');
+        expect(lines.last, utcDigest, reason: 'answers differ from UTC');
       },
       timeout: const Timeout(Duration(minutes: 5)),
     );
