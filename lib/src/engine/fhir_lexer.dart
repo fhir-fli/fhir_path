@@ -109,7 +109,7 @@ class FHIRLexer {
 
     current = null;
     currentStart = cursor;
-    currentStartLocation = currentLocation;
+    currentStartLocation = currentLocation.copy();
 
     if (cursor < source.length) {
       var ch = source[cursor];
@@ -257,6 +257,7 @@ class FHIRLexer {
         current = source.substring(currentStart, cursor);
       }
     }
+    currentLocation.incColumn(cursor - currentStart);
   }
 
   void skipWhitespaceAndComments() {
@@ -275,6 +276,7 @@ class FHIRLexer {
         while (cursor < source.length &&
             !(source[cursor] == '\r' || source[cursor] == '\n')) {
           cursor++;
+          currentLocation.incColumn();
         }
         comments.add(source.substring(start, cursor).trim());
       } else if (cursor < source.length - 1 &&
@@ -283,7 +285,8 @@ class FHIRLexer {
         commentLocation ??= currentLocation.copy();
         final start = cursor + 2;
         while (cursor < source.length - 1 &&
-            source.substring(cursor, cursor + 2) != '*/') {
+            (cursor < start || source.substring(cursor, cursor + 2) != '*/')) {
+          // checkChar moves the location on (a column, or to the next line)
           last13 = currentLocation.checkChar(source[cursor], last13);
           cursor++;
         }
@@ -292,6 +295,7 @@ class FHIRLexer {
         } else {
           comments.add(source.substring(start, cursor).trim());
           cursor += 2;
+          currentLocation.incColumn(2);
         }
       } else if (isWhitespace(source[cursor])) {
         // Whitespace handling
