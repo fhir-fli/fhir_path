@@ -409,10 +409,8 @@ class FhirPathFunctions {
     var distinct = true;
     for (var i = 0; i < focus.length; i++) {
       for (var j = i + 1; j < focus.length; j++) {
-        final eq = utilities.doEquals(focus[j], focus[i]);
-        if (eq == null) {
-          return [];
-        } else if (eq) {
+        // Empty is not the same (see [funcDistinct]).
+        if (utilities.doEquals(focus[j], focus[i]) ?? false) {
           distinct = false;
           break;
         }
@@ -436,9 +434,12 @@ class FhirPathFunctions {
       var found = false;
 
       for (var j = i + 1; j < focus.length; j++) {
-        final eq = utilities.doEquals(focus[j], focus[i]);
-        if (eq == null) return <FhirNode>[];
-        if (eq) {
+        // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.11,
+        // verbatim: "To determine whether two items are the same, the =
+        // (Equals) (=) operator is used". An empty `=` (a time with no
+        // offset against one with an offset) is not the same, as the union
+        // operator reads it. HL7's Java engine returns no items at all.
+        if (utilities.doEquals(focus[j], focus[i]) ?? false) {
           found = true;
           break;
         }
@@ -792,11 +793,18 @@ class FhirPathFunctions {
 
   /// Natural ordering for sort keys — verbatim port of the Java reference
   /// `FHIRPathBaseSorter.compareNatural` (including its deliberate reversed
-  /// boolean comparison; a missing key sorts last).
+  /// boolean comparison; a missing key sorts last), except that dates and
+  /// times sort by time.
   int _compareNatural(FhirNode? o1, FhirNode? o2, String? sorter) {
     if (o1 == null && o2 == null) {
       return 0;
     }
+    // A missing key sorts last, as in Java and as HL7's testSort10
+    // expects (`Patient.name.sort(-family, ...)` puts the name with no
+    // family first). The continuous build's sort() text (3.1.0-ballot,
+    // read 2026-12-14) says "An empty value is considered lower than all
+    // other values", which fails testSort10; that text also uses another
+    // syntax (`asc`/`desc`), so this follows the tests.
     if (o1 == null) {
       return 1;
     }
@@ -846,12 +854,11 @@ class FhirPathFunctions {
     bool? Function(String, String, TemporalComparator) compare,
   ) {
     bool? c(TemporalComparator op) => compare(s1, s2, op);
+    // "Items are considered equal if and only if the equals (=) operator
+    // returns true." (same text)
+    if (c(TemporalComparator.equal) ?? false) return 0;
     if (c(TemporalComparator.lessThan) ?? false) return -1;
     if (c(TemporalComparator.greaterThan) ?? false) return 1;
-    if ((c(TemporalComparator.lessThanEqual) ?? false) &&
-        (c(TemporalComparator.greaterThanEqual) ?? false)) {
-      return 0;
-    }
     throw PathEngineException(
       sorter == null
           ? 'The values $s1 and $s2 have no order in a natural sort'

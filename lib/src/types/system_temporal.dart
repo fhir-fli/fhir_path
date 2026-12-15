@@ -529,25 +529,17 @@ class SystemDateTime {
       return _couldBeTheSameTime(lhsParsed, rhsParsed) ? null : false;
     }
 
-    // Otherwise each value with a time and an offset is moved to one
-    // offset. That is the common offset, where a value with no offset
-    // already is, unless a date carries its own (R5 and R6 allow
-    // `2025-03-07+05:30`): a date is not moved, so the other value is
-    // moved to the date's offset. The offset in whole seconds: hours and
-    // `% 1` took -03:30 back by 4:30, since Dart's % is never negative.
-    int? dateOffset(SystemDateTime v) => v.hour == null && v.hasTimezone
-        ? (v.isUtc ? 0 : (v.timeZoneOffset! * 3600).round())
-        : null;
-    final target = dateOffset(lhsParsed) ??
-        dateOffset(rhsParsed) ??
-        EvaluationClock.offsetSeconds();
-    SystemDateTime toCommon(SystemDateTime v) {
-      if (v.hour == null) return v;
-      final from =
-          v.hasTimezone ? v._offsetSeconds : EvaluationClock.offsetSeconds();
-      return v._plusOnWall(TemporalDuration(seconds: target - from));
-    }
-
+    // Otherwise each value with a time is moved to the common offset,
+    // where a value with no offset already is. A date is not moved, even
+    // one that carries an offset (R5 and R6 allow `2025-03-07+05:30`):
+    // taking a date's offset as the frame instead made three values order
+    // in a circle (`2025-03-08+14:00` < 11:00Z < `2025-03-08-12:00`, and
+    // the two dates equal). The offset in whole seconds: hours and `% 1`
+    // took -03:30 back by 4:30, since Dart's % is never negative.
+    final common = EvaluationClock.offsetSeconds();
+    SystemDateTime toCommon(SystemDateTime v) => v.hour == null
+        ? v
+        : v._plusOnWall(TemporalDuration(seconds: common - v._offsetSeconds));
     final lhs = toCommon(lhsParsed);
     final rhs = toCommon(rhsParsed);
 

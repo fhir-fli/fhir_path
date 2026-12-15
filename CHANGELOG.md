@@ -66,9 +66,8 @@
   FormatException.
 - An offset after a date or month (R5 and R6 allow `2025-03-07+05:30`)
   is read and kept; it was read only after a `T`, so `+ 1 day` dropped
-  it. The date starts at midnight at that offset, and a time compared
-  with it is moved to that offset: `@2025-03-07+05:30 <
-  @2025-03-07T20:00:00Z` is true (01:30 on 03-08 there); it gave empty.
+  it. Comparing, such a date is not moved: a time is compared with it at
+  the common offset (below), as with any date.
 - Comparing: a date-time with no offset is read at one common offset,
   the machine zone's offset when the evaluation starts, the same instant
   `now()` gives (FHIRPath N1 6.1: "both values are converted to a common
@@ -98,9 +97,10 @@
   `@2025-03-09T02:45:00 < @2025-03-09T03:30:00` is false there and true
   here; it finds 02:00 `=` 03:00 that day and 2011-12-30 `=` 2011-12-31
   in Apia; it makes the union above 1 item; and it gives `@2025-03-07 <
-  @2025-03-07T22:00:00` true. Across 389 expressions in 12 zones, this
-  release differs from the last commit before it in 0 to 18 answers per
-  zone (none in UTC, Dublin or Troll), all from this reading.
+  @2025-03-07T22:00:00` true. Across 389 expressions in 12 zones, run on
+  2026-12-14, this release differs from the last commit before it in 0
+  to 18 answers per zone (none in UTC, Dublin or Troll, which were all at
+  +00:00 that day), all from this reading.
 - `now()`, `today()` and `timeOfDay()` give one value for the whole
   expression, as N1 5.10 says ("now() should always return the same
   DateTime in a given expression"); each call read the clock, so `now() =
@@ -109,8 +109,16 @@
   comparison operators, as the FHIRPath continuous build (3.1.0-ballot)
   says; it compared the text, as HL7's Java engine does, so
   `@2025-03-07T06:00:00Z` sorted before `@2025-03-07T10:00:00+05:00`
-  (05:00Z). Two values the operators cannot order (a date and a time that
-  day) are an error, as that text says.
+  (05:00Z). Two values are equal only when `=` is true, and two the
+  operators cannot order (a date and a time that day, or a time with no
+  offset and the same moment in UTC) are an error, as that text says. An
+  empty key still sorts last, as in Java and HL7's testSort10, though
+  that text puts it first.
+- `distinct()` keeps two items whose `=` is empty, and `isDistinct()` is
+  then true (N1 5.1.11 keeps "the unique items in the input", judged by
+  `=`, and the union operator already read empty as not the same). It
+  returned no items at all, and `isDistinct()` empty, as HL7's Java
+  engine does.
 - `combine()`, `union()` and `contains()` work with no resource
   (`1.combine(2).count()` is 2, as in Java); they threw.
 - Other differences from Java found in 12 zones, kept here: a sum with

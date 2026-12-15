@@ -197,23 +197,23 @@ void main() {
     if (cmp('2025-03-08', '2025-03-07T22:00:00', TemporalComparator.equal) !=
         false)
       'a date = a no-offset time the day before is false',
-    // A date that carries an offset (R5 and R6 allow one) is the frame:
-    // 20:00Z is 01:30 on 03-08 at +05:30. Moved to UTC or the common
-    // offset, it stayed on 03-07 and gave empty.
+    // A date is not moved, even one that carries an offset (R5 and R6
+    // allow one); a time compared with it is read at the common offset,
+    // so 10:00 on 03-07 there is the same day and 10:00 on 03-08 the next.
     if (cmp(
           '2025-03-07+05:30',
-          '2025-03-07T20:00:00Z',
+          atCommon('2025-03-08T10:00:00', 0),
           TemporalComparator.lessThan,
         ) !=
         true)
-      'a date with an offset is the frame',
+      'a date with an offset is not moved (next day)',
     if (cmp(
           '2025-03-07+05:30',
-          '2025-03-07T18:00:00Z',
+          atCommon('2025-03-07T10:00:00', 0),
           TemporalComparator.lessThan,
         ) !=
         null)
-      'a time on a date with an offset is a different precision',
+      'a date with an offset is not moved (same day)',
   ];
   stdout.writeln(wrong.isEmpty ? 'ok' : wrong.join('; '));
 }

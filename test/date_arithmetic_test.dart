@@ -218,6 +218,51 @@ Future<void> main() async {
     );
   });
 
+  test('dates that carry an offset do not order in a circle', () {
+    // R5 and R6 allow an offset after a date (`2025-03-08+14:00`).
+    // Taking a date's offset as the frame made A < B, B < D and A = D for
+    // these: 11:00Z is 03-09 at +14:00 and 03-07 at -12:00.
+    bool? c(String a, String b, TemporalComparator op) =>
+        SystemDateTime.compareStrings(a, b, op);
+    const a = '2025-03-08+14:00';
+    const b = '2025-03-08T11:00:00Z';
+    const d = '2025-03-08-12:00';
+    final circle = c(a, b, TemporalComparator.lessThan) == true &&
+        c(b, d, TemporalComparator.lessThan) == true &&
+        c(a, d, TemporalComparator.lessThan) != true;
+    expect(circle, isFalse);
+  });
+
+  test('sort() treats as equal only what = finds equal', () async {
+    // FHIRPath continuous build (3.1.0-ballot, read 2026-12-14), sort():
+    // "Items are considered equal if and only if the equals (=) operator
+    // returns true. (i.e. false and empty both indicate that the items
+    // are not equal)." A time with no offset and the same moment in UTC:
+    // `=` is empty (HL7's testEquality23), `<` and `>` are false, so the
+    // pair has no order, and it is an error. It kept the input's order.
+    final moment = DateTime.utc(2025, 3, 7, 10).subtract(
+      DateTime(2025, 3, 7, 10).timeZoneOffset,
+    );
+    final z = '${moment.toIso8601String().substring(0, 19)}Z';
+    await expectLater(
+      eval('(@2025-03-07T10:00:00 | @$z).sort()'),
+      throwsA(isA<PathEngineException>()),
+    );
+  });
+
+  test('distinct() keeps items whose = is empty', () async {
+    // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.11,
+    // verbatim: "Returns a collection containing only the unique items in
+    // the input collection. To determine whether two items are the same,
+    // the = (Equals) (=) operator is used". Empty is not "the same", as
+    // the union operator already reads it. It returned no items at all,
+    // as HL7's Java engine does; isDistinct() gave empty.
+    const pair = '(@2025-03-07T10:00:00 | @2025-03-07T15:00:00Z)';
+    expect(await eval('$pair.count()'), ['2']);
+    expect(await eval('$pair.distinct().count()'), ['2']);
+    expect(await eval('$pair.isDistinct()'), ['true']);
+  });
+
   for (final zone in [
     'America/New_York',
     'Europe/Amsterdam',
