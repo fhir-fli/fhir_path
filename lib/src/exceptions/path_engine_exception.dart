@@ -41,9 +41,13 @@ class PathEngineException implements Exception {
       if (loc.line == 1) {
         return ' (@char ${loc.column})';
       } else {
-        return ' (@line ${loc.line}, char ${loc.column})';
+        return ' (@line ${loc.line} char ${loc.column})';
       }
-    } else if (expr != null && expr.isNotEmpty) {
+    } else if (expr == null || expr.isEmpty) {
+      // As org.hl7.fhir.core 7.0.10 PathEngineException.rep writes it:
+      // the expression is added only when there is none to add
+      // (Utilities.noString), so a message with an expression and no
+      // place ends with neither.
       return ' (@~$expr)';
     } else {
       return '';

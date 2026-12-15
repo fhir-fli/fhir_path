@@ -93,6 +93,35 @@ extension PathStringExtensions on String {
     ].contains(this);
   }
 
+  /// org.hl7.fhir.core 7.0.10 Utilities.escapeFhirPathString: how a string
+  /// is written inside FHIRPath quotes.
+  String escapeFhirPathString() {
+    final b = StringBuffer();
+    for (final c in codeUnits) {
+      switch (c) {
+        case 0x5C:
+          b.write(r'\\');
+        case 0x27:
+          b.write(r"\'");
+        case 0x0D:
+          b.write(r'\r');
+        case 0x0A:
+          b.write(r'\n');
+        case 0x09:
+          b.write(r'\t');
+        case 0x20:
+          b.write(' ');
+        default:
+          if (String.fromCharCode(c).isWhiteSpace() || c < 32) {
+            b.write('\\u${c.toRadixString(16).padLeft(4, '0')}');
+          } else {
+            b.writeCharCode(c);
+          }
+      }
+    }
+    return b.toString();
+  }
+
   /// Checks if the string is an absolute URL, if not, returns the string
   String escapeJson([
     // ignore: avoid_positional_boolean_parameters

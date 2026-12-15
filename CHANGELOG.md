@@ -10,11 +10,53 @@
   starts at; an indexer starts at its `[`.
 - An unknown function is "The name X is not a known function name", as
   HL7's parser says it (was "not a valid function name").
-- A sign prints with its operand, `-1`, as 7.0.10's
-  ExpressionNode.toString prints it (was ` - 1`).
-- Measured against validator_cli 7.0.2 (built on core 7.0.10) through
-  fhir_validation's slicing discriminators, whose errors carry these
-  places and texts.
+- The parser is org.hl7.fhir.core 7.0.10's parseExpression, as written:
+  - A sign and its operand are one value before the operators are read:
+    `-1 + 2` is `(-1) + 2` and `5 * -2` is `5 * (-2)`, and they print so.
+    A sign with operators after it was kept apart from them by special
+    cases in the precedence code, which are gone. A sign must be followed
+    by a number (`--1` is "Found -- expecting a number").
+  - An operator after an indexer applies to the whole expression:
+    `name[0].family = 'x'` put the `=` on the `[0]`.
+  - A node ends where its first token does (a function was one token
+    late, at its `)`), and a group built for precedence keeps its
+    operator's place.
+  - More than 100 levels of nesting is "The expression is nested too
+    deeply (more than 100 levels)". Java's limit of 1,000 operators in a
+    row is not ported: our checking and evaluation walk a chain in a loop
+    and handle 6,000 terms, and FHIRPath sets no limit.
+  - A backquoted name was never checked for (`startsWith('')`), so "Found
+    X expecting a token name" was never raised.
+  - "Path cannot be empty" carries its place (`Error @1, 1: ...`), and
+    parse() rejects trailing tokens before it checks the tree, as Java
+    does.
+- A sign evaluates as Java's 0 - x and 0 + x: a single number or
+  quantity is negated exactly (`-120.highBoundary(2)` is `-120.50`), and
+  anything else goes to the operator, so `+'a'` is an error, as in Java
+  (it gave `'a'`). Evaluating a parsed sign no longer changes the tree: a
+  second evaluation of the same `-1` failed with "Unsupported unary
+  operator".
+- A wrong parameter count is reported where the function starts, as
+  Java's checkParamCount does (it was the lexer's place after the `)`),
+  and a choice of two counts says "requires 0 or 1 parameters".
+- Constants print as 7.0.10's ExpressionNode.toString prints them: a
+  quantity with its unit (`5 'mg'`, was `5 'null'`), and a string escaped
+  as FHIRPath writes it (`'a\'b'`, was `'a'b'`).
+- PathEngineException.rep and PathEngineError.rep write a place as
+  7.0.10's PathEngineException does: `(@line 2 char 2)`, with no comma.
+  With no place, Java adds the expression only when there is none to add
+  (Utilities.noString): a message with an expression and no place ends
+  with nothing more (it ended with `(@~expression)`).
+- Measured against the validator_cli 7.0.2 jar (built on core 7.0.10):
+  its own FHIRPathEngine.parse on 73 expressions, dumping each node's
+  kind, start, end and operator place and the printed tree, gives the
+  same as ours on all 73. Also measured through fhir_validation's slicing
+  discriminators, whose errors carry these places and texts.
+- Not changed: our `+` and `-` still compute in doubles, not as Java's
+  BigDecimal (`0 - 120.50` gives `-120.5`), and `+` refuses a quantity on
+  the left (`5 'mg' + 1 'mg'` is an error). `union()`, `combine()` and
+  `join()` take the parameter counts they did; Java's `union` and
+  `combine` require one and its `join` takes none or one.
 
 ## 0.15.15
 

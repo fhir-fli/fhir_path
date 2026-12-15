@@ -123,22 +123,24 @@ class ExpressionNode {
         if (constant == null) {
           b.write('{}');
         } else if (constant?.fhirType == 'string') {
-          b.write("'${constant!.primitiveValue?.escapeJson()}'");
+          // org.hl7.fhir.core 7.0.10 ExpressionNode.toString, case Constant.
+          final s = (constant!.primitiveValue ?? '').escapeFhirPathString();
+          b.write("'$s'");
         } else if (constant?.fhirType == 'Quantity') {
           final q = constant!;
-          b
-            ..write(
-              (q.getChildByName('value')?.primitiveValue ?? 'null')
-                  .escapeJson(),
-            )
-            ..write(" '")
-            ..write(q.getChildByName('unit')?.primitiveValue?.escapeJson())
-            ..write("'");
-        } else if ((constant?.isPrimitive ?? false) &&
-            constant?.primitiveValue != null) {
-          b.write(constant?.primitiveValue?.escapeJson());
+          final unit = q.getChildByName('unit')?.primitiveValue;
+          final code = q.getChildByName('code')?.primitiveValue;
+          b.write(q.getChildByName('value')?.primitiveValue ?? '');
+          if (unit != null || code != null) {
+            b
+              ..write(" '")
+              ..write((unit ?? code)!.escapeFhirPathString())
+              ..write("'");
+          }
+        } else if (constant?.primitiveValue != null) {
+          b.write(constant!.primitiveValue!.escapeFhirPathString());
         } else {
-          b.write(constant.toString().escapeJson());
+          b.write(constant.toString().escapeFhirPathString());
         }
       case ExpressionNodeKind.group:
         b

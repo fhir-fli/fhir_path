@@ -73,12 +73,9 @@ class FHIRPathEngine {
     );
 
     if (lexer.done()) {
-      throw FHIRLexerException(
-        message: 'Path cannot be empty',
-        location: lexer.currentLocation,
-      );
+      throw lexer.error('Path cannot be empty');
     }
-    final result = _parseExpression(lexer, true)..check();
+    final result = _parseExpression(lexer, true, 0);
     // Java parity: parse(String) rejects trailing input — without this,
     // parse('name.given garbage') silently drops the garbage and isValid()
     // reports such expressions valid. parseLexer stays lenient for embedded
@@ -88,7 +85,7 @@ class FHIRPathEngine {
           .error('Premature ExpressionNode termination at unexpected token '
               '"${lexer.current}"');
     }
-    return result;
+    return result..check();
   }
 
   ExpressionNodeWithOffset parsePartial(String path, int i) {
@@ -100,7 +97,7 @@ class FHIRPathEngine {
     if (lexer.done()) {
       throw lexer.error('Path cannot be empty');
     }
-    final result = _parseExpression(lexer, true)..check();
+    final result = _parseExpression(lexer, true, 0)..check();
     return ExpressionNodeWithOffset(lexer.currentStart, result);
   }
 
@@ -109,21 +106,39 @@ class FHIRPathEngine {
   /// parse(FHIRLexer)). Whole-expression parsing goes through [parse],
   /// which rejects trailing tokens.
   ExpressionNode parseLexer(FHIRLexer lexer) {
-    return _parseExpression(lexer, true)..check();
+    return _parseExpression(lexer, true, 0)..check();
   }
 
-  ExpressionNode _parseExpression(FHIRLexer lexer, bool proximal) {
-    // 1) Create our main 'result' node
+  /// The deepest an expression may nest: org.hl7.fhir.core 7.0.10
+  /// FHIRPathEngine.MAX_PARSE_DEPTH. Without it a deeply nested
+  /// expression overflows the stack.
+  static const int maxParseDepth = 100;
+
+  /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.parseExpression, as written:
+  /// where each node starts and ends, how a sign is read, and the
+  /// operators and their precedence. Java also stops a chain at 1,000
+  /// operators (MAX_OPERATOR_CHAIN), because its checking and evaluation
+  /// recurse along the chain; ours walk it in a loop, and FHIRPath sets no
+  /// limit, so that limit is not ported.
+  ExpressionNode _parseExpression(
+    FHIRLexer lexer,
+    bool proximal,
+    int depth,
+  ) {
+    if (depth > maxParseDepth) {
+      throw lexer.error(
+        'The expression is nested too deeply (more than $maxParseDepth '
+        'levels)',
+      );
+    }
     var result = ExpressionNode(lexer.nextId().toString());
     ExpressionNode? wrapper;
     final c = lexer.currentStartLocation.copy();
     result.start = lexer.currentStartLocation.copy();
 
-    // 2) Check if the current token is a standalone unary ('-' or '+') at this
-    // point
-    if (['-', '+'].contains(lexer.current)) {
-      // This parallels the Java snippet where it does:
-      //   if (Utilities.existsInList(lexer.getCurrent(), "-", "+")) { ... }
+    // A sign is a unary operation here; the lexer can't know that, since
+    // + and - are not always signs. A sign written apart from its operand.
+    if (lexer.current == '-' || lexer.current == '+') {
       wrapper = ExpressionNode(lexer.nextId().toString())
         ..kind = ExpressionNodeKind.unary
         ..operation = FpOperation.fromCode(lexer.take())
@@ -131,92 +146,44 @@ class FHIRPathEngine {
         ..proximal = proximal;
     }
 
-    // 3) Now parse out the actual expression content
     if (lexer.current == null) {
       throw lexer.error('Expression terminated unexpectedly');
     } else if (lexer.isConstant()) {
       final isString = lexer.isStringConstant();
-
-      // Check if it's a unary sign embedded with the constant, e.g. '-123'
-      FhirNode? constantValue;
       if (!isString &&
           (lexer.current!.startsWith('-') || lexer.current!.startsWith('+'))) {
+        // A sign written as part of a number: still a unary operation, as
+        // the grammar says, so that it binds before the operators do.
         wrapper = ExpressionNode(lexer.nextId().toString())
           ..kind = ExpressionNodeKind.unary
           ..operation = FpOperation.fromCode(lexer.current!.substring(0, 1))
           ..proximal = proximal
           ..start = lexer.currentLocation.copy();
-        // Take the token and strip the sign before parsing
-        // This preserves lexer state (cursor position) correctly
-        final token = lexer.take();
-        final numStr = token.substring(1);
-        if (numStr.isInteger) {
-          constantValue = fpContext.factory.integer(int.parse(numStr));
-        } else if (numStr.isDecimal()) {
-          // Preserve the literal's exact string form — 12.500 keeps its
-          // trailing zeros (significant for lowBoundary/highBoundary), as the
-          // Java reference's BigDecimal-backed DecimalType does.
-          constantValue = fpContext.factory.decimalFromString(numStr);
-        } else {
-          throw lexer
-              .error('Invalid numeric constant after unary sign: $token');
+        final unsigned = lexer.current!.substring(1);
+        if (unsigned.isEmpty ||
+            unsigned.codeUnitAt(0) < 0x30 ||
+            unsigned.codeUnitAt(0) > 0x39) {
+          throw lexer.error('Found ${lexer.current} expecting a number');
         }
-      } else {
-        // Actually parse the constant normally
-        constantValue = _processConstant(lexer);
+        lexer.current = unsigned;
       }
-
       result
-        ..constant = constantValue
+        ..end = lexer.currentLocation.copy()
+        ..constant = _processConstant(lexer)
         ..kind = ExpressionNodeKind.constant;
 
-      // Possibly parse a quantity (e.g., "5 years")
+      // Possibly a quantity (e.g., "5 years")
       if (!isString &&
           !lexer.done() &&
           const {'integer', 'decimal'}.contains(result.constant?.fhirType) &&
-          (lexer.isStringConstant() ||
-              lexer.hasTokenList([
-                'year',
-                'years',
-                'month',
-                'months',
-                'week',
-                'weeks',
-                'day',
-                'days',
-                'hour',
-                'hours',
-                'minute',
-                'minutes',
-                'second',
-                'seconds',
-                'millisecond',
-                'milliseconds',
-              ]))) {
+          (lexer.isStringConstant() || lexer.hasTokenList(_calendarUnits))) {
         String? ucum;
         String? unit;
-
-        if (lexer.hasTokenList([
-          'year',
-          'years',
-          'month',
-          'months',
-          'week',
-          'weeks',
-          'day',
-          'days',
-          'hour',
-          'hours',
-          'minute',
-          'minutes',
-          'second',
-          'seconds',
-          'millisecond',
-          'milliseconds',
-        ])) {
+        if (lexer.hasTokenList(_calendarUnits)) {
           final s = lexer.take();
           unit = s;
           switch (s) {
+            // year and month have no UCUM equivalent
             case 'week':
             case 'weeks':
               ucum = 'wk';
@@ -235,47 +202,40 @@ class FHIRPathEngine {
             case 'millisecond':
             case 'milliseconds':
               ucum = 'ms';
-            // If 'year' or 'month', the Java code just doesn't set a UCUM,
-            // but you can adapt as needed.
           }
         } else {
+          result.end = lexer.currentLocation.copy();
           ucum = lexer.readConstant('units');
         }
-
         result.constant = fpContext.factory.quantityLiteral(
           value: result.constant?.primitiveValue,
           unit: unit,
           ucumCode: ucum,
         );
       }
-      result.end = lexer.currentLocation.copy();
     } else if (lexer.current == '(') {
-      // If the token is '(' => parse a group
       lexer.next();
-      final newExpression = _parseExpression(lexer, true);
       result
         ..kind = ExpressionNodeKind.group
-        ..group = newExpression;
+        ..group = _parseExpression(lexer, true, depth + 1);
       if (lexer.current != ')') {
         throw lexer.error('Found ${lexer.current} expecting a ")"');
       }
       result.end = lexer.currentLocation.copy();
-      lexer.next(); // consume ')'
+      lexer.next();
     } else {
-      // Parse a named token or function
-      if (!lexer.isToken() && !lexer.current!.startsWith('')) {
+      if (!lexer.isToken() && !lexer.current!.startsWith('`')) {
         throw lexer.error('Found ${lexer.current} expecting a token name');
       }
+      result.end = lexer.currentLocation.copy();
       if (lexer.isFixedName()) {
         result.name = lexer.readFixedName('Path Name');
       } else {
         result.name = lexer.take();
       }
-      result.end = lexer.currentLocation.copy();
       if (!result.checkName()) {
         throw lexer.error('Found ${result.name} expecting a valid token name');
       }
-      // If it looks like a function call => parse parameters
       if (lexer.current == '(') {
         var f = FpFunction.fromCode(result.name!);
         FunctionDetails? details;
@@ -293,10 +253,9 @@ class FHIRPathEngine {
         result
           ..kind = ExpressionNodeKind.function
           ..function = f;
-
-        lexer.next(); // consume '('
+        lexer.next();
         while (lexer.current != ')') {
-          result.parameters.add(_parseExpression(lexer, true));
+          result.parameters.add(_parseExpression(lexer, true, depth + 1));
           if (lexer.current == ',') {
             lexer.next();
           } else if (lexer.current != ')') {
@@ -306,25 +265,22 @@ class FHIRPathEngine {
             );
           }
         }
-        result.end = lexer.currentLocation.copy();
-        lexer.next(); // consume ')'
+        lexer.next();
         _checkParameters(lexer, c, result, details);
       } else {
         result.kind = ExpressionNodeKind.name;
       }
     }
 
-    // 4) Possibly parse array indexing [x]
     var focus = result;
     if (lexer.current == '[') {
-      // org.hl7.fhir.core 7.0.10: the indexer starts at its '[' and ends
-      // at its ']'.
+      // The indexer starts at its '[' and ends at its ']'.
       final item = ExpressionNode(lexer.nextId().toString())
         ..kind = ExpressionNodeKind.function
         ..function = FpFunction.Item
         ..start = lexer.currentStartLocation.copy();
       lexer.next();
-      item.parameters.add(_parseExpression(lexer, true));
+      item.parameters.add(_parseExpression(lexer, true, depth + 1));
       if (lexer.current != ']') {
         throw lexer.error(
           'The token ${lexer.current} is not expected here - a "]" expected',
@@ -335,233 +291,177 @@ class FHIRPathEngine {
       result.inner = item;
       focus = item;
     }
-
-    // Possibly parse .inner expressions
     if (lexer.current == '.') {
       lexer.next();
-      focus.inner = _parseExpression(lexer, false);
+      focus.inner = _parseExpression(lexer, false, depth + 1);
     }
-
-    // 5) Mark result as proximal or not
+    if (wrapper != null && proximal && lexer.isOp()) {
+      // A sign applies to its operand, not to the operators after it:
+      // -1 + 2 is (-1) + 2, not -(1 + 2). The sign and its operand become
+      // one group before the operators are read, so that their precedence
+      // can't take it apart.
+      wrapper.opNext = result;
+      result.proximal = false;
+      final group = _newGroup(lexer, wrapper)
+        ..start = wrapper.start
+        ..end = result.end;
+      result = group;
+      wrapper = null;
+    }
     result.proximal = proximal;
-
-    // 6) If it's the proximal expression, parse any operators
     if (proximal) {
-      // The Java code:  while (lexer.isOp()) { focus.setOperation(...); ... }
+      // The operators apply to the whole expression so far, not to an
+      // indexer on it (name[0].family = 'x').
+      focus = result;
       while (lexer.isOp()) {
         focus
           ..operation = FpOperation.fromCode(lexer.current)
           ..opStart = lexer.currentStartLocation.copy()
           ..opEnd = lexer.currentLocation.copy();
-
-        lexer.next(); // Consume the operator
-
-        // Parse the right-hand side of the operation
-        focus.opNext = _parseExpression(lexer, false);
-
-        // Move focus forward carefully
-        if (focus.opNext != null) {
-          focus = focus.opNext!;
-
-          // Ensure we do not skip unary nodes
-          while (
-              focus.kind == ExpressionNodeKind.unary && focus.opNext != null) {
-            focus = focus.opNext!;
-          }
-        }
+        lexer.next();
+        focus.opNext = _parseExpression(lexer, false, depth + 1);
+        focus = focus.opNext!;
       }
-
-      // 7) Then do the precedence reorganization
       result = _organisePrecedence(lexer, result);
     }
-
-    // 8) If we built a unary wrapper for this expression, link it up
     if (wrapper != null) {
       wrapper.opNext = result;
-      // Only set result.proximal = false if there are no operators attached
-      // If there are operators, we need to keep proximal = true so they get
-      // evaluated
-      if (result.operation == null) {
-        result.proximal = false;
-      }
+      result.proximal = false;
       result = wrapper;
+      if (!proximal) {
+        // The operand of another operator (5 * -2): the sign and its
+        // operand stay one value, or the precedence would make it
+        // 5 * 0 - 2.
+        final group = _newGroup(lexer, wrapper)
+          ..start = wrapper.start
+          ..end = wrapper.opNext!.end;
+        result = group;
+      }
     }
-
     return result;
   }
 
-  // Mirror the Java organisePrecedence
-  ExpressionNode _organisePrecedence(FHIRLexer lexer, ExpressionNode oldNode) {
-    var node = oldNode;
+  static const List<String> _calendarUnits = [
+    'year',
+    'years',
+    'month',
+    'months',
+    'week',
+    'weeks',
+    'day',
+    'days',
+    'hour',
+    'hours',
+    'minute',
+    'minutes',
+    'second',
+    'seconds',
+    'millisecond',
+    'milliseconds',
+  ];
 
-    // Times/DivideBy/Div/Mod
-    node = _gatherPrecedence(
-      lexer,
-      node,
+  /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.organisePrecedence: implies is
+  /// last, and left as the chain it is.
+  ExpressionNode _organisePrecedence(FHIRLexer lexer, ExpressionNode node) {
+    var n = node;
+    for (final ops in const [
       {
         FpOperation.Times,
         FpOperation.DivideBy,
         FpOperation.Div,
         FpOperation.Mod,
       },
-    );
-
-    // Plus/Minus/Concatenate
-    node = _gatherPrecedence(
-      lexer,
-      node,
       {FpOperation.Plus, FpOperation.Minus, FpOperation.Concatenate},
-    );
-
-    node = _gatherPrecedence(
-      lexer,
-      node,
-      {
-        FpOperation.Is,
-        FpOperation.As,
-      },
-    );
-
-    // Union
-    node = _gatherPrecedence(lexer, node, {FpOperation.Union});
-    // <, >, <=, >=
-    node = _gatherPrecedence(
-      lexer,
-      node,
+      {FpOperation.Is, FpOperation.As},
+      {FpOperation.Union},
       {
         FpOperation.LessThan,
         FpOperation.Greater,
         FpOperation.LessOrEqual,
         FpOperation.GreaterOrEqual,
       },
-    );
-    // =, ~, !=, !~
-    node = _gatherPrecedence(
-      lexer,
-      node,
       {
         FpOperation.Equals,
         FpOperation.Equivalent,
         FpOperation.NotEquals,
         FpOperation.NotEquivalent,
       },
-    );
-    // in, contains, memberOf — bind tighter than the logical operators
-    // (Java reference organisePrecedence; official testPrecedence5/6:
-    // `true and X in Y` is `true and (X in Y)`).
-    node = _gatherPrecedence(
-      lexer,
-      node,
       {FpOperation.In, FpOperation.Contains, FpOperation.MemberOf},
-    );
-    // and
-    node = _gatherPrecedence(lexer, node, {FpOperation.And});
-    // xor, or
-    node = _gatherPrecedence(lexer, node, {FpOperation.Xor, FpOperation.Or});
-    // implies
-    node = _gatherPrecedence(lexer, node, {FpOperation.Implies});
-
-    return node;
+      {FpOperation.And},
+      {FpOperation.Xor, FpOperation.Or},
+    ]) {
+      n = _gatherPrecedence(lexer, n, ops);
+    }
+    return n;
   }
 
-// Mirror the Java gatherPrecedence
+  /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.gatherPrecedence, as written.
   ExpressionNode _gatherPrecedence(
     FHIRLexer lexer,
     ExpressionNode oldStart,
     Set<FpOperation> ops,
   ) {
-    // Must be proximal in the chain
     assert(oldStart.proximal, 'Start must be proximal');
     var start = oldStart;
 
-    // 1) Determine if we need to group anything
-    var focus = start.opNext;
+    // is there anything to do?
     var work = false;
-    if (ops.contains(start.operation) &&
-        start.kind != ExpressionNodeKind.unary) {
-      // If the start node's operator is in 'ops', grouping might be needed
+    var focus = start.opNext;
+    if (ops.contains(start.operation)) {
       while (focus != null && focus.operation != null) {
         work = work || !ops.contains(focus.operation);
         focus = focus.opNext;
       }
     } else {
-      // Otherwise grouping is needed if we see an operator in 'ops'
       while (focus != null && focus.operation != null) {
-        work = work ||
-            (ops.contains(focus.operation) &&
-                focus.kind != ExpressionNodeKind.unary);
+        work = work || ops.contains(focus.operation);
         focus = focus.opNext;
       }
     }
     if (!work) {
-      // no changes
       return start;
     }
 
-    // 2) Possibly create a new group at the start
+    // entry point: tricky
     ExpressionNode group;
-    if (ops.contains(start.operation) &&
-        start.kind != ExpressionNodeKind.unary) {
+    if (ops.contains(start.operation)) {
       group = _newGroup(lexer, start)..proximal = true;
       focus = start;
       start = group;
     } else {
       var node = start;
       focus = node.opNext;
-      // skip over unary or irrelevant operators
-      while (focus != null) {
-        if (focus.kind == ExpressionNodeKind.unary) {
-          node = focus;
-          focus = focus.opNext;
-          continue;
-        }
-        if (focus.operation == null || !ops.contains(focus.operation)) {
-          node = focus;
-          focus = focus.opNext;
-        } else {
-          // found a matching operator
-          break;
-        }
-      }
-      if (focus == null) {
-        return start; // no grouping needed
+      while (!ops.contains(focus!.operation)) {
+        node = focus;
+        focus = focus.opNext;
       }
       group = _newGroup(lexer, focus);
       node.opNext = group;
     }
 
-    // 3) Grouping loop
+    // now, at this point:
+    //   group is the group we are adding to, it already has a .group
+    //   property filled out.
+    //   focus points at the group.group
     do {
-      // (A) skip unary nodes
-      while (focus != null && focus.kind == ExpressionNodeKind.unary) {
+      // run until we find the end of the sequence
+      while (ops.contains(focus!.operation)) {
         focus = focus.opNext;
       }
-      // (B) skip consecutive ops in 'ops'
-      while (focus != null &&
-          focus.operation != null &&
-          ops.contains(focus.operation) &&
-          focus.kind != ExpressionNodeKind.unary) {
-        focus = focus.opNext;
-      }
-      // (C) if there's still an operator, attach it
-      if (focus != null &&
-          focus.operation != null &&
-          focus.kind != ExpressionNodeKind.unary) {
+      if (focus.operation != null) {
         group
           ..operation = focus.operation
-          ..opNext = focus.opNext;
+          ..opNext = focus.opNext
+          ..opStart = focus.opStart
+          ..opEnd = focus.opEnd;
         focus
           ..operation = null
           ..opNext = null;
-
+        // now look for another sequence, and start it
         var node = group;
         focus = group.opNext;
-
-        // (D) possibly chain more groups
         if (focus != null) {
-          while (focus != null &&
-              (focus.kind == ExpressionNodeKind.unary ||
-                  !ops.contains(focus.operation))) {
+          while (focus != null && !ops.contains(focus.operation)) {
             node = focus;
             focus = focus.opNext;
           }
@@ -572,19 +472,15 @@ class FHIRPathEngine {
         }
       }
     } while (focus != null && focus.operation != null);
-
     return start;
   }
 
-  // Mirror the Java newGroup
-  ExpressionNode _newGroup(FHIRLexer lexer, ExpressionNode? next) {
-    final result = ExpressionNode(lexer.nextId().toString())
+  /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.newGroup.
+  ExpressionNode _newGroup(FHIRLexer lexer, ExpressionNode next) {
+    next.proximal = true;
+    return ExpressionNode(lexer.nextId().toString())
       ..kind = ExpressionNodeKind.group
       ..group = next;
-    if (next != null) {
-      next.proximal = true;
-    }
-    return result;
   }
 
   ///
@@ -1082,115 +978,56 @@ class FHIRPathEngine {
     // Main switch to evaluate this node based on its kind
     switch (exp.kind) {
       case ExpressionNodeKind.unary:
-        // Evaluate the operand first
-        if (exp.opNext != null) {
-          // Evaluate operand in non-proximal mode (the unary node is the
-          // 'proximal' context)
-          // If the operand has operators, we need to evaluate just the base
-          //expression first,
-          // then apply unary, then evaluate operators on the result
-          final operand = exp.opNext!;
-          final hadOperators = operand.proximal && operand.operation != null;
-
-          List<FhirNode> operandResult;
-          if (hadOperators) {
-            // Create a temporary node without operators to evaluate just the
-            //base expression
-            final baseNode = ExpressionNode('${operand.uniqueId}_base')
-              ..kind = operand.kind
-              ..name = operand.name
-              ..constant = operand.constant
-              ..function = operand.function
-              ..parameters = operand.parameters
-              ..inner = operand.inner
-              ..group = operand.group
-              ..proximal = false;
-            operandResult = await execute(context, focus, baseNode, false);
+        // A sign is 0 - x or 0 + x (org.hl7.fhir.core 7.0.10
+        // FHIRPathEngine.execute, case Unary, and its operator chain). Its
+        // operand never carries operators: the parser groups a sign and its
+        // operand before reading them. One number or quantity is negated
+        // exactly, giving what Java's BigDecimal 0 - x gives (our opMinus
+        // still subtracts in doubles: 0 - 120.50 gave -120.5); anything
+        // else goes to the operator, for its errors.
+        final operand = await execute(context, focus, exp.opNext!, true);
+        final zero = fpContext.factory.integer(0, disallowExtensions: false);
+        final val = operand.length == 1 ? operand.single : null;
+        if (val != null &&
+            (val.fhirType == 'decimal' ||
+                utilities.isNumericNode(val) ||
+                utilities.isQuantityNode(val))) {
+          if (exp.operation == FpOperation.Plus) {
+            work.add(val);
+          } else if (val.fhirType == 'decimal') {
+            work.add(
+              fpContext.factory.decimalFromString(
+                utilities.negateDecimalString(val.primitiveValue ?? '0'),
+                disallowExtensions: false,
+              ),
+            );
+          } else if (utilities.isNumericNode(val)) {
+            work.add(
+              fpContext.factory.integer(
+                -(utilities.nodeNum(val) ?? 0).toInt(),
+                disallowExtensions: false,
+              ),
+            );
           } else {
-            operandResult = await execute(context, focus, operand, false);
-          }
-
-          // Now apply the unary operation. Negation is exact on the decimal
-          // STRING (sign flip; scale preserved; no negative zero), matching
-          // the Java reference's BigDecimal arithmetic — see
-          // utilities.negateDecimalString. Integer kinds negate as Dart ints
-          // (exact), yielding an `integer` result like the reference's
-          // 0 - x numeric path.
-          if (exp.operation == FpOperation.Minus) {
-            final negValues = <FhirNode>[];
-            for (final val in operandResult) {
-              if (val.fhirType == 'decimal') {
-                negValues.add(
-                  fpContext.factory.decimalFromString(
-                    utilities.negateDecimalString(val.primitiveValue ?? '0'),
-                    disallowExtensions: false,
-                  ),
-                );
-              } else if (utilities.isNumericNode(val)) {
-                negValues.add(
-                  fpContext.factory.integer(
-                    -(utilities.nodeNum(val) ?? 0).toInt(),
-                    disallowExtensions: false,
-                  ),
-                );
-              } else if (utilities.isQuantityNode(val)) {
-                final v = val.getChildByName('value')?.primitiveValue;
-                negValues.add(
-                  fpContext.factory.quantityWithValueString(
-                    val,
-                    v == null ? null : utilities.negateDecimalString(v),
-                  ),
-                );
-              } else {
-                throw PathEngineException('Unary minus not supported on $val');
-              }
-            }
-            work.addAll(negValues);
-          } else if (exp.operation == FpOperation.Plus) {
-            // Unary plus: no-op
-            work.addAll(operandResult);
-          } else {
-            throw PathEngineException(
-              'Unsupported unary operator: ${exp.operation}',
+            final v = val.getChildByName('value')?.primitiveValue;
+            work.add(
+              fpContext.factory.quantityWithValueString(
+                val,
+                v == null ? null : utilities.negateDecimalString(v),
+              ),
             );
           }
-
-          // If the operand had operators, we need to evaluate them on the
-          // result
-          if (hadOperators) {
-            // Evaluate the operators on the result of the unary operation
-            // The operators are on the operand, so we need to evaluate them
-            // with work as focus
-            var opNode = operand;
-            while (opNode.operation != null && opNode.opNext != null) {
-              // Get the right-hand side
-              final rhs = await execute(context, focus, opNode.opNext!, false);
-              // Apply the operation
-              work = await operations.operate(
-                context,
-                work,
-                opNode.operation,
-                rhs,
-                opNode,
-              );
-              // Move to next operation
-              opNode = opNode.opNext!;
-              // Skip unary nodes
-              while (opNode.kind == ExpressionNodeKind.unary &&
-                  opNode.opNext != null) {
-                opNode = opNode.opNext!;
-              }
-            }
-          }
         } else {
-          // If no operand, decide how to handle (e.g. 0, or throw an error)
-          // Java reference: a Unary node evaluates to IntegerType(0); the
-          // operator chain then applies 0 - x / 0 + x.
-          work.add(fpContext.factory.integer(0, disallowExtensions: false));
+          work = await operations.operate(
+            context,
+            [zero],
+            exp.operation,
+            operand,
+            exp,
+          );
         }
-        // Nullify the unary operation so it's not re-applied in the proximal
-        // loop
-        exp.operation = null;
+        // The sign is applied: there is no operator chain to run.
+        return work;
 
       case ExpressionNodeKind.name:
         // Handle a named reference
@@ -1249,15 +1086,6 @@ class FHIRPathEngine {
       var last = exp;
 
       while (next != null) {
-        // If the last node was a unary node, we skip its operand, which is next
-        // because unary already consumed 'next' as its single operand
-        if (last.kind == ExpressionNodeKind.unary) {
-          next = next.opNext; // skip the operand
-          if (next == null) {
-            break;
-          }
-        }
-
         // If there's no operation on 'last', we've exhausted the chain
         if (last.operation == null) {
           break;
@@ -2289,10 +2117,17 @@ class FHIRPathEngine {
     if (exp.parameters.length == count ||
         (count2 != null && exp.parameters.length == count2)) {
       return true;
-    } else {
-      throw lexer
-          .error('The function "${exp.name}" requires $count parameters');
     }
+    // Raised where the function starts, as Java's checkParamCount and
+    // checkParamCountOneOf raise it.
+    throw lexer.error(
+      count2 == null
+          ? 'The function "${exp.name}" requires $count parameters'
+          : 'The function "${exp.name}" requires $count or $count2 '
+              'parameters',
+      location.toString(),
+      location,
+    );
   }
 
   bool checkParamCountBoundary(
@@ -2306,9 +2141,12 @@ class FHIRPathEngine {
       throw ArgumentError('countMin and countMax cannot be null');
     }
     if (exp.parameters.length < countMin || exp.parameters.length > countMax) {
-      throw lexer
-          .error('The function "${exp.name}" requires between $countMin and'
-              ' $countMax parameters');
+      throw lexer.error(
+        'The function "${exp.name}" requires between $countMin and'
+        ' $countMax parameters',
+        location.toString(),
+        location,
+      );
     }
     return true;
   }

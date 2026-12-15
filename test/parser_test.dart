@@ -59,6 +59,112 @@ Future<void> main() async {
     });
   });
 
+  // Expected values are what the validator_cli 7.0.2 jar (built on
+  // org.hl7.fhir.core 7.0.10) gives for the same expression: its
+  // FHIRPathEngine.parse, each node's start, end and operator place
+  // dumped, and its PathEngineException.rep.
+  group('the parse tree HL7 builds (Java parity)', () {
+    test('a sign and its operand are one value before the operators', () {
+      expect(engine.parse('-1 + 2').toString(), '(-1) + 2');
+      expect(engine.parse('5 * -2').toString(), '5 * (-2)');
+      expect(engine.parse('nosuch = -1').toString(), 'nosuch = (-1)');
+      expect(engine.parse('2 * -3 + 1').toString(), '(2 * (-3)) + 1');
+    });
+
+    test('a sign must be followed by a number', () {
+      expect(
+        () => engine.parse('--1'),
+        throwsA(
+          isA<FHIRLexerException>().having(
+            (e) => e.message,
+            'message',
+            'Error @1, 3: Found -- expecting a number',
+          ),
+        ),
+      );
+    });
+
+    test('an operator after an indexer applies to the whole expression', () {
+      final node = engine.parse("name[0].family = 'x'");
+      expect(node.operation, FpOperation.Equals);
+      expect(node.opStart?.column, 16);
+      expect(node.inner?.operation, isNull);
+    });
+
+    test('a node ends where its first token does', () {
+      final node = engine.parse('name.where(given.exists()).family');
+      expect(node.end?.column, 5);
+      expect(node.inner?.end?.column, 11);
+      expect(node.inner?.inner?.end?.column, 34);
+      expect(
+        engine
+            .parse('identifier[0].value')
+            .inner
+            ?.parameters
+            .single
+            .end
+            ?.column,
+        13,
+      );
+    });
+
+    test('a group built for precedence keeps its operator place', () {
+      final node = engine.parse("code = 'x' and system = 'y'");
+      expect(node.kind, ExpressionNodeKind.group);
+      expect(node.operation, FpOperation.And);
+      expect(node.opStart?.column, 12);
+      expect(node.opEnd?.column, 15);
+    });
+
+    test('more than 100 levels of nesting is an error', () {
+      final deepest = '${'(' * 100}1${')' * 100}';
+      expect(engine.parse(deepest).kind, ExpressionNodeKind.group);
+      expect(
+        () => engine.parse('${'(' * 101}1${')' * 101}'),
+        throwsA(
+          isA<FHIRLexerException>().having(
+            (e) => e.message,
+            'message',
+            'Error @1, 103: The expression is nested too deeply (more than '
+                '100 levels)',
+          ),
+        ),
+      );
+    });
+
+    test('a wrong parameter count is reported where the function starts', () {
+      expect(
+        () => engine.parse('name.given.substring()'),
+        throwsA(
+          isA<FHIRLexerException>().having(
+            (e) => e.message,
+            'message',
+            'Error @1, 12: The function "substring" requires between 1 and 2 '
+                'parameters',
+          ),
+        ),
+      );
+    });
+
+    test('constants print as HL7 prints them', () {
+      expect(engine.parse("5 'mg'").toString(), "5 'mg'");
+      expect(engine.parse(r"'a\'b'.x").toString(), r"'a\'b'.x");
+    });
+
+    test('a place is written as HL7 writes it', () {
+      expect(
+        PathEngineException.rep(SourceLocation(2, 2), 'x'),
+        ' (@line 2 char 2)',
+      );
+      expect(PathEngineException.rep(SourceLocation(1, 7), 'x'), ' (@char 7)');
+      // An expression with no place adds nothing; Java adds the expression
+      // only when there is none (Utilities.noString).
+      expect(PathEngineException.rep(null, 'code = 1'), '');
+      expect(PathEngineException.rep(null, ''), ' (@~)');
+      expect(PathEngineException.rep(null, null), ' (@~null)');
+    });
+  });
+
   group('allowUnknownFunctions (Java allowUknownFunctions)', () {
     test('off: an unknown function is a parse error', () {
       expect(
