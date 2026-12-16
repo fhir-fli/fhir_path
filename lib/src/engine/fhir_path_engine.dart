@@ -641,291 +641,417 @@ class FHIRPathEngine {
     );
   }
 
+  /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.evaluateFunctionType: the
+  /// parameters' types (each in the context its function gives it), then
+  /// the type of the function's result. Functions Java does not have are
+  /// marked with the specification rule they follow.
   Future<TypeDetails> evaluateFunctionType(
     ExecutionTypeContext context,
     TypeDetails focus,
     ExpressionNode exp,
   ) async {
+    final f = exp.function;
     final paramTypes = <TypeDetails>[];
-    if (exp.function == FpFunction.Is ||
-        exp.function == FpFunction.As ||
-        exp.function == FpFunction.OfType) {
+    if (f == FpFunction.Is || f == FpFunction.As || f == FpFunction.OfType) {
       paramTypes.add(
         TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_String]),
       );
-    } else {
-      var i = 0;
-      for (final expr in exp.parameters) {
-        if (isExpressionParameter(exp, i)) {
-          paramTypes.add(
-            await executeType(
-              changeThisTypeContext(context, focus),
-              focus,
-              expr,
-              true,
-            ),
-          );
-        } else {
-          paramTypes
-              .add(await executeType(context, context.thisItem, expr, true));
+    } else if (f == FpFunction.Repeat && exp.parameters.length == 1) {
+      // As Java: grow the focus by what the parameter reaches until that
+      // adds nothing. Java appends each round's types and compares the
+      // first round's, so this does too.
+      final base = TypeDetails.empty();
+      var lFocus = focus;
+      bool changed;
+      do {
+        await _evaluateParameters(context, lFocus, exp, paramTypes, true);
+        changed = false;
+        if (!base.contains(paramTypes[0])) {
+          changed = true;
+          base.addTypesFrom(paramTypes[0]);
+          lFocus = base;
         }
-        i++;
-      }
+      } while (changed);
+      paramTypes
+        ..clear()
+        ..add(base);
+    } else if (f == FpFunction.Iif) {
+      await _evaluateIifParameters(context, focus, exp, paramTypes);
+    } else if (f == FpFunction.Where ||
+        f == FpFunction.Select ||
+        f == FpFunction.Exists ||
+        f == FpFunction.All ||
+        f == FpFunction.AllTrue ||
+        f == FpFunction.AnyTrue ||
+        f == FpFunction.AllFalse ||
+        f == FpFunction.AnyFalse) {
+      await _evaluateParameters(
+        context,
+        focus.toSingleton(),
+        exp,
+        paramTypes,
+        false,
+      );
+    } else {
+      await _evaluateParameters(context, focus, exp, paramTypes, false);
     }
 
-    switch (exp.function) {
+    TypeDetails single(String type) =>
+        TypeDetails(CollectionStatus.singleton, [type]);
+    TypeDetails boolean() => single(TypeDetails.FP_Boolean);
+    final name = f?.toCode() ?? exp.name ?? '';
+    Future<void> params(List<TypeDetails> typeSet) =>
+        checkParamTypes(exp, name, paramTypes, typeSet);
+
+    switch (f) {
       case FpFunction.Empty:
       case FpFunction.Not:
-        return TypeDetails(
-          CollectionStatus.singleton,
-          [TypeDetails.FP_Boolean],
-        );
-      case FpFunction.Exists:
-      case FpFunction.SubsetOf:
-      case FpFunction.SupersetOf:
-        await checkParamTypes(
-          exp,
-          exp.function.toString(),
-          paramTypes,
-          [focus],
-        );
-        return TypeDetails(
-          CollectionStatus.singleton,
-          [TypeDetails.FP_Boolean],
-        );
       case FpFunction.IsDistinct:
-        return TypeDetails(
-          CollectionStatus.singleton,
-          [TypeDetails.FP_Boolean],
-        );
+        return boolean();
+      case FpFunction.Exists:
+        await params([boolean()]);
+        return boolean();
+      case FpFunction.SubsetOf:
+        await params([await _comparableTypes(focus.toUnordered())]);
+        return boolean();
+      case FpFunction.SupersetOf:
+        await params([await _comparableTypes(focus)]);
+        return boolean();
       case FpFunction.Distinct:
         return focus;
       case FpFunction.Count:
-        return TypeDetails(
-          CollectionStatus.singleton,
-          [TypeDetails.FP_Integer],
-        );
+        return single(TypeDetails.FP_Integer);
       case FpFunction.Where:
+        await params([boolean()]);
+        // Where the focus is Reference and the parameter is `resolve() is
+        // X`, the result's targets are X.
+        if (focus.hasType('Reference')) {
+          final p = exp.parameters.isEmpty ? null : exp.parameters.first;
+          if (p != null &&
+              p.kind == ExpressionNodeKind.function &&
+              p.name == 'resolve' &&
+              p.operation == FpOperation.Is &&
+              p.opNext?.name != null) {
+            final td = focus.copy();
+            td.targets?.clear();
+            td.addTarget(p.opNext!.name!);
+            return td;
+          }
+        }
+        return focus;
       case FpFunction.Select:
+        return paramTypes[0];
+      case FpFunction.All:
+        await params([boolean()]);
+        return boolean();
       case FpFunction.Repeat:
+        return paramTypes[0];
       case FpFunction.Aggregate:
         return anything(focus.collectionStatus);
-      case FpFunction.Sort:
-        return TypeDetails(CollectionStatus.ordered, focus.getTypes().toList());
-      case FpFunction.Coalesce:
-        // FHIRPath 3.0 coalesce(value : collection, ...): any collection, so
-        // the type is the union of the parameters' types (Java
-        // evaluateFunctionType, case Coalesce).
-        final types = TypeDetails(null);
-        paramTypes.forEach(types.update);
-        return types;
-      case FpFunction.All:
-        return TypeDetails(
-          CollectionStatus.singleton,
-          [TypeDetails.FP_Boolean],
-        );
       case FpFunction.Item:
         checkOrdered(focus, 'item', exp);
-        await checkParamTypes(
-          exp,
-          exp.function.toString(),
-          paramTypes,
-          [
-            TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_Integer]),
-          ],
-        );
-        return focus;
+        await params([single(TypeDetails.FP_Integer)]);
+        return focus.toSingleton();
       case FpFunction.As:
       case FpFunction.OfType:
-        await checkParamTypes(
-          exp,
-          exp.function.toString(),
-          paramTypes,
-          [
-            TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_String]),
-          ],
-        );
-        return TypeDetails(
-          CollectionStatus.singleton,
-          exp.parameters.isEmpty || exp.parameters.first.name == null
-              ? []
-              : [exp.parameters.first.name!],
-        );
+        await params([single(TypeDetails.FP_String)]);
+        final td = single(await _checkType(focus, exp));
+        if (td.typesHaveTargets()) td.addTargets(focus.getTargets());
+        return td;
       case FpFunction.Type:
-        var hasSystemType = false;
-        var hasCustomType = false;
+        var s = false;
+        var c = false;
         for (final pt in focus.types) {
-          hasSystemType = hasSystemType || pt.isSystemType();
-          hasCustomType = hasCustomType || !pt.isSystemType();
+          s = s || pt.isSystemType();
+          c = c || !pt.isSystemType();
         }
-        if (hasSystemType && hasCustomType) {
+        if (s && c) {
           return TypeDetails(
             CollectionStatus.singleton,
             [TypeDetails.FP_SimpleTypeInfo, TypeDetails.FP_ClassInfo],
           );
-        } else if (hasSystemType) {
-          return TypeDetails(
-            CollectionStatus.singleton,
-            [TypeDetails.FP_SimpleTypeInfo],
-          );
+        } else if (s) {
+          return single(TypeDetails.FP_SimpleTypeInfo);
         } else {
-          return TypeDetails(
-            CollectionStatus.singleton,
-            [TypeDetails.FP_ClassInfo],
-          );
+          return single(TypeDetails.FP_ClassInfo);
         }
       case FpFunction.Is:
-        await checkParamTypes(
-          exp,
-          exp.function.toString(),
-          paramTypes,
-          [
-            TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_String]),
-          ],
-        );
-        return TypeDetails(
-          CollectionStatus.singleton,
-          [TypeDetails.FP_Boolean],
-        );
+        await params([single(TypeDetails.FP_String)]);
+        return boolean();
       case FpFunction.Single:
         return focus.toSingleton();
       case FpFunction.First:
       case FpFunction.Last:
-        checkOrdered(focus, exp.function.toString(), exp);
+        checkOrdered(focus, name, exp);
         return focus.toSingleton();
       case FpFunction.Tail:
+        checkOrdered(focus, 'tail', exp);
+        return focus;
       case FpFunction.Skip:
       case FpFunction.Take:
-        checkOrdered(focus, exp.function.toString(), exp);
-        await checkParamTypes(
-          exp,
-          exp.function.toString(),
-          paramTypes,
-          [
-            TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_Integer]),
-          ],
-        );
+        checkOrdered(focus, name, exp);
+        await params([single(TypeDetails.FP_Integer)]);
         return focus;
       case FpFunction.Union:
       case FpFunction.Combine:
-        return focus.union(paramTypes.first);
+        return focus.union(paramTypes[0]);
       case FpFunction.Intersect:
-        return focus.intersect(paramTypes.first);
+        return focus.intersect(paramTypes[0]);
       case FpFunction.Exclude:
         return focus;
       case FpFunction.Iif:
         final types = TypeDetails(null);
         checkSingleton(focus, 'iif', exp);
-        await checkParamTypes(
-          exp,
-          exp.function.toString(),
-          paramTypes,
-          [
-            TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_Boolean]),
-          ],
-        );
+        await params([boolean()]);
         types.update(paramTypes[1]);
-        if (paramTypes.length > 2) {
-          types.update(paramTypes[2]);
-        }
+        if (paramTypes.length > 2) types.update(paramTypes[2]);
         return types;
       case FpFunction.Lower:
       case FpFunction.Upper:
+        await checkContextString(focus, name, exp, true);
+        return single(TypeDetails.FP_String);
       case FpFunction.ToChars:
-        await checkContextString(focus, exp.function.toString(), exp, true);
-        return TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_String]);
+        await checkContextString(focus, 'toChars', exp, true);
+        return TypeDetails(CollectionStatus.ordered, [TypeDetails.FP_String]);
       case FpFunction.IndexOf:
+        await checkContextString(focus, 'indexOf', exp, true);
+        await params([single(TypeDetails.FP_String)]);
+        return single(TypeDetails.FP_Integer);
       case FpFunction.Substring:
+        await checkContextString(focus, 'subString', exp, true);
+        await params([
+          single(TypeDetails.FP_Integer),
+          single(TypeDetails.FP_Integer),
+        ]);
+        return single(TypeDetails.FP_String);
       case FpFunction.StartsWith:
       case FpFunction.EndsWith:
       case FpFunction.Matches:
-      case FpFunction.MatchesFull:
-      case FpFunction.ReplaceMatches:
       case FpFunction.Contains:
+        await checkContextString(focus, name, exp, true);
+        await params([single(TypeDetails.FP_String)]);
+        return boolean();
+      case FpFunction.MatchesFull:
+        await checkContextString(focus, 'matches', exp, true);
+        await params([single(TypeDetails.FP_String)]);
+        return boolean();
+      case FpFunction.ReplaceMatches:
       case FpFunction.Replace:
-        await checkContextString(focus, exp.function.toString(), exp, true);
-        await checkParamTypes(
-          exp,
-          exp.function.toString(),
-          paramTypes,
-          [
-            TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_String]),
-          ],
-        );
-        return TypeDetails(
-          CollectionStatus.singleton,
-          [TypeDetails.FP_Boolean],
-        );
+        await checkContextString(focus, name, exp, true);
+        await params([
+          single(TypeDetails.FP_String),
+          single(TypeDetails.FP_String),
+        ]);
+        return single(TypeDetails.FP_String);
       case FpFunction.Length:
         checkContextPrimitive(focus, 'length', false, exp);
-        return TypeDetails(
-          CollectionStatus.singleton,
-          [TypeDetails.FP_Integer],
-        );
+        return single(TypeDetails.FP_Integer);
       case FpFunction.Children:
+        return childTypes(focus, '*', exp);
       case FpFunction.Descendants:
-        return childTypes(focus, exp.function.toString(), exp);
+        return childTypes(focus, '**', exp);
       case FpFunction.MemberOf:
         await checkContextCoded(focus, 'memberOf', exp);
-        await checkParamTypes(
-          exp,
-          exp.function.toString(),
-          paramTypes,
-          [
-            TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_String]),
-          ],
-        );
-        return TypeDetails(
-          CollectionStatus.singleton,
-          [TypeDetails.FP_Boolean],
-        );
+        await params([single(TypeDetails.FP_String)]);
+        return boolean();
       case FpFunction.Trace:
-      case FpFunction.DefineVariable:
       case FpFunction.Check:
-        await checkParamTypes(
-          exp,
-          exp.function.toString(),
-          paramTypes,
-          [
-            TypeDetails(CollectionStatus.unordered, [TypeDetails.FP_String]),
-          ],
-        );
+        await params([single(TypeDetails.FP_String)]);
+        return focus;
+      case FpFunction.DefineVariable:
+        await params([
+          TypeDetails(CollectionStatus.unordered, [TypeDetails.FP_String]),
+        ]);
+        // The variable's type, when its name is a constant.
+        final p = exp.parameters.first;
+        if (p.kind == ExpressionNodeKind.constant && p.constant != null) {
+          final varName = p.constant!.primitiveValue;
+          if (varName != null) {
+            context.setDefinedVariable(
+              varName,
+              paramTypes.length > 1 ? paramTypes[1] : focus,
+            );
+          }
+        }
         return focus;
       case FpFunction.Today:
       case FpFunction.Now:
+        return single(TypeDetails.FP_DateTime);
       case FpFunction.TimeOfDay:
-        return TypeDetails(
-          CollectionStatus.singleton,
-          [TypeDetails.FP_DateTime],
-        );
+        // Not in Java. FHIRPath N1 5.9.2 timeOfDay() : Time.
+        return single(TypeDetails.FP_Time);
       case FpFunction.Resolve:
         await checkContextReference(focus, 'resolve', exp);
-        return TypeDetails(CollectionStatus.singleton, ['DomainResource']);
+        return TypeDetails(focus.collectionStatus, ['Resource']);
       case FpFunction.Extension:
-        await checkParamTypes(
-          exp,
-          exp.function.toString(),
-          paramTypes,
-          [
-            TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_String]),
-          ],
-        );
-        return TypeDetails(CollectionStatus.singleton, ['Extension']);
+        await params([single(TypeDetails.FP_String)]);
+        final p = exp.parameters.first;
+        if (p.kind == ExpressionNodeKind.constant && p.constant != null) {
+          final url = p.constant!.primitiveValue ?? '';
+          final sdUrl = await _findExtensionDefinition(focus, url);
+          if (sdUrl != null) {
+            return TypeDetails(CollectionStatus.ordered, [sdUrl]);
+          }
+        }
+        // Which extension isn't known, but they are extensions.
+        return TypeDetails(CollectionStatus.ordered, ['Extension']);
+      case FpFunction.AnyTrue:
+      case FpFunction.AllTrue:
+      case FpFunction.AnyFalse:
+      case FpFunction.AllFalse:
+      case FpFunction.HasValue:
+      case FpFunction.HtmlChecks1:
+      case FpFunction.HtmlChecks2:
+      case FpFunction.Comparable:
+        return boolean();
+      case FpFunction.Encode:
+      case FpFunction.Decode:
+      case FpFunction.Escape:
+      case FpFunction.Unescape:
+      case FpFunction.Join:
+        await params([single(TypeDetails.FP_String)]);
+        return single(TypeDetails.FP_String);
+      case FpFunction.Trim:
+        return single(TypeDetails.FP_String);
+      case FpFunction.Split:
+        await params([single(TypeDetails.FP_String)]);
+        return TypeDetails(CollectionStatus.ordered, [TypeDetails.FP_String]);
       case FpFunction.ToInteger:
+        checkContextPrimitive(focus, 'toInteger', true, exp);
+        return single(TypeDetails.FP_Integer);
       case FpFunction.ToDecimal:
+        checkContextPrimitive(focus, 'toDecimal', true, exp);
+        return single(TypeDetails.FP_Decimal);
       case FpFunction.ToString:
+        checkContextPrimitive(focus, 'toString', true, exp);
+        return single(TypeDetails.FP_String);
       case FpFunction.ToQuantity:
+        checkContextPrimitive(focus, 'toQuantity', true, exp);
+        return single(TypeDetails.FP_Quantity);
       case FpFunction.ToBoolean:
-        checkContextPrimitive(focus, exp.function.toString(), true, exp);
-        return TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_String]);
-      case FpFunction.ToDateTime:
+        checkContextPrimitive(focus, 'toBoolean', false, exp);
+        return boolean();
       case FpFunction.ToDate:
+        checkContextPrimitive(focus, 'toDate', false, exp);
+        return single(TypeDetails.FP_DateTime);
+      case FpFunction.ToDateTime:
+        checkContextPrimitive(focus, 'ToDateTime', false, exp);
+        return single(TypeDetails.FP_DateTime);
       case FpFunction.ToTime:
-        checkContextPrimitive(focus, exp.function.toString(), false, exp);
+        checkContextPrimitive(focus, 'ToTime', false, exp);
+        return single(TypeDetails.FP_Time);
+      case FpFunction.ConvertsToString:
+      case FpFunction.ConvertsToQuantity:
+        checkContextPrimitive(focus, name, true, exp);
+        return boolean();
+      case FpFunction.ConvertsToInteger:
+      case FpFunction.ConvertsToDecimal:
+      case FpFunction.ConvertsToDateTime:
+      case FpFunction.ConvertsToDate:
+      case FpFunction.ConvertsToTime:
+      case FpFunction.ConvertsToBoolean:
+        checkContextPrimitive(focus, name, false, exp);
+        return boolean();
+      case FpFunction.IsBoolean:
+      case FpFunction.IsInteger:
+      case FpFunction.IsString:
+      case FpFunction.IsDecimal:
+      case FpFunction.IsQuantity:
+      case FpFunction.IsDateTime:
+      case FpFunction.IsDate:
+      case FpFunction.IsTime:
+        // Not in Java: the older names of convertsToX(), which give a
+        // Boolean (FHIRPath N1 5.5).
+        checkContextPrimitive(focus, name, false, exp);
+        return boolean();
+      case FpFunction.ConformsTo:
+        await params([single(TypeDetails.FP_String)]);
+        return boolean();
+      case FpFunction.Abs:
+        _checkContextNumerical(focus, 'abs', exp);
         return TypeDetails(
           CollectionStatus.singleton,
-          [TypeDetails.FP_DateTime],
+          focus.getTypes().toList(),
         );
+      case FpFunction.Sort:
+        return TypeDetails(CollectionStatus.ordered, focus.getTypes().toList());
+      case FpFunction.Coalesce:
+        // FHIRPath 3.0 coalesce(value : collection, ...): the union of the
+        // parameters' types (Java, case Coalesce).
+        final types = TypeDetails(null);
+        paramTypes.forEach(types.update);
+        return types;
+      case FpFunction.Truncate:
+      case FpFunction.Floor:
+      case FpFunction.Ceiling:
+        _checkContextDecimal(focus, name, exp);
+        return single(TypeDetails.FP_Integer);
+      case FpFunction.Round:
+        _checkContextDecimal(focus, 'round', exp);
+        if (paramTypes.isNotEmpty) {
+          await params([single(TypeDetails.FP_Integer)]);
+        }
+        return single(TypeDetails.FP_Decimal);
+      case FpFunction.Exp:
+      case FpFunction.Ln:
+      case FpFunction.Sqrt:
+        _checkContextNumerical(focus, name, exp);
+        return single(TypeDetails.FP_Decimal);
+      case FpFunction.Log:
+        _checkContextNumerical(focus, name, exp);
+        await params([
+          TypeDetails(
+            CollectionStatus.singleton,
+            TypeDetails.FP_NUMBERS.toList(),
+          ),
+        ]);
+        return single(TypeDetails.FP_Decimal);
+      case FpFunction.Power:
+        _checkContextNumerical(focus, name, exp);
+        await params([
+          TypeDetails(
+            CollectionStatus.singleton,
+            TypeDetails.FP_NUMBERS.toList(),
+          ),
+        ]);
+        return TypeDetails(
+          CollectionStatus.singleton,
+          focus.getTypes().toList(),
+        );
+      case FpFunction.Sum:
+        // Not in Java. FHIRPath 3.0 sum(): the sum of the numbers (or
+        // quantities) in the input, of their type.
+        _checkContextNumerical(focus, 'sum', exp);
+        return TypeDetails(
+          CollectionStatus.singleton,
+          focus.getTypes().toList(),
+        );
+      case FpFunction.LowBoundary:
+      case FpFunction.HighBoundary:
+        _checkContextContinuous(focus, name, exp, true);
+        if (paramTypes.isNotEmpty) {
+          await params([single(TypeDetails.FP_Integer)]);
+        }
+        if (focus.hasType('date') ||
+            focus.hasType('datetime') ||
+            focus.hasType('instant')) {
+          return TypeDetails(
+            CollectionStatus.singleton,
+            [TypeDetails.FP_Decimal, TypeDetails.FP_DateTime],
+          );
+        } else if (focus.hasType('time')) {
+          return single(TypeDetails.FP_Time);
+        } else if (focus.hasType('decimal') || focus.hasType('integer')) {
+          return single(TypeDetails.FP_Decimal);
+        } else {
+          return single(TypeDetails.FP_DateTime);
+        }
+      case FpFunction.Precision:
+        _checkContextContinuous(focus, name, exp, false);
+        return single(TypeDetails.FP_Integer);
+      case FpFunction.HasTemplateIdOf:
+        await params([single(TypeDetails.FP_String)]);
+        return boolean();
       case FpFunction.Custom:
         if (fpContext.hostServices == null) {
           throw fpContext.makeException(
@@ -942,54 +1068,7 @@ class FHIRPathEngine {
           paramTypes,
         );
       case null:
-      case FpFunction.AllFalse:
-      case FpFunction.AnyFalse:
-      case FpFunction.AllTrue:
-      case FpFunction.AnyTrue:
-      case FpFunction.HasValue:
-      case FpFunction.IsBoolean:
-      case FpFunction.ConvertsToBoolean:
-      case FpFunction.IsInteger:
-      case FpFunction.ConvertsToInteger:
-      case FpFunction.IsString:
-      case FpFunction.ConvertsToString:
-      case FpFunction.IsDecimal:
-      case FpFunction.ConvertsToDecimal:
-      case FpFunction.IsQuantity:
-      case FpFunction.ConvertsToQuantity:
-      case FpFunction.IsDateTime:
-      case FpFunction.ConvertsToDateTime:
-      case FpFunction.IsDate:
-      case FpFunction.ConvertsToDate:
-      case FpFunction.IsTime:
-      case FpFunction.ConvertsToTime:
-      case FpFunction.ConformsTo:
-      case FpFunction.Round:
-      case FpFunction.Sqrt:
-      case FpFunction.Abs:
-      case FpFunction.Ceiling:
-      case FpFunction.Exp:
-      case FpFunction.Floor:
-      case FpFunction.Ln:
-      case FpFunction.Log:
-      case FpFunction.Power:
-      case FpFunction.Sum:
-      case FpFunction.Truncate:
-      case FpFunction.Encode:
-      case FpFunction.Decode:
-      case FpFunction.Escape:
-      case FpFunction.Unescape:
-      case FpFunction.Trim:
-      case FpFunction.Split:
-      case FpFunction.Join:
-      case FpFunction.LowBoundary:
-      case FpFunction.HighBoundary:
-      case FpFunction.Precision:
-      case FpFunction.HtmlChecks1:
-      case FpFunction.HtmlChecks2:
-      case FpFunction.Comparable:
-      case FpFunction.HasTemplateIdOf:
-        throw UnimplementedError();
+        throw ArgumentError('not Implemented yet');
     }
   }
 
@@ -1194,8 +1273,9 @@ class FHIRPathEngine {
     dynamic contextOrType, // Can be String or ExecutionTypeContext
     dynamic focusOrExp, // Can be TypeDetails or ExpressionNode
     ExpressionNode exp,
-    bool atEntry,
-  ) async {
+    bool atEntry, {
+    bool canBeNone = false,
+  }) async {
     // Determine whether the first parameter is a String or ExecutionTypeContext
     if (contextOrType is String && focusOrExp is ExpressionNode) {
       return _executeTypeOfName(
@@ -1207,10 +1287,13 @@ class FHIRPathEngine {
       );
     } else if (contextOrType is ExecutionTypeContext &&
         focusOrExp is TypeDetails?) {
-      // Handle the second function's logic
-      var context = typeContextForParameter(contextOrType);
+      // org.hl7.fhir.core 7.0.10 FHIRPathEngine.executeType(
+      // ExecutionTypeContext, TypeDetails, ExpressionNode, ..., atEntry,
+      // canBeNone, container).
+      final inContext = contextOrType;
+      var context = typeContextForParameter(inContext);
       final focus = focusOrExp;
-      TypeDetails? result = TypeDetails(null);
+      var result = TypeDetails(null);
 
       switch (exp.kind) {
         case ExpressionNodeKind.name:
@@ -1226,14 +1309,13 @@ class FHIRPathEngine {
           } else if (atEntry && focus == null) {
             result.update(executeContextType(context, exp.name!, exp, false));
           } else {
-            // Java executeType(ExecutionTypeContext, ...), case Name: each
-            // type NAME of the focus, through executeType(String, ...).
+            // Each type NAME of the focus, through executeType(String, ...).
             for (final s in focus?.getTypes() ?? const <String>{}) {
               result.update(
-                await _executeTypeOfName(s, exp, atEntry, focus, contextOrType),
+                await _executeTypeOfName(s, exp, atEntry, focus, inContext),
               );
             }
-            if (result.hasNoTypes()) {
+            if (result.hasNoTypes() && !canBeNone) {
               throw fpContext.makeException(exp, 'FHIRPATH_UNKNOWN_NAME', [
                 exp.name ?? '',
                 focus?.describe() ?? '',
@@ -1257,7 +1339,15 @@ class FHIRPathEngine {
           result.update(resolveConstantType(context, exp.constant, exp, true));
 
         case ExpressionNodeKind.group:
-          result.update(await executeType(context, focus, exp.group!, atEntry));
+          result.update(
+            await executeType(
+              context,
+              focus,
+              exp.group!,
+              atEntry,
+              canBeNone: canBeNone,
+            ),
+          );
         case null:
           throw ArgumentError('Invalid arguments passed to executeType');
       }
@@ -1271,30 +1361,64 @@ class FHIRPathEngine {
       if (exp.proximal && exp.operation != null) {
         var next = exp.opNext;
         var last = exp;
+        // Type guards: in a chain of and / or / implies, an operand only
+        // matters for some of the types $this might have (e.g. `$this is
+        // dateTime implies ...`), so it is checked against those only.
+        final guardSubject = _isLogicalOperation(exp.operation!)
+            ? _typeGuardSubject(inContext)
+            : null;
+        var guard = guardSubject == null
+            ? null
+            : await _typeGuardForOperand(exp, guardSubject, focus);
         while (next != null) {
-          context = typeContextForParameter(contextOrType);
+          context = typeContextForParameter(inContext);
           TypeDetails work;
-
           if (last.operation == FpOperation.Is ||
               last.operation == FpOperation.As) {
-            if (focus == null) {
-              throw fpContext.makeException(exp, 'FHIRPATH_NO_FOCUS', ['']);
-            }
             work = executeTypeContextTypeName(context, focus, next, atEntry);
           } else {
-            work = await executeType(context, focus, next, atEntry);
-          }
-          if (result == null) {
-            throw ArgumentError('result is null');
+            final narrowed = guardSubject == null
+                ? null
+                : _narrowedTypesForOperand(last.operation!, guard);
+            if (narrowed == null) {
+              work = await executeType(
+                context,
+                focus,
+                next,
+                atEntry,
+                canBeNone: canBeNone,
+              );
+            } else if (narrowed.isEmpty) {
+              // The operand can't affect the outcome for any type $this
+              // might have, so it is not type checked.
+              work = TypeDetails(
+                CollectionStatus.singleton,
+                [TypeDetails.FP_Boolean],
+              );
+            } else {
+              final nThis = _narrowTypes(context.thisItem!, narrowed);
+              work = await executeType(
+                changeThisTypeContext(context, nThis),
+                _isSameTypes(focus, context.thisItem) ? nThis : focus,
+                next,
+                atEntry,
+                canBeNone: canBeNone,
+              );
+            }
           }
           result = await operateTypes(result, last.operation!, work, last);
+          if (guardSubject != null) {
+            guard = _combineTypeGuards(
+              last.operation!,
+              guard,
+              await _typeGuardForOperand(next, guardSubject, focus),
+              guardSubject,
+            );
+          }
           last = next;
           next = next.opNext;
         }
         exp.opTypes = result;
-      }
-      if (result == null) {
-        throw ArgumentError('result is null');
       }
       return result;
     } else {
@@ -1408,7 +1532,7 @@ class FHIRPathEngine {
 
   TypeDetails executeTypeContextTypeName(
     ExecutionTypeContext context,
-    TypeDetails focus,
+    TypeDetails? focus,
     ExpressionNode exp,
     bool atEntry,
   ) {
@@ -2182,29 +2306,10 @@ class FHIRPathEngine {
     }
   }
 
-  bool isExpressionParameter(ExpressionNode exp, int i) {
-    // Every sort() parameter is a per-item sort-key expression
-    // (Java reference isExpressionParameter).
-    if (exp.function == FpFunction.Sort) {
-      return true;
-    }
-    switch (i) {
-      case 0:
-        return exp.function == FpFunction.Where ||
-            exp.function == FpFunction.Exists ||
-            exp.function == FpFunction.All ||
-            exp.function == FpFunction.Select ||
-            exp.function == FpFunction.Repeat ||
-            exp.function == FpFunction.Aggregate;
-      case 1:
-        return exp.function == FpFunction.Trace ||
-            exp.function == FpFunction.DefineVariable;
-      default:
-        return false;
-    }
-  }
-
-  Future<TypeDetails?> operateTypes(
+  /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.operateTypes: the type of an
+  /// operator's result from its operands' types. Java also records
+  /// cardinality warnings here; this engine keeps no type warnings yet.
+  Future<TypeDetails> operateTypes(
     TypeDetails left,
     FpOperation operation,
     TypeDetails right,
@@ -2232,112 +2337,247 @@ class FHIRPathEngine {
           [TypeDetails.FP_Boolean],
         );
       case FpOperation.As:
-        return TypeDetails.profiledTypes(
+        final td = TypeDetails(
           CollectionStatus.singleton,
-          right.types,
+          right.getTypes().toList(),
         );
+        if (td.typesHaveTargets()) td.addTargets(left.getTargets());
+        return td;
       case FpOperation.Union:
         return left.union(right);
       case FpOperation.Times:
-        final result = TypeDetails(CollectionStatus.singleton);
-        if ((await left.hasTypeFromWorker(fpContext.worker, ['integer'])) &&
-            (await right.hasTypeFromWorker(fpContext.worker, ['integer']))) {
-          result.addType(TypeDetails.FP_Integer);
-        } else if ((await left
-                .hasTypeFromWorker(fpContext.worker, ['integer', 'decimal'])) &&
-            (await right
-                .hasTypeFromWorker(fpContext.worker, ['integer', 'decimal']))) {
-          result.addType(TypeDetails.FP_Decimal);
-        }
-        return result;
       case FpOperation.DivideBy:
-        final result = TypeDetails(CollectionStatus.singleton);
-        if ((await left.hasTypeFromWorker(fpContext.worker, ['integer'])) &&
-            (await right.hasTypeFromWorker(fpContext.worker, ['integer']))) {
-          result.addType(TypeDetails.FP_Decimal);
-        } else if ((await left
-                .hasTypeFromWorker(fpContext.worker, ['integer', 'decimal'])) &&
-            (await right
-                .hasTypeFromWorker(fpContext.worker, ['integer', 'decimal']))) {
-          result.addType(TypeDetails.FP_Decimal);
-        }
-        return result;
       case FpOperation.Concatenate:
-        return TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_String]);
       case FpOperation.Plus:
-        final result = TypeDetails(CollectionStatus.singleton);
-        if ((await left.hasTypeFromWorker(fpContext.worker, ['integer'])) &&
-            (await right.hasTypeFromWorker(fpContext.worker, ['integer']))) {
-          result.addType(TypeDetails.FP_Integer);
-        } else if ((await left
-                .hasTypeFromWorker(fpContext.worker, ['integer', 'decimal'])) &&
-            (await right
-                .hasTypeFromWorker(fpContext.worker, ['integer', 'decimal']))) {
-          result.addType(TypeDetails.FP_Decimal);
-        } else if ((await left.hasTypeFromWorker(
-              fpContext.worker,
-              ['string', 'id', 'code', 'uri'],
-            )) &&
-            (await right.hasTypeFromWorker(
-              fpContext.worker,
-              ['string', 'id', 'code', 'uri'],
-            ))) {
-          result.addType(TypeDetails.FP_String);
-        } else if (await left.hasTypeFromWorker(
-          fpContext.worker,
-          ['date', 'dateTime', 'instant'],
-        )) {
-          if (await right.hasTypeFromWorker(fpContext.worker, ['Quantity'])) {
-            result.addType(left.getType());
-          } else {
-            throw PathEngineException(
-              'Error in date arithmetic: Unable to add type '
-              '${right.getType()} to ${left.getType()}',
-            );
-          }
-        }
-        return result;
       case FpOperation.Minus:
-        final result = TypeDetails(CollectionStatus.singleton);
-        if ((await left.hasTypeFromWorker(fpContext.worker, ['integer'])) &&
-            (await right.hasTypeFromWorker(fpContext.worker, ['integer']))) {
-          result.addType(TypeDetails.FP_Integer);
-        } else if ((await left
-                .hasTypeFromWorker(fpContext.worker, ['integer', 'decimal'])) &&
-            (await right
-                .hasTypeFromWorker(fpContext.worker, ['integer', 'decimal']))) {
-          result.addType(TypeDetails.FP_Decimal);
-        } else if ((await left
-                .hasTypeFromWorker(fpContext.worker, ['Quantity'])) &&
-            (await right.hasTypeFromWorker(fpContext.worker, ['Quantity']))) {
-          result.addType(TypeDetails.FP_Quantity);
-        } else if (await left.hasTypeFromWorker(
-          fpContext.worker,
-          ['date', 'dateTime', 'instant'],
-        )) {
-          if (await right.hasTypeFromWorker(fpContext.worker, ['Quantity'])) {
-            result.addType(left.getType());
-          } else {
-            throw PathEngineException(
-              'Error in date arithmetic: Unable to subtract type '
-              '${right.getType()} from ${left.getType()}',
-            );
-          }
-        }
-        return result;
       case FpOperation.Div:
       case FpOperation.Mod:
-        final result = TypeDetails(CollectionStatus.singleton);
-        if ((await left.hasTypeFromWorker(fpContext.worker, ['integer'])) &&
-            (await right.hasTypeFromWorker(fpContext.worker, ['integer']))) {
-          result.addType(TypeDetails.FP_Integer);
-        } else if ((await left
-                .hasTypeFromWorker(fpContext.worker, ['integer', 'decimal'])) &&
-            (await right
-                .hasTypeFromWorker(fpContext.worker, ['integer', 'decimal']))) {
-          result.addType(TypeDetails.FP_Decimal);
+        return _arithmeticTypes(left, operation, right, expr);
+    }
+  }
+
+  /// Java FHIRPathEngine.arithmeticTypes: the result type of + - * / div
+  /// mod & from every pairing of the operands' possible types.
+  Future<TypeDetails> _arithmeticTypes(
+    TypeDetails left,
+    FpOperation operation,
+    TypeDetails right,
+    ExpressionNode expr,
+  ) async {
+    final result = TypeDetails(CollectionStatus.singleton);
+    if (expr.kind == ExpressionNodeKind.unary) {
+      // A sign (-x is 0 - x): the type of its operand.
+      right.getTypes().forEach(result.addType);
+      return result;
+    }
+    if (left.hasNoTypes() || right.hasNoTypes()) {
+      if (operation == FpOperation.Concatenate) {
+        result.addType(TypeDetails.FP_String);
+      }
+      return result;
+    }
+    var unknown = false;
+    var dates = true;
+    for (final lt in left.getTypes()) {
+      final lc = await _arithmeticCategory(lt);
+      dates = dates &&
+          (lc == _ArithmeticCategory.date ||
+              lc == _ArithmeticCategory.dateTime);
+      for (final rt in right.getTypes()) {
+        final rc = await _arithmeticCategory(rt);
+        if (lc == _ArithmeticCategory.unknown ||
+            rc == _ArithmeticCategory.unknown) {
+          unknown = true;
+        } else {
+          final t = _arithmeticResultType(operation, lc, rc, lt);
+          if (t != null) result.addType(t);
         }
-        return result;
+      }
+    }
+    if (result.hasNoTypes() && !unknown) {
+      if (dates && operation == FpOperation.Plus) {
+        throw fpContext.makeException(
+          expr,
+          'FHIRPATH_ARITHMETIC_PLUS',
+          [right.getType(), left.getType()],
+        );
+      } else if (dates && operation == FpOperation.Minus) {
+        throw fpContext.makeException(
+          expr,
+          'FHIRPATH_ARITHMETIC_MINUS',
+          [right.getType(), left.getType()],
+        );
+      } else {
+        throw fpContext.makeException(
+          expr,
+          'FHIRPATH_OP_INCOMPATIBLE',
+          [operation.toCode(), left.describe(), right.describe()],
+        );
+      }
+    }
+    if (operation == FpOperation.Concatenate) {
+      return TypeDetails(CollectionStatus.singleton, [TypeDetails.FP_String]);
+    }
+    return result;
+  }
+
+  /// Java FHIRPathEngine.arithmeticCategory.
+  Future<_ArithmeticCategory> _arithmeticCategory(String type) async {
+    if (type.startsWith(TypeDetails.FP_NS)) {
+      var sn = type.substring(TypeDetails.FP_NS.length);
+      if (sn.startsWith('System.')) sn = sn.substring(7);
+      switch (sn) {
+        case 'Integer':
+          return _ArithmeticCategory.integer;
+        case 'Decimal':
+          return _ArithmeticCategory.decimal;
+        case 'String':
+          return _ArithmeticCategory.string;
+        case 'Boolean':
+          return _ArithmeticCategory.boolean;
+        case 'Date':
+          return _ArithmeticCategory.date;
+        case 'DateTime':
+          return _ArithmeticCategory.dateTime;
+        case 'Time':
+          return _ArithmeticCategory.time;
+        case 'Quantity':
+          return _ArithmeticCategory.quantity;
+        case 'Long':
+          return _ArithmeticCategory.unknown;
+        default:
+          return _ArithmeticCategory.other;
+      }
+    }
+    if (type.contains('#')) return _ArithmeticCategory.other;
+    final sd = await _typeDefinition(type);
+    if (sd == null ||
+        _nodeString(sd, 'kind') == 'logical' ||
+        _nodeString(sd, 'abstract') == 'true' ||
+        _nodeString(sd, 'type') == null) {
+      return _ArithmeticCategory.unknown;
+    }
+    final n = _nodeString(sd, 'type')!;
+    if (['integer', 'positiveInt', 'unsignedInt'].contains(n)) {
+      return _ArithmeticCategory.integer;
+    } else if (n == 'decimal') {
+      return _ArithmeticCategory.decimal;
+    } else if ([
+      'string',
+      'uri',
+      'code',
+      'oid',
+      'id',
+      'uuid',
+      'sid',
+      'markdown',
+      'base64Binary',
+      'canonical',
+      'url',
+      'xhtml',
+    ].contains(n)) {
+      return _ArithmeticCategory.string;
+    } else if (n == 'boolean') {
+      return _ArithmeticCategory.boolean;
+    } else if (n == 'date') {
+      return _ArithmeticCategory.date;
+    } else if (['dateTime', 'instant'].contains(n)) {
+      return _ArithmeticCategory.dateTime;
+    } else if (n == 'time') {
+      return _ArithmeticCategory.time;
+    } else if ([
+      'Quantity',
+      'Age',
+      'Duration',
+      'Distance',
+      'Count',
+      'SimpleQuantity',
+      'MoneyQuantity',
+    ].contains(n)) {
+      return _ArithmeticCategory.quantity;
+    } else if (n == 'integer64') {
+      return _ArithmeticCategory.unknown;
+    } else {
+      return _ArithmeticCategory.other;
+    }
+  }
+
+  /// Java FHIRPathEngine.arithmeticResultType.
+  String? _arithmeticResultType(
+    FpOperation operation,
+    _ArithmeticCategory l,
+    _ArithmeticCategory r,
+    String leftType,
+  ) {
+    final ln =
+        l == _ArithmeticCategory.integer || l == _ArithmeticCategory.decimal;
+    final rn =
+        r == _ArithmeticCategory.integer || r == _ArithmeticCategory.decimal;
+    final ints =
+        l == _ArithmeticCategory.integer && r == _ArithmeticCategory.integer;
+    // A Quantity with a Quantity or a number (a Quantity with unit '1').
+    final qty = (l == _ArithmeticCategory.quantity || ln) &&
+        (r == _ArithmeticCategory.quantity || rn) &&
+        (l == _ArithmeticCategory.quantity ||
+            r == _ArithmeticCategory.quantity);
+    final dateArithmetic = (l == _ArithmeticCategory.date ||
+            l == _ArithmeticCategory.dateTime ||
+            l == _ArithmeticCategory.time) &&
+        r == _ArithmeticCategory.quantity;
+    switch (operation) {
+      case FpOperation.Plus:
+        if (l == _ArithmeticCategory.string &&
+            r == _ArithmeticCategory.string) {
+          return TypeDetails.FP_String;
+        }
+        return ints
+            ? TypeDetails.FP_Integer
+            : ln && rn
+                ? TypeDetails.FP_Decimal
+                : qty
+                    ? TypeDetails.FP_Quantity
+                    : dateArithmetic
+                        ? leftType
+                        : null;
+      case FpOperation.Minus:
+        return ints
+            ? TypeDetails.FP_Integer
+            : ln && rn
+                ? TypeDetails.FP_Decimal
+                : qty
+                    ? TypeDetails.FP_Quantity
+                    : dateArithmetic
+                        ? leftType
+                        : null;
+      case FpOperation.Times:
+        return ints
+            ? TypeDetails.FP_Integer
+            : ln && rn
+                ? TypeDetails.FP_Decimal
+                : qty
+                    ? TypeDetails.FP_Quantity
+                    : null;
+      case FpOperation.DivideBy:
+        return ln && rn
+            ? TypeDetails.FP_Decimal
+            : qty
+                ? TypeDetails.FP_Quantity
+                : null;
+      case FpOperation.Div:
+      case FpOperation.Mod:
+        return ints
+            ? TypeDetails.FP_Integer
+            : ln && rn
+                ? TypeDetails.FP_Decimal
+                : null;
+      case FpOperation.Concatenate:
+        return l == _ArithmeticCategory.string &&
+                r == _ArithmeticCategory.string
+            ? TypeDetails.FP_String
+            : null;
+      // ignore: no_default_cases
+      default:
+        return null;
     }
   }
 
@@ -2351,6 +2591,7 @@ class FHIRPathEngine {
         !(await focus.hasTypeFromWorker(fpContext.worker, ['string'])) &&
         !(await focus.hasTypeFromWorker(fpContext.worker, ['code'])) &&
         !(await focus.hasTypeFromWorker(fpContext.worker, ['uri'])) &&
+        !(await focus.hasTypeFromWorker(fpContext.worker, ['url'])) &&
         !(await focus.hasTypeFromWorker(fpContext.worker, ['canonical'])) &&
         !(await focus.hasTypeFromWorker(fpContext.worker, ['id']))) {
       throw fpContext.makeException(
@@ -2417,6 +2658,7 @@ class FHIRPathEngine {
   ) async {
     if (!(await focus.hasTypeFromWorker(fpContext.worker, ['string'])) &&
         !(await focus.hasTypeFromWorker(fpContext.worker, ['uri'])) &&
+        !(await focus.hasTypeFromWorker(fpContext.worker, ['url'])) &&
         !(await focus.hasTypeFromWorker(fpContext.worker, ['Reference'])) &&
         !(await focus.hasTypeFromWorker(fpContext.worker, ['canonical']))) {
       throw fpContext.makeException(
@@ -2426,4 +2668,538 @@ class FHIRPathEngine {
       );
     }
   }
+
+  // ---------------------------------------------------------------------
+  // Type checking helpers: org.hl7.fhir.core 7.0.10 FHIRPathEngine.
+  // ---------------------------------------------------------------------
+
+  /// Java FHIRPathEngine.hasExpressionParameter: the functions whose
+  /// parameters are evaluated on each item ($this is the item).
+  bool _hasExpressionParameter(ExpressionNode exp) {
+    switch (exp.function) {
+      case FpFunction.Sort:
+      case FpFunction.Iif:
+      case FpFunction.Where:
+      case FpFunction.Exists:
+      case FpFunction.All:
+      case FpFunction.Select:
+      case FpFunction.Repeat:
+      case FpFunction.Aggregate:
+      case FpFunction.Trace:
+      case FpFunction.DefineVariable:
+        return true;
+      // ignore: no_default_cases
+      default:
+        return false;
+    }
+  }
+
+  /// Java FHIRPathEngine.evaluateParameters.
+  Future<void> _evaluateParameters(
+    ExecutionTypeContext context,
+    TypeDetails focus,
+    ExpressionNode exp,
+    List<TypeDetails> paramTypes,
+    bool canBeNone,
+  ) async {
+    for (final exprParam in exp.parameters) {
+      if (_hasExpressionParameter(exp)) {
+        final newContext = changeThisTypeContext(context, focus);
+        paramTypes.add(
+          await executeType(
+            newContext,
+            newContext.thisItem,
+            exprParam,
+            true,
+            canBeNone: canBeNone,
+          ),
+        );
+      } else {
+        paramTypes.add(
+          await executeType(
+            context,
+            context.thisItem,
+            exprParam,
+            true,
+            canBeNone: canBeNone,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Java FHIRPathEngine.evaluateIifParameters: the criterion, then each
+  /// branch checked against the types $this can have when it is taken.
+  Future<void> _evaluateIifParameters(
+    ExecutionTypeContext context,
+    TypeDetails focus,
+    ExpressionNode exp,
+    List<TypeDetails> paramTypes,
+  ) async {
+    final newContext = changeThisTypeContext(context, focus);
+    final criterion = exp.parameters[0];
+    paramTypes.add(
+      await executeType(newContext, newContext.thisItem, criterion, true),
+    );
+    final subject = _typeGuardSubject(newContext);
+    final guard = subject == null
+        ? null
+        : await _typeGuardForNode(criterion, subject, newContext.thisItem);
+    for (var i = 1; i < exp.parameters.length; i++) {
+      final narrowed = guard == null
+          ? null
+          : i == 1
+              ? guard.whenTrue
+              : guard.whenFalse;
+      if (narrowed == null) {
+        paramTypes.add(
+          await executeType(
+            newContext,
+            newContext.thisItem,
+            exp.parameters[i],
+            true,
+          ),
+        );
+      } else if (narrowed.isEmpty) {
+        // This branch can't be taken: not type checked, no types.
+        paramTypes.add(TypeDetails(CollectionStatus.singleton));
+      } else {
+        final nContext = changeThisTypeContext(
+          newContext,
+          _narrowTypes(newContext.thisItem!, narrowed),
+        );
+        paramTypes.add(
+          await executeType(
+            nContext,
+            nContext.thisItem,
+            exp.parameters[i],
+            true,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Java FHIRPathEngine.checkContextNumerical.
+  void _checkContextNumerical(
+    TypeDetails focus,
+    String name,
+    ExpressionNode expr,
+  ) {
+    if (!focus.hasNoTypes() &&
+        !focus.hasType('integer') &&
+        !focus.hasType('decimal') &&
+        !focus.hasType('Quantity')) {
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_NUMERICAL_ONLY',
+        [name, focus.describe()],
+      );
+    }
+  }
+
+  /// Java FHIRPathEngine.checkContextDecimal.
+  void _checkContextDecimal(
+    TypeDetails focus,
+    String name,
+    ExpressionNode expr,
+  ) {
+    if (!focus.hasNoTypes() &&
+        !focus.hasType('decimal') &&
+        !focus.hasType('integer')) {
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_DECIMAL_ONLY',
+        [name, focus.describe()],
+      );
+    }
+  }
+
+  /// Java FHIRPathEngine.checkContextContinuous.
+  void _checkContextContinuous(
+    TypeDetails focus,
+    String name,
+    ExpressionNode expr,
+    bool allowInteger,
+  ) {
+    if (!focus.hasNoTypes() &&
+        !focus.hasType('decimal') &&
+        !focus.hasType('date') &&
+        !focus.hasType('dateTime') &&
+        !focus.hasType('time') &&
+        !focus.hasType('Quantity') &&
+        !(allowInteger && focus.hasType('integer'))) {
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_CONTINUOUS_ONLY',
+        [name, focus.describe()],
+      );
+    }
+  }
+
+  /// Java FHIRPathEngine.checkType: the type `as` and `ofType` name, as a
+  /// type URL (an unknown name is left as a FHIR type name).
+  Future<String> _checkType(TypeDetails focus, ExpressionNode exp) async {
+    final p = exp.parameters[0];
+    var tn = p.inner != null ? '${p.name}.${p.inner!.name}' : p.name ?? '';
+    final rtn = await _resolveTypeName(tn);
+    tn = rtn ?? (tn.contains('.') ? tn : 'FHIR.$tn');
+    if (tn.startsWith('System.')) {
+      tn = '${TypeDetails.FP_NS}$tn';
+    } else if (tn.startsWith('FHIR.')) {
+      tn = '${TypeDetails.FHIR_NS}${tn.substring(5)}';
+    } else if (tn.startsWith('CDA.')) {
+      tn = 'http://hl7.org/cda/stds/core/StructureDefinition/'
+          '${tn.substring(4)}';
+    }
+    return tn;
+  }
+
+  /// Java FHIRPathEngine.SYSTEM_TYPE_NAMES.
+  static const _systemTypeNames = {
+    'Boolean',
+    'String',
+    'Integer',
+    'Long',
+    'Decimal',
+    'Date',
+    'DateTime',
+    'Time',
+    'Quantity',
+    'SimpleTypeInfo',
+    'ClassInfo',
+    'ListTypeInfo',
+    'TupleTypeInfo',
+  };
+
+  /// Java FHIRPathEngine.resolveTypeName.
+  Future<String?> _resolveTypeName(String tn) async {
+    final i = tn.indexOf('.');
+    if (i < 0) {
+      final f = await _fhirTypeName(tn);
+      if (f != null) return 'FHIR.$f';
+      return _systemTypeNames.contains(tn) ? 'System.$tn' : null;
+    }
+    final ns = tn.substring(0, i);
+    final n = tn.substring(i + 1);
+    if (ns == 'System') {
+      return _systemTypeNames.contains(n) ? tn : null;
+    } else if (ns == 'FHIR') {
+      final f = await _fhirTypeName(n);
+      return f == null ? null : 'FHIR.$f';
+    } else if (ns == 'CDA') {
+      return await fpContext.worker.isKnownType(tn) ? tn : null;
+    }
+    return null;
+  }
+
+  /// Java FHIRPathEngine.fhirTypeName: [n] when it names a FHIR type.
+  Future<String?> _fhirTypeName(String n) async {
+    if (n.isEmpty || n.contains('.')) return null;
+    final sd = await _typeDefinition(n);
+    return sd != null && _nodeString(sd, 'type') == n ? n : null;
+  }
+
+  /// The StructureDefinition of the type [type] (a name or a URL), or
+  /// null (Java worker.fetchTypeDefinition / fetchResource).
+  Future<FhirNode?> _typeDefinition(String type) async {
+    try {
+      final url = type.isAbsoluteUrl()
+          ? type
+          : await fpContext.worker.typeCanonicalUrl(type);
+      if (url == null) return null;
+      return await fpContext.worker.fetchTypeDefinitionByUrl(url);
+    } on Exception {
+      return null;
+    }
+  }
+
+  static String? _nodeString(FhirNode? node, String name) =>
+      node?.getChildByName(name)?.primitiveValue;
+
+  /// Java FHIRPathEngine.comparableTypes: the focus's types and the System
+  /// types they compare as.
+  Future<TypeDetails> _comparableTypes(TypeDetails focus) async {
+    final res = focus.copy();
+    for (final t in focus.getTypes()) {
+      for (final st in [
+        TypeDetails.FP_String,
+        TypeDetails.FP_Boolean,
+        TypeDetails.FP_Integer,
+        TypeDetails.FP_Decimal,
+        TypeDetails.FP_DateTime,
+        TypeDetails.FP_Time,
+        TypeDetails.FP_Quantity,
+      ]) {
+        if (await TypeDetails(CollectionStatus.singleton, [st])
+            .hasTypeFromWorker(fpContext.worker, [t])) {
+          res.addType(st);
+        }
+      }
+    }
+    return res;
+  }
+
+  /// Java FHIRPathEngine.findExtensionDefinition, for an absolute url: the
+  /// extension's StructureDefinition URL when the definition is known.
+  Future<String?> _findExtensionDefinition(
+    TypeDetails focus,
+    String url,
+  ) async {
+    if (!url.isAbsoluteUrl()) return null;
+    final sd = await fpContext.worker.fetchTypeDefinitionByUrl(url);
+    return sd == null ? null : _nodeString(sd, 'url');
+  }
+
+  // --- type guards (Java FHIRPathEngine.TypeGuard and its helpers) -------
+
+  static bool _isLogicalOperation(FpOperation op) =>
+      op == FpOperation.And ||
+      op == FpOperation.Or ||
+      op == FpOperation.Xor ||
+      op == FpOperation.Implies;
+
+  /// The types of $this a type guard can narrow, or null: only a singleton
+  /// (for a collection, `is` is false because of the cardinality).
+  Set<String>? _typeGuardSubject(ExecutionTypeContext context) {
+    final thisItem = context.thisItem;
+    if (thisItem == null ||
+        thisItem.hasNoTypes() ||
+        thisItem.collectionStatus != CollectionStatus.singleton) {
+      return null;
+    }
+    return thisItem.getTypes();
+  }
+
+  static bool _isSameTypes(TypeDetails? focus, TypeDetails? thisItem) {
+    if (focus == null || thisItem == null) return false;
+    if (identical(focus, thisItem)) return true;
+    final a = focus.getTypes();
+    final b = thisItem.getTypes();
+    return a.length == b.length && a.containsAll(b);
+  }
+
+  static Set<String>? _narrowedTypesForOperand(
+    FpOperation op,
+    _TypeGuard? guard,
+  ) {
+    if (guard == null) return null;
+    switch (op) {
+      case FpOperation.And:
+      case FpOperation.Implies:
+        return guard.whenTrue;
+      case FpOperation.Or:
+        return guard.whenFalse;
+      // ignore: no_default_cases
+      default:
+        return null;
+    }
+  }
+
+  static _TypeGuard? _combineTypeGuards(
+    FpOperation op,
+    _TypeGuard? left,
+    _TypeGuard? right,
+    Set<String> subject,
+  ) {
+    if (left == null && right == null) return null;
+    final lt = left == null ? subject : left.whenTrue;
+    final lf = left == null ? subject : left.whenFalse;
+    final rt = right == null ? subject : right.whenTrue;
+    final rf = right == null ? subject : right.whenFalse;
+    switch (op) {
+      case FpOperation.And:
+        return _TypeGuard(lt.intersection(rt), lf.union(rf));
+      case FpOperation.Or:
+        return _TypeGuard(lt.union(rt), lf.intersection(rf));
+      case FpOperation.Implies:
+        return _TypeGuard(lf.union(rt), lt.intersection(rf));
+      // ignore: no_default_cases
+      default:
+        return null;
+    }
+  }
+
+  /// What the node (with its inner chain and, when proximal, its operator
+  /// chain) tells us about the type of $this.
+  Future<_TypeGuard?> _typeGuardForNode(
+    ExpressionNode node,
+    Set<String> subject,
+    TypeDetails? focus,
+  ) async {
+    if (node.proximal && node.operation != null && node.opNext != null) {
+      if (node.operation == FpOperation.Is) {
+        // `$this is X`: Is binds tighter than anything logical.
+        if (_isThis(node) && node.opNext!.operation == null) {
+          return _typeGuardForIs(node.opNext!, subject);
+        }
+        return null;
+      }
+      if (!_isLogicalOperation(node.operation!)) return null;
+      var guard = await _typeGuardForOperand(node, subject, focus);
+      var last = node;
+      var next = node.opNext;
+      while (next != null) {
+        if (!_isLogicalOperation(last.operation!)) return null;
+        guard = _combineTypeGuards(
+          last.operation!,
+          guard,
+          await _typeGuardForOperand(next, subject, focus),
+          subject,
+        );
+        last = next;
+        next = next.opNext;
+      }
+      return guard;
+    }
+    return _typeGuardForOperand(node, subject, focus);
+  }
+
+  /// What the node tells us about the type of $this, ignoring any
+  /// operation that follows it.
+  Future<_TypeGuard?> _typeGuardForOperand(
+    ExpressionNode node,
+    Set<String> subject,
+    TypeDetails? focus,
+  ) async {
+    _TypeGuard? guard;
+    bool isSubject;
+    var inner = node.inner;
+    if (node.kind == ExpressionNodeKind.group) {
+      guard = await _typeGuardForNode(node.group!, subject, focus);
+      isSubject = false;
+      if (guard == null) return null;
+    } else if (node.kind == ExpressionNodeKind.name && node.name == r'$this') {
+      guard = null;
+      isSubject = true;
+    } else if (node.kind == ExpressionNodeKind.function &&
+        node.function == FpFunction.Is &&
+        _isSameTypes(
+          focus,
+          TypeDetails(CollectionStatus.singleton, subject.toList()),
+        )) {
+      // is(X) with an implied focus that is $this.
+      guard = await _typeGuardForIs(node.parameters[0], subject);
+      isSubject = false;
+      if (guard == null) return null;
+    } else {
+      return null;
+    }
+    while (inner != null) {
+      if (isSubject &&
+          inner.kind == ExpressionNodeKind.function &&
+          inner.function == FpFunction.Is) {
+        guard = await _typeGuardForIs(inner.parameters[0], subject);
+        isSubject = false;
+        if (guard == null) return null;
+      } else if (!isSubject &&
+          inner.kind == ExpressionNodeKind.function &&
+          inner.function == FpFunction.Not) {
+        guard = guard!.not();
+      } else {
+        return null;
+      }
+      inner = inner.inner;
+    }
+    return isSubject ? null : guard;
+  }
+
+  static bool _isThis(ExpressionNode node) =>
+      node.kind == ExpressionNodeKind.name &&
+      node.name == r'$this' &&
+      node.inner == null;
+
+  Future<_TypeGuard?> _typeGuardForIs(
+    ExpressionNode typeNode,
+    Set<String> subject,
+  ) async {
+    String tn;
+    if (typeNode.kind != ExpressionNodeKind.name) {
+      return null;
+    } else if (typeNode.inner == null) {
+      tn = typeNode.name!;
+    } else if (typeNode.name == 'FHIR' && typeNode.inner!.inner == null) {
+      tn = typeNode.inner!.name!;
+    } else {
+      return null; // System types etc.
+    }
+    final whenTrue = <String>{};
+    final whenFalse = <String>{};
+    for (final t in subject) {
+      switch (await _typeRelationship(t, tn)) {
+        case _TypeRelationship.isA:
+          whenTrue.add(t);
+        case _TypeRelationship.supertype:
+          whenTrue.add(ProfiledType.ns(tn));
+          whenFalse.add(t);
+        case _TypeRelationship.unrelated:
+          whenFalse.add(t);
+        case _TypeRelationship.unknown:
+          return null;
+      }
+    }
+    return _TypeGuard(whenTrue, whenFalse);
+  }
+
+  /// IS_A if [type] is [tn] or a specialization of it, SUPERTYPE if [tn]
+  /// is a specialization of [type] (Java typeRelationship).
+  Future<_TypeRelationship> _typeRelationship(String type, String tn) async {
+    if (!type.startsWith(TypeDetails.FHIR_NS) || type.contains('#')) {
+      return _TypeRelationship.unknown;
+    }
+    final n = type.substring(TypeDetails.FHIR_NS.length);
+    if (n == tn) return _TypeRelationship.isA;
+    if (await _typeDefinition(n) == null || await _typeDefinition(tn) == null) {
+      return _TypeRelationship.unknown;
+    }
+    if (await fpContext.worker.isSubtypeOf(n, tn)) {
+      return _TypeRelationship.isA;
+    }
+    if (await fpContext.worker.isSubtypeOf(tn, n)) {
+      return _TypeRelationship.supertype;
+    }
+    return _TypeRelationship.unrelated;
+  }
+
+  /// The types in [narrowed] (keeping profiles and bindings), plus any
+  /// narrowed type that isn't one of them (a more specialised type).
+  static TypeDetails _narrowTypes(TypeDetails types, Set<String> narrowed) {
+    final res = TypeDetails(types.collectionStatus);
+    for (final pt in types.types) {
+      if (narrowed.contains(pt.uri)) res.addProfiledType(pt);
+    }
+    for (final t in narrowed) {
+      if (!res.getTypes().contains(t)) res.addType(t);
+    }
+    res.addTargets(types.getTargets());
+    return res;
+  }
+}
+
+/// Java FHIRPathEngine.ArithmeticCategory.
+enum _ArithmeticCategory {
+  integer,
+  decimal,
+  string,
+  boolean,
+  date,
+  dateTime,
+  time,
+  quantity,
+  other,
+  unknown,
+}
+
+/// Java FHIRPathEngine.TypeRelationship.
+enum _TypeRelationship { isA, supertype, unrelated, unknown }
+
+/// Java FHIRPathEngine.TypeGuard: the types $this can have when a boolean
+/// expression is true, and when it is false.
+class _TypeGuard {
+  _TypeGuard(this.whenTrue, this.whenFalse);
+
+  final Set<String> whenTrue;
+  final Set<String> whenFalse;
+
+  _TypeGuard not() => _TypeGuard(whenFalse, whenTrue);
 }

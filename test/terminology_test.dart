@@ -271,7 +271,31 @@ void main() {
         }),
       );
       expect(await w.isSubtypeOf('MyAge', 'Quantity'), isTrue);
-      expect(await w.getResourceNames(), containsAll(['Patient', 'MyAge']));
+      // A data type is not a resource name: org.hl7.fhir.core 7.0.10
+      // BaseWorkerContext.java line 2802 keeps kind RESOURCE only.
+      expect(await w.getResourceNames(), contains('Patient'));
+      expect(await w.getResourceNames(), isNot(contains('MyAge')));
+    });
+
+    test('a loaded resource StructureDefinition joins the resource names',
+        () async {
+      final w = FhirWorkerContext(binding: binding);
+      await w.loadStructureDefinition(
+        JsonNode.resource({
+          'resourceType': 'StructureDefinition',
+          'name': 'MyResource',
+          'url': 'http://example.org/StructureDefinition/MyResource',
+          'type': 'MyResource',
+          'kind': 'resource',
+          'derivation': 'specialization',
+          'baseDefinition':
+              'http://hl7.org/fhir/StructureDefinition/DomainResource',
+        }),
+      );
+      expect(
+        await w.getResourceNames(),
+        containsAll(['Patient', 'MyResource']),
+      );
     });
 
     test('fetchValueSet and validation through the binding', () async {

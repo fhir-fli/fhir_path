@@ -68,12 +68,20 @@ class FhirWorkerContext implements IWorkerContext {
     // Core resource type names come from the binding's hierarchy table
     // (kind `resource`, derivation `specialization`, the filter the Java
     // reference's TypeManager applies), so they are available with an
-    // empty cache; loaded canonicals are unioned in on top.
+    // empty cache; loaded StructureDefinitions are unioned in on top.
+    // Verbatim from org.hl7.fhir.core 7.0.10 BaseWorkerContext.java line
+    // 2802 (read 2026-12-16): `sd.getKind() == RESOURCE &&
+    // sd.getDerivation() == SPECIALIZATION` adds `sd.getName()`. Taking
+    // CanonicalResource.name of every cached canonical would add data
+    // types, profiles (GroupDefinition) and value sets.
     final names = <String>{
       for (final info in _table.values)
         if (info.kind == 'resource' && info.derivation == 'specialization')
           info.name,
-      ...await resourceCache.getResourceNames(),
+      for (final sd in await resourceCache.getStructureDefinitions())
+        if (_s(sd, 'kind') == 'resource' &&
+            _s(sd, 'derivation') == 'specialization')
+          if (_s(sd, 'name') case final n?) n,
     };
     return names.toList();
   }

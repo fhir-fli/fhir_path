@@ -323,7 +323,8 @@ class TypeDetails {
     return targets;
   }
 
-  void addTargets(Set<String> src) {
+  void addTargets(Set<String>? src) {
+    if (src == null) return;
     targets ??= <String>{};
     targets!.addAll(src);
   }
@@ -383,17 +384,48 @@ class TypeDetails {
     return [];
   }
 
+  /// Java TypeDetails.contains.
   bool contains(TypeDetails other) {
     if (other.collectionStatus != collectionStatus) {
       return false;
     }
     for (final pt in other.types) {
-      if (!types.any((t) => t.uri == pt.uri)) {
+      if (!hasType(pt.uri)) {
         return false;
       }
     }
     return true;
   }
+
+  /// Java TypeDetails.addTypes(TypeDetails): [other]'s types, and its
+  /// collection status when that is a list.
+  void addTypesFrom(TypeDetails other) {
+    if (other.collectionStatus != CollectionStatus.singleton) {
+      if (other.collectionStatus == CollectionStatus.unordered ||
+          collectionStatus == CollectionStatus.unordered) {
+        collectionStatus = CollectionStatus.unordered;
+      } else {
+        collectionStatus = CollectionStatus.ordered;
+      }
+    }
+    other.types.forEach(addProfiledType);
+    if (other.targets != null) {
+      targets = {...?targets, ...other.targets!};
+    }
+  }
+
+  /// Java TypeDetails.typesHaveTargets: a Reference, CodeableReference or
+  /// canonical, which can name the types they point to.
+  bool typesHaveTargets() => types.any(
+        (pt) => [
+          'Reference',
+          'CodeableReference',
+          'canonical',
+          'http://hl7.org/fhir/StructureDefinition/Reference',
+          'http://hl7.org/fhir/StructureDefinition/CodeableReference',
+          'http://hl7.org/fhir/StructureDefinition/canonical',
+        ].contains(pt.uri),
+      );
 
   String? getSystemType(String url) {
     if (url.startsWith('http://hl7.org/fhir/StructureDefinition/')) {

@@ -1,3 +1,52 @@
+## 0.15.18
+
+- `check()`, which works out the type of an expression's result without
+  running it, is now HL7's Java type checker (org.hl7.fhir.core 7.0.10,
+  FHIRPathEngine.check, executeType and evaluateFunctionType), ported in
+  full. It failed on any expression that read a field (`name` threw
+  "Invalid arguments passed to executeType"). On 176 expressions, with
+  the R4B definitions and Java's setting for polymorphic names, it now
+  gives Java's result for every one, errors included;
+  `test/check_types_test.dart` holds them. All 176 failed before. What
+  changed:
+  - A field gives its own type and whether it is a list, from the
+    definition: `name` is an ordered list of HumanName, `id` is `id`.
+    An unknown name is an error ("FHIRPATH_UNKNOWN_NAME").
+  - Each function's parameters are typed in the context Java gives them
+    (`$this` is the item for `where`, `select`, `exists`, `all`,
+    `repeat`, `iif`, ...), and each function's result type is Java's:
+    `select()` and `repeat()` give their parameter's type, `children()`
+    and `descendants()` the types of every child, `resolve()` a
+    Resource, `extension(url)` the extension's definition, `join()` a
+    String. Functions that need a string, a number or a date check
+    their input as Java does.
+  - Type guards: inside `and`, `or`, `implies` and `iif()`, a test such
+    as `$this is boolean` narrows the type of `$this` for the rest of
+    the condition, as in Java.
+  - Arithmetic result types follow Java's arithmeticTypes: an operator
+    on types that can't combine (`active + 1`, `birthDate + birthDate`)
+    is an error.
+- The FHIRPath built-in type names are `http://hl7.org/fhirpath/System.X`
+  (`TypeDetails.FP_String` is `http://hl7.org/fhirpath/System.String`, and
+  so on), as HL7's definitions and Java's engine write them. They were
+  `http://hl7.org/fhirpath/X`, which never matched the types read from a
+  definition. Code that compares type names with the old text needs the
+  new one.
+- `getResourceNames()` lists resources only. It listed the `name` of
+  every cached canonical resource, so data types, profiles and value
+  sets came back as resource names. It now takes loaded
+  StructureDefinitions of kind resource and derivation specialization,
+  as Java's BaseWorkerContext.generateResourceNames does.
+- Still different from Java's check():
+  - Error messages give the message key and its arguments, not Java's
+    sentence (the same is true when evaluating).
+  - Java's type warnings (a list where one item is expected) are not
+    kept.
+  - Java's host-service `paramIsType` and document functions are not
+    ported.
+  - Names like `deceasedBoolean` are accepted by default here
+    (`allowPolymorphicNames` is true); Java's default is false.
+
 ## 0.15.17
 
 - `coalesce(value, ...)`, from FHIRPath 3.0: it returns the first of its
