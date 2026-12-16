@@ -27,7 +27,7 @@ class ProfiledType {
 
   String describeMin() {
     if (uri.startsWith(TypeDetails.FP_NS)) {
-      return 'System.${uri.substring(TypeDetails.FP_NS.length)}';
+      return uri.substring(TypeDetails.FP_NS.length);
     }
     if (uri.startsWith('http://hl7.org/fhir/StructureDefinition/')) {
       return 'FHIR.${uri.substring('http://hl7.org/fhir/StructureDefinition/'.length)}';

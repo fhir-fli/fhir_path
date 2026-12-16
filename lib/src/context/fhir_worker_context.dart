@@ -294,13 +294,23 @@ class FhirWorkerContext implements IWorkerContext {
       throw _makeException(expr, 'FHIRPATH_NO_TYPE', ['getChildTypesByName']);
     }
     if (type == 'http://hl7.org/fhir/StructureDefinition/xhtml') return;
-    if (type.startsWith(NS_SYSTEM_TYPE)) return;
+    if (type == TypeDetails.FP_Quantity) {
+      // Java: a System.Quantity has a value and a unit (the UCUM code, or a
+      // calendar duration keyword).
+      if (name == 'value') {
+        result.addType(TypeDetails.FP_Decimal);
+      } else if (name == 'unit') {
+        result.addType(TypeDetails.FP_String);
+      }
+      return;
+    }
 
     if (type == TypeDetails.FP_SimpleTypeInfo) {
       getSimpleTypeChildTypesByName(name, result);
     } else if (type == TypeDetails.FP_ClassInfo) {
       getClassInfoChildTypesByName(name, result);
     } else {
+      if (type.startsWith(NS_SYSTEM_TYPE)) return;
       final url =
           type.contains('#') ? type.substring(0, type.indexOf('#')) : type;
       var tail = '';
@@ -413,7 +423,8 @@ class FhirWorkerContext implements IWorkerContext {
               for (final t in _types(ed)) {
                 final code = _code(t);
                 if (code.isEmpty) {
-                  result.addType('System.string');
+                  // Element.id or Extension.url
+                  result.addType(TypeDetails.FP_String);
                 } else if (code == 'Element' || code == 'BackboneElement') {
                   result.addType('${_s(sdi, 'type')}#$edPath');
                 } else if (code == 'Resource') {
@@ -433,8 +444,18 @@ class FhirWorkerContext implements IWorkerContext {
             expr,
           );
           if (ed != null) {
+            if (_isChoice(ed.definition)) result.setChoice(true);
             if (ed.fixedType?.isNotEmpty ?? false) {
               result.addType(ed.fixedType!);
+            } else if (ed.sourceDefinition != null) {
+              // Reached by contentReference: the target's own type, listed
+              // when the referring element repeats (Java, same branch).
+              result.addTypeWithStatus(
+                _unbounded(ed.sourceDefinition!)
+                    ? CollectionStatus.ordered
+                    : CollectionStatus.singleton,
+                ProfiledType('${_s(sdi, 'type')}#${_s(ed.definition, 'path')}'),
+              );
             } else {
               final definition = ed.definition;
               for (final t in definition == null
@@ -450,17 +471,19 @@ class FhirWorkerContext implements IWorkerContext {
                       (basePath != null &&
                           ['Resource.id', 'Element.id', 'Extension.url']
                               .contains(basePath))) {
-                    result.addTypeWithProfile(TypeDetails.FP_NS, 'string');
+                    result.addType(TypeDetails.FP_String);
                   }
                   break;
                 }
                 ProfiledType? pt;
-                if (code == 'Element' || code == 'BackboneElement') {
+                if (code == 'Element' ||
+                    code == 'BackboneElement' ||
+                    await _isAbstractTypeCode(code)) {
                   pt = ProfiledType('${_s(sdi, 'url')}#$path');
                 } else if (code == 'Resource') {
                   result.addTypes(await getResourceNames());
                 } else {
-                  pt = ProfiledType(code);
+                  pt = ProfiledType(_workingCode(t));
                 }
                 if (pt != null) {
                   final profiles = t.getChildrenByName('profile');
@@ -471,7 +494,14 @@ class FhirWorkerContext implements IWorkerContext {
                   }
                   final edBinding = definition?.getChildByName('binding');
                   if (edBinding != null) pt.addBinding(edBinding);
-                  result.addProfiledType(pt);
+                  // Java: result.addType(ed.definition.unbounded() ?
+                  // ORDERED : SINGLETON, pt).
+                  result.addTypeWithStatus(
+                    definition != null && _unbounded(definition)
+                        ? CollectionStatus.ordered
+                        : CollectionStatus.singleton,
+                    pt,
+                  );
                 }
               }
             }
@@ -479,6 +509,43 @@ class FhirWorkerContext implements IWorkerContext {
         }
       }
     }
+  }
+
+  /// ElementDefinition.isChoice (Java): the path ends in `[x]`.
+  static bool _isChoice(FhirNode? ed) =>
+      _s(ed, 'path')?.endsWith('[x]') ?? false;
+
+  /// ElementDefinition.unbounded (Java): max is `*` or more than 1.
+  static bool _unbounded(FhirNode ed) {
+    final max = _s(ed, 'max');
+    if (max == null) return false;
+    if (max == '*') return true;
+    return (int.tryParse(max) ?? 0) > 1;
+  }
+
+  /// TypeRefComponent.getWorkingCode (Java): the structuredefinition-fhir-type
+  /// extension's value when the code carries one (Resource.id's code is
+  /// System.String, its FHIR type `id`), else the code.
+  static String _workingCode(FhirNode type) {
+    for (final holder in [type.getChildByName('code'), type]) {
+      if (holder == null) continue;
+      for (final ext in holder.getChildrenByName('extension')) {
+        if (_s(ext, 'url') ==
+            'http://hl7.org/fhir/StructureDefinition/structuredefinition-fhir-type') {
+          final v = _s(ext, 'valueUrl') ?? _s(ext, 'valueUri');
+          if (v != null && v.isNotEmpty) return v;
+        }
+      }
+    }
+    return _code(type);
+  }
+
+  /// FHIRPathEngine.isAbstractType(String) (Java): whether the type's
+  /// StructureDefinition is abstract and not a resource.
+  Future<bool> _isAbstractTypeCode(String code) async {
+    final sd = await fetchTypeDefinition(code);
+    return sd?.getChildByName('abstract')?.primitiveValue == 'true' &&
+        _s(sd, 'kind') != 'resource';
   }
 
   void getClassInfoChildTypesByName(String name, TypeDetails result) {
@@ -501,7 +568,8 @@ class FhirWorkerContext implements IWorkerContext {
       final edPath = _s(ed, 'path');
       if (edPath == path) {
         if (_hasContentReference(ed)) {
-          return getElementDefinitionById(sd, _s(ed, 'contentReference')!);
+          return getElementDefinitionById(sd, _s(ed, 'contentReference')!)
+            ?..sourceDefinition = ed;
         }
         return ElementDefinitionMatch(ed, null);
       }
@@ -548,12 +616,13 @@ class FhirWorkerContext implements IWorkerContext {
         final m = getElementDefinitionById(sd, _s(ed, 'contentReference')!);
         final mPath = _s(m?.definition, 'path');
         if (mPath != null) {
-          return getElementDefinition(
+          return (await getElementDefinition(
             sd,
             '$mPath${path.substring(edPath.length)}',
             allowTypedName,
             expr,
-          );
+          ))
+            ?..sourceDefinition = ed;
         }
       }
     }

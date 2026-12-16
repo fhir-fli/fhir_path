@@ -120,6 +120,13 @@ class FHIRPathEngine {
   /// the stack.
   static const int maxOperatorChain = 1000;
 
+  /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.checkWithHostServicesBeforeHand:
+  /// when a name fails to resolve, the engine asks the host services whether
+  /// it is an implicit constant; when this is true it asks first, so such a
+  /// constant overrides an element of the same name. Default false, as in
+  /// Java. Only check() reads it so far: evaluation still always asks first.
+  bool checkWithHostServicesBeforeHand = false;
+
   /// Java's Integer.MAX_VALUE: the parameter limit of a function that takes
   /// any number of parameters, such as coalesce().
   static const int _javaMaxInt = 2147483647;
@@ -1191,28 +1198,13 @@ class FHIRPathEngine {
   ) async {
     // Determine whether the first parameter is a String or ExecutionTypeContext
     if (contextOrType is String && focusOrExp is ExpressionNode) {
-      // Handle the first function's logic
-      final type = contextOrType;
-      final expression = focusOrExp;
-
-      if (atEntry &&
-          expression.name != null &&
-          expression.name!.isNotEmpty &&
-          expression.name![0].isUpperCase() &&
-          type.hashTail() == expression.name) {
-        // Special case for start up
-        return TypeDetails(CollectionStatus.singleton, [type]);
-      }
-
-      final result = TypeDetails(null);
-      await fpContext.worker.getChildTypesByName(
-        type,
-        expression.name!,
-        result,
-        expression,
-        allowPolymorphicNames: fpContext.allowPolymorphicNames,
+      return _executeTypeOfName(
+        contextOrType,
+        focusOrExp,
+        atEntry,
+        null,
+        null,
       );
-      return result;
     } else if (contextOrType is ExecutionTypeContext &&
         focusOrExp is TypeDetails?) {
       // Handle the second function's logic
@@ -1234,8 +1226,12 @@ class FHIRPathEngine {
           } else if (atEntry && focus == null) {
             result.update(executeContextType(context, exp.name!, exp, false));
           } else {
-            for (final s in focus?.types ?? <String>[]) {
-              result.update(await executeType(s, null, exp, atEntry));
+            // Java executeType(ExecutionTypeContext, ...), case Name: each
+            // type NAME of the focus, through executeType(String, ...).
+            for (final s in focus?.getTypes() ?? const <String>{}) {
+              result.update(
+                await _executeTypeOfName(s, exp, atEntry, focus, contextOrType),
+              );
             }
             if (result.hasNoTypes()) {
               throw fpContext.makeException(exp, 'FHIRPATH_UNKNOWN_NAME', [
@@ -1303,6 +1299,64 @@ class FHIRPathEngine {
       return result;
     } else {
       throw ArgumentError('Invalid arguments passed to executeType');
+    }
+  }
+
+  /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.executeType(String type,
+  /// ExpressionNode exp, boolean atEntry, TypeDetails focus, ...): the types
+  /// of the name [exp] on one type of the focus.
+  Future<TypeDetails> _executeTypeOfName(
+    String type,
+    ExpressionNode exp,
+    bool atEntry,
+    TypeDetails? focus,
+    ExecutionTypeContext? inContext,
+  ) async {
+    final name = exp.name!;
+    final host = fpContext.hostServices;
+    final appInfo = inContext?.appInfo;
+    // A name the host knows as a constant, asked before the model when
+    // checkWithHostServicesBeforeHand is set (Java
+    // FHIRPathConstantEvaluationMode.IMPLICIT_BEFORE).
+    if (atEntry &&
+        appInfo != null &&
+        host != null &&
+        checkWithHostServicesBeforeHand) {
+      final td = host.resolveConstantType(this, appInfo, name, false);
+      if (!td.hasNoTypes()) return td;
+    }
+    // Special case for start up: the context type's own name, or the name
+    // of a type it descends from (Patient.name, Resource.id).
+    if (atEntry &&
+        name.isNotEmpty &&
+        name[0].isUpperCase() &&
+        (type.hashTail() == name || await _isAncestor(type, name))) {
+      return TypeDetails(CollectionStatus.singleton, [type]);
+    }
+    final result = TypeDetails(focus?.collectionStatus);
+    await fpContext.worker.getChildTypesByName(
+      type,
+      name,
+      result,
+      exp,
+      allowPolymorphicNames: fpContext.allowPolymorphicNames,
+    );
+    // No match in the model: maybe a constant the host knows (Java
+    // FHIRPathConstantEvaluationMode.IMPLICIT_AFTER).
+    if (atEntry && appInfo != null && host != null && result.hasNoTypes()) {
+      final td = host.resolveConstantType(this, appInfo, name, false);
+      if (!td.hasNoTypes()) return td;
+    }
+    return result;
+  }
+
+  /// Java FHIRPathEngine.isAncestor(wanted, stated): whether the type
+  /// [wanted] is, or descends from, the type named [stated].
+  Future<bool> _isAncestor(String wanted, String stated) async {
+    try {
+      return await fpContext.worker.isSubtypeOf(wanted.hashTail(), stated);
+    } on Exception {
+      return false;
     }
   }
 
