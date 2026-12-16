@@ -17,6 +17,7 @@ enum FpFunction {
   Repeat,
   Aggregate,
   Sort,
+  Coalesce,
   As,
   Is,
   Single,
@@ -142,6 +143,8 @@ enum FpFunction {
         return FpFunction.Aggregate;
       case 'sort':
         return FpFunction.Sort;
+      case 'coalesce':
+        return FpFunction.Coalesce;
       case 'item':
         return FpFunction.Item;
       case 'as':
@@ -371,6 +374,8 @@ enum FpFunction {
         return 'aggregate';
       case FpFunction.Sort:
         return 'sort';
+      case FpFunction.Coalesce:
+        return 'coalesce';
       case FpFunction.As:
         return 'as';
       case FpFunction.Is:

@@ -1,3 +1,13 @@
+## 0.15.17
+
+- `coalesce(value, ...)`, from FHIRPath 3.0: it returns the first of its
+  arguments that is not empty, or empty if all are. Each argument is
+  evaluated against the focus, and arguments after the first non-empty
+  one are not evaluated. It takes one or more arguments; its type is the
+  union of theirs. As HL7's Java engine (org.hl7.fhir.core 7.0.10,
+  funcCoalesce) does it; `test/coalesce_test.dart` holds 24 expressions,
+  among them the specification's examples, with Java's results.
+
 ## 0.15.16
 
 - Each expression node starts where HL7's does. The lexer moved its

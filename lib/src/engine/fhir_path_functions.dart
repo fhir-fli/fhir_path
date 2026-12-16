@@ -98,6 +98,8 @@ class FhirPathFunctions {
         return funcExclude(execContext, focus, exp);
       case FpFunction.Iif:
         return funcIif(execContext, focus, exp);
+      case FpFunction.Coalesce:
+        return funcCoalesce(execContext, focus, exp);
       case FpFunction.Lower:
         return funcLower(execContext, focus, exp);
       case FpFunction.Upper:
@@ -1178,6 +1180,25 @@ class FhirPathFunctions {
       }
     }
     return result;
+  }
+
+  /// FHIRPath 3.0 coalesce(value : collection, [value : collection, ...]):
+  /// "returns the first non-empty collection from the arguments. If all
+  /// arguments are empty collections, the result is an empty collection",
+  /// and "arguments after the first non-empty argument are not evaluated".
+  /// Each argument is evaluated against the focus, as Java funcCoalesce does.
+  Future<List<FhirNode>> funcCoalesce(
+    ExecutionContext execContext,
+    List<FhirNode> focus,
+    ExpressionNode exp,
+  ) async {
+    for (final p in exp.parameters) {
+      final pc = await engine.execute(execContext, focus, p, true);
+      if (pc.isNotEmpty) {
+        return pc;
+      }
+    }
+    return [];
   }
 
   Future<List<FhirNode>> funcIif(
