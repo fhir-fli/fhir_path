@@ -160,11 +160,22 @@ class StubValueFactory implements IFhirValueFactory {
   FhirNode numericAbs(FhirNode number) => number;
 
   @override
-  FhirNode quantityWithValue(FhirNode quantity, num? value) => quantity;
+  FhirNode quantityWithValue(FhirNode quantity, num? value) =>
+      quantityWithValueString(quantity, value?.toString());
 
+  /// The quantity with its value replaced, its other parts kept (the
+  /// contract: fhir_r4's Quantity.copyWith).
   @override
-  FhirNode quantityWithValueString(FhirNode quantity, String? value) =>
-      quantity;
+  FhirNode quantityWithValueString(FhirNode quantity, String? value) {
+    final q = quantity as StubNode;
+    return StubNode(
+      'Quantity',
+      children: {
+        ...q.children,
+        'value': [if (value != null) StubNode('decimal', value: value)],
+      },
+    );
+  }
 
   @override
   FhirNode classTypeInfo(FhirNode instance) =>

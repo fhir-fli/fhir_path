@@ -763,465 +763,59 @@ class FhirPathOperations {
     }
   }
 
+  /// The arithmetic operators are org.hl7.fhir.core 7.0.10's: see
+  /// [FhirPathArithmetic].
+  late final FhirPathArithmetic arithmetic =
+      FhirPathArithmetic(fpContext, utilities);
+
   List<FhirNode> opPlus(
     List<FhirNode> left,
     List<FhirNode> right,
     ExpressionNode expr,
-  ) {
-    if (left.isEmpty || right.isEmpty) {
-      return [];
-    }
-    if (left.length > 1) {
-      throw fpContext.makeExceptionPlural(
-        left.length,
-        expr,
-        'FHIRPATH_LEFT_VALUE',
-        ['+'],
-      );
-    }
-    if (!left.first.isPrimitive) {
-      throw fpContext.makeException(
-        expr,
-        'FHIRPATH_LEFT_VALUE_WRONG_TYPE',
-        ['+', left.first.fhirType],
-      );
-    }
-    if (right.length > 1) {
-      throw fpContext.makeExceptionPlural(
-        right.length,
-        expr,
-        'FHIRPATH_RIGHT_VALUE',
-        ['+'],
-      );
-    }
-    if (!right.first.isPrimitive &&
-        !((utilities.isQuantityNode(left.first) &&
-                utilities.isQuantityNode(right.first)) ||
-            (utilities.isDateTimeNode(left.first) &&
-                utilities.isQuantityNode(right.first)))) {
-      throw fpContext.makeException(
-        expr,
-        'FHIRPATH_RIGHT_VALUE_WRONG_TYPE',
-        ['+', right.first.fhirType],
-      );
-    }
-
-    final result = <FhirNode>[];
-    final l = left.first;
-    final r = right.first;
-
-    if (fpContext.FHIR_TYPES_STRING.contains(l.fhirType) &&
-        fpContext.FHIR_TYPES_STRING.contains(r.fhirType)) {
-      result.add(
-        fpContext.factory.string(
-          '${l.primitiveValue}${r.primitiveValue}',
-          disallowExtensions: false,
-        ),
-      );
-    } else if (utilities.isNumericNode(l) && utilities.isNumericNode(r)) {
-      result.add(
-        utilities.numericResult(
-          utilities.nodeNum(l)! + utilities.nodeNum(r)!,
-          l,
-          r,
-        ),
-      );
-    } else if (utilities.isDateTimeNode(l) && utilities.isQuantityNode(r)) {
-      result.add(utilities.dateAdd(l, r, false, expr));
-    } else {
-      throw fpContext.makeException(
-        expr,
-        'FHIRPATH_OP_INCOMPATIBLE',
-        ['+', l.fhirType, r.fhirType],
-      );
-    }
-
-    return result;
-  }
+  ) =>
+      arithmetic.plus(left, right, expr);
 
   List<FhirNode> opTimes(
     List<FhirNode> left,
     List<FhirNode> right,
     ExpressionNode expr,
-  ) {
-    if (left.isEmpty || right.isEmpty) {
-      return [];
-    }
-    if (left.length > 1) {
-      throw fpContext.makeExceptionPlural(
-        left.length,
-        expr,
-        'FHIRPATH_LEFT_VALUE',
-        ['*'],
-      );
-    }
-    if (!left.first.isPrimitive && left.first.fhirType != 'Quantity') {
-      throw fpContext.makeException(
-        expr,
-        'FHIRPATH_LEFT_VALUE_WRONG_TYPE',
-        ['*', left.first.fhirType],
-      );
-    }
-    if (right.length > 1) {
-      throw fpContext.makeExceptionPlural(
-        right.length,
-        expr,
-        'FHIRPATH_RIGHT_VALUE',
-        ['*'],
-      );
-    }
-    if (!right.first.isPrimitive && right.first.fhirType != 'Quantity') {
-      throw fpContext.makeException(
-        expr,
-        'FHIRPATH_RIGHT_VALUE_WRONG_TYPE',
-        ['*', right.first.fhirType],
-      );
-    }
+  ) =>
+      arithmetic.times(left, right, expr);
 
-    final result = <FhirNode>[];
-    final l = left.first;
-    final r = right.first;
-
-    if (utilities.isNumericNode(l) && utilities.isNumericNode(r)) {
-      result.add(
-        utilities.numericResult(
-          utilities.nodeNum(l)! * utilities.nodeNum(r)!,
-          l,
-          r,
-        ),
-      );
-    } else if (utilities.isQuantityNode(l) && utilities.isQuantityNode(r)) {
-      final pl = utilities.qtyToPair(l);
-      final pr = utilities.qtyToPair(r);
-      if (pl != null && pr != null) {
-        try {
-          final p = fpContext.worker.ucumService.multiply(pl, pr);
-          result.add(utilities.pairToQty(p));
-        } catch (e) {
-          throw PathEngineException(
-            e.toString(),
-            location: expr.opStart,
-            expression: expr.toString(),
-          );
-        }
-      }
-    } else {
-      throw fpContext.makeException(
-        expr,
-        'FHIRPATH_OP_INCOMPATIBLE',
-        ['*', l.fhirType, r.fhirType],
-      );
-    }
-
-    return result;
-  }
-
-  Future<List<FhirNode>> opMinus(
+  List<FhirNode> opMinus(
     List<FhirNode> left,
     List<FhirNode> right,
     ExpressionNode expr,
-  ) async {
-    if (left.isEmpty || right.isEmpty) {
-      return [];
-    }
-    if (left.length > 1) {
-      throw fpContext.makeExceptionPlural(
-        left.length,
-        expr,
-        'FHIRPATH_LEFT_VALUE',
-        ['-'],
-      );
-    }
-    // Subtype-aware, like the Java reference's `instanceof Quantity`
-    // (Age/Duration/... derive from Quantity).
-    if (!left.first.isPrimitive &&
-        !(await fpContext.worker
-            .isSubtypeOf(left.first.fhirType, 'Quantity'))) {
-      throw fpContext.makeException(
-        expr,
-        'FHIRPATH_LEFT_VALUE_WRONG_TYPE',
-        ['-', left.first.fhirType],
-      );
-    }
-    if (right.length > 1) {
-      throw fpContext.makeExceptionPlural(
-        right.length,
-        expr,
-        'FHIRPATH_RIGHT_VALUE',
-        ['-'],
-      );
-    }
-    if (!right.first.isPrimitive &&
-        !((utilities.isDateTimeNode(left.first) ||
-                left.first.toString() == '0' ||
-                utilities.isQuantityNode(left.first)) &&
-            utilities.isQuantityNode(right.first))) {
-      throw fpContext.makeException(
-        expr,
-        'FHIRPATH_RIGHT_VALUE_WRONG_TYPE',
-        ['-', right.first.fhirType],
-      );
-    }
-
-    final result = <FhirNode>[];
-    final l = left.first;
-    final r = right.first;
-
-    if (utilities.isNumericNode(l) && utilities.isNumericNode(r)) {
-      result.add(
-        utilities.numericResult(
-          utilities.nodeNum(l)! - utilities.nodeNum(r)!,
-          l,
-          r,
-        ),
-      );
-    } else if ((utilities.isNumericNode(l) || utilities.isQuantityNode(l)) &&
-        utilities.isQuantityNode(r)) {
-      if (l.toString() == '0') {
-        result.add(
-          fpContext.factory.quantityWithValue(r, utilities.qtyValue(r)?.abs()),
-        );
-      }
-    } else if (utilities.isDateTimeNode(l) && utilities.isQuantityNode(r)) {
-      result.add(utilities.dateAdd(l, r, true, expr));
-    } else {
-      throw fpContext.makeException(
-        expr,
-        'FHIRPATH_OP_INCOMPATIBLE',
-        ['-', l.fhirType, r.fhirType],
-      );
-    }
-
-    return result;
-  }
+  ) =>
+      arithmetic.minus(left, right, expr);
 
   List<FhirNode> opConcatenate(
     List<FhirNode> left,
     List<FhirNode> right,
     ExpressionNode expr,
-  ) {
-    if (left.length > 1) {
-      throw fpContext.makeExceptionPlural(
-        left.length,
-        expr,
-        'FHIRPATH_LEFT_VALUE',
-        ['&'],
-      );
-    }
-    if (left.isNotEmpty &&
-        !fpContext.FHIR_TYPES_STRING.contains(left.first.fhirType)) {
-      throw fpContext.makeException(
-        expr,
-        'FHIRPATH_LEFT_VALUE_WRONG_TYPE',
-        ['&', left.first.fhirType],
-      );
-    }
-    if (right.length > 1) {
-      throw fpContext.makeExceptionPlural(
-        right.length,
-        expr,
-        'FHIRPATH_RIGHT_VALUE',
-        ['&'],
-      );
-    }
-    if (right.isNotEmpty &&
-        !fpContext.FHIR_TYPES_STRING.contains(right.first.fhirType)) {
-      throw fpContext.makeException(
-        expr,
-        'FHIRPATH_RIGHT_VALUE_WRONG_TYPE',
-        ['&', right.first.fhirType],
-      );
-    }
-
-    final result = <FhirNode>[];
-    final l = left.isEmpty ? '' : left.first.primitiveValue.toString();
-    final r = right.isEmpty ? '' : right.first.primitiveValue.toString();
-    result.add(fpContext.factory.string('$l$r', disallowExtensions: false));
-
-    return result;
-  }
+  ) =>
+      arithmetic.concatenate(left, right, expr);
 
   List<FhirNode> opDivideBy(
     List<FhirNode> left,
     List<FhirNode> right,
     ExpressionNode expr,
-  ) {
-    if (left.isEmpty || right.isEmpty) {
-      return [];
-    }
-    if (left.length > 1) {
-      throw fpContext.makeExceptionPlural(
-        left.length,
-        expr,
-        'FHIRPATH_LEFT_VALUE',
-        ['/'],
-      );
-    }
-    if (!left.first.isPrimitive && left.first.fhirType != 'Quantity') {
-      throw fpContext.makeException(expr, 'FHIRPATH_LEFT_VALUE_WRONG_TYPE', [
-        '/',
-        left.first.fhirType,
-      ]);
-    }
-    if (right.length > 1) {
-      throw fpContext
-          .makeExceptionPlural(right.length, expr, 'FHIRPATH_RIGHT_VALUE', [
-        '/',
-      ]);
-    }
-    if (!right.first.isPrimitive && right.first.fhirType != 'Quantity') {
-      throw fpContext.makeException(expr, 'FHIRPATH_RIGHT_VALUE_WRONG_TYPE', [
-        '/',
-        right.first.fhirType,
-      ]);
-    }
-
-    final result = <FhirNode>[];
-    final l = left.first;
-    final r = right.first;
-
-    if (utilities.isNumericNode(l) && utilities.isNumericNode(r)) {
-      final ln = utilities.nodeNum(l);
-      final rn = utilities.nodeNum(r);
-      if (ln == null || rn == null || rn == 0) {
-        return <FhirNode>[];
-      }
-      // FHIRPath division always yields a decimal; a quotient the type
-      // cannot hold (infinity) is empty.
-      final quotient = ln / rn;
-      if (!quotient.isFinite) {
-        return <FhirNode>[];
-      }
-      result.add(
-        fpContext.factory.decimal(quotient, disallowExtensions: false),
-      );
-    } else if (utilities.isQuantityNode(l) && utilities.isQuantityNode(r)) {
-      final pl = utilities.qtyToPair(l);
-      final pr = utilities.qtyToPair(r);
-      if (pl != null && pr != null) {
-        final p = fpContext.worker.ucumService.divideBy(pl, pr);
-
-        result.add(utilities.pairToQty(p));
-      }
-    } else {
-      throw fpContext.makeException(expr, 'FHIRPATH_OP_INCOMPATIBLE', [
-        '/',
-        l.fhirType,
-        r.fhirType,
-      ]);
-    }
-
-    return result;
-  }
+  ) =>
+      arithmetic.divideBy(left, right, expr);
 
   List<FhirNode> opDiv(
     List<FhirNode> left,
     List<FhirNode> right,
     ExpressionNode expr,
-  ) {
-    if (left.isEmpty || right.isEmpty) {
-      return [];
-    }
-    if (left.length > 1) {
-      throw fpContext
-          .makeExceptionPlural(left.length, expr, 'FHIRPATH_LEFT_VALUE', [
-        'div',
-      ]);
-    }
-    if (!left.first.isPrimitive && left.first.fhirType != 'Quantity') {
-      throw fpContext.makeException(expr, 'FHIRPATH_LEFT_VALUE_WRONG_TYPE', [
-        'div',
-        left.first.fhirType,
-      ]);
-    }
-    if (right.length > 1) {
-      throw fpContext
-          .makeExceptionPlural(right.length, expr, 'FHIRPATH_RIGHT_VALUE', [
-        'div',
-      ]);
-    }
-    if (!right.first.isPrimitive && right.first.fhirType != 'Quantity') {
-      throw fpContext.makeException(expr, 'FHIRPATH_RIGHT_VALUE_WRONG_TYPE', [
-        'div',
-        right.first.fhirType,
-      ]);
-    }
-
-    final result = <FhirNode>[];
-    final l = left.first;
-    final r = right.first;
-
-    if (utilities.isNumericNode(l) && utilities.isNumericNode(r)) {
-      final ln = utilities.nodeNum(l);
-      final rn = utilities.nodeNum(r);
-      // Integer (truncating) division; empty when the divisor is zero.
-      if (ln != null && rn != null && rn != 0) {
-        result.add(utilities.numericResult(ln ~/ rn, l, r));
-      }
-    } else {
-      throw fpContext.makeException(expr, 'FHIRPATH_OP_INCOMPATIBLE', [
-        'div',
-        l.fhirType,
-        r.fhirType,
-      ]);
-    }
-
-    return result;
-  }
+  ) =>
+      arithmetic.div(left, right, expr);
 
   List<FhirNode> opMod(
     List<FhirNode> left,
     List<FhirNode> right,
     ExpressionNode expr,
-  ) {
-    if (left.isEmpty || right.isEmpty) {
-      return [];
-    }
-    if (left.length > 1) {
-      throw fpContext
-          .makeExceptionPlural(left.length, expr, 'FHIRPATH_LEFT_VALUE', [
-        'mod',
-      ]);
-    }
-    if (!left.first.isPrimitive) {
-      throw fpContext.makeException(expr, 'FHIRPATH_LEFT_VALUE_WRONG_TYPE', [
-        'mod',
-        left.first.fhirType,
-      ]);
-    }
-    if (right.length > 1) {
-      throw fpContext
-          .makeExceptionPlural(right.length, expr, 'FHIRPATH_RIGHT_VALUE', [
-        'mod',
-      ]);
-    }
-    if (!right.first.isPrimitive) {
-      throw fpContext.makeException(expr, 'FHIRPATH_RIGHT_VALUE_WRONG_TYPE', [
-        'mod',
-        right.first.fhirType,
-      ]);
-    }
-
-    final result = <FhirNode>[];
-    final l = left.first;
-    final r = right.first;
-    if (utilities.isNumericNode(l) && utilities.isNumericNode(r)) {
-      final ln = utilities.nodeNum(l);
-      final rn = utilities.nodeNum(r);
-      // Empty when the divisor is zero (avoids a division-by-zero throw).
-      if (ln != null && rn != null && rn != 0) {
-        result.add(utilities.numericResult(ln % rn, l, r));
-      }
-    } else {
-      throw fpContext.makeException(expr, 'FHIRPATH_OP_INCOMPATIBLE', [
-        'mod',
-        l.fhirType,
-        r.fhirType,
-      ]);
-    }
-
-    return result;
-  }
+  ) =>
+      arithmetic.mod(left, right, expr);
 
   Future<List<FhirNode>> opIs(
     List<FhirNode> left,

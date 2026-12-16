@@ -194,8 +194,8 @@ class FhirPathUtilities {
   /// [l] and [r] whose computed value is [value], mirroring
   /// `FhirNumber._operateOrNull`: a decimal when either operand is a decimal,
   /// otherwise an integer when [value] is a Dart `int` (`FhirNumber.fromNum`),
-  /// else a decimal. Bare (extensions allowed), matching the arithmetic
-  /// operators' direct construction.
+  /// else a decimal. Bare (extensions allowed). Used by sum(); the
+  /// arithmetic operators are [FhirPathArithmetic]'s.
   FhirNode numericResult(num value, FhirNode l, FhirNode r) {
     final eitherDecimal = l.fhirType == 'decimal' || r.fhirType == 'decimal';
     return eitherDecimal || value is! int
@@ -953,8 +953,12 @@ class FhirPathUtilities {
       );
     }
 
-    return fpContext.factory
-        .dateTimeOfType(d.fhirType, result.toDateTimeString()!);
+    // A System value, as Java's dateAdd makes (noExtensions).
+    return fpContext.factory.dateTimeOfType(
+      d.fhirType,
+      result.toDateTimeString()!,
+      disallowExtensions: true,
+    );
   }
 
   Pair? qtyToPair(FhirNode q) {

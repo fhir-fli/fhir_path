@@ -109,7 +109,7 @@ class FHIRLexer {
 
     current = null;
     currentStart = cursor;
-    currentStartLocation = currentLocation;
+    currentStartLocation = currentLocation.copy();
 
     if (cursor < source.length) {
       var ch = source[cursor];
@@ -257,6 +257,7 @@ class FHIRLexer {
         current = source.substring(currentStart, cursor);
       }
     }
+    currentLocation.incColumn(cursor - currentStart);
   }
 
   void skipWhitespaceAndComments() {
@@ -275,6 +276,7 @@ class FHIRLexer {
         while (cursor < source.length &&
             !(source[cursor] == '\r' || source[cursor] == '\n')) {
           cursor++;
+          currentLocation.incColumn();
         }
         comments.add(source.substring(start, cursor).trim());
       } else if (cursor < source.length - 1 &&
@@ -283,7 +285,8 @@ class FHIRLexer {
         commentLocation ??= currentLocation.copy();
         final start = cursor + 2;
         while (cursor < source.length - 1 &&
-            source.substring(cursor, cursor + 2) != '*/') {
+            (cursor < start || source.substring(cursor, cursor + 2) != '*/')) {
+          // checkChar moves the location on (a column, or to the next line)
           last13 = currentLocation.checkChar(source[cursor], last13);
           cursor++;
         }
@@ -292,6 +295,7 @@ class FHIRLexer {
         } else {
           comments.add(source.substring(start, cursor).trim());
           cursor += 2;
+          currentLocation.incColumn(2);
         }
       } else if (isWhitespace(source[cursor])) {
         // Whitespace handling
@@ -388,93 +392,62 @@ class FHIRLexer {
     return processFixedName(take());
   }
 
-  String processConstant(String s) {
+  /// FHIRLexer.processConstant: the quotes taken off and the escapes read
+  /// ([unescape]). After an escape it moves past the escaped character (it
+  /// stayed on it, so `'a\'b'` read as a''b).
+  String processConstant(String s) => unescape(s);
+
+  /// The escapes of a quoted string, unit or delimited identifier, as
+  /// FHIRPath N1 4.1.2 (hl7.org/fhirpath/N1, read 2026-12-15) defines
+  /// them: \' \" \` \r \n \t \f \\ and \uXXXX. Verbatim: "No other escape
+  /// sequences besides those listed above are recognized. ... If a \ is
+  /// used at the beginning of a non-escape sequence, it will be ignored
+  /// and will not appear in the sequence. ... '\p' // 'p' ... '\u005' //
+  /// 'u005'". Not Java's: FHIRLexer.processConstant and
+  /// FHIRPathEngine.processConstantString (core 7.0.10) throw "Unknown
+  /// FHIRPath character escape" and "Invalid FHIRPath unicode escape".
+  String unescape(String s) {
     final b = StringBuffer();
     var i = 1;
-    while (i < s.length - 1) {
+    final end = s.length - 1;
+    while (i < end) {
       final ch = s[i];
-      if (ch == r'\') {
-        i++;
-        switch (s[i]) {
-          case 't':
-            b.write('\t');
-          case 'r':
-            b.write('\r');
-          case 'n':
-            b.write('\n');
-          case 'f':
-            b.write('\f');
-          case "'":
-            b.write("'");
-          case '"':
-            b.write('"');
-          case '`':
-            b.write('`');
-          case r'\':
-            b.write(r'\');
-          case '/':
-            b.write('/');
-          case 'u':
-            i++;
-            final uc = int.parse(s.substring(i, i + 4), radix: 16);
-            b.write(String.fromCharCode(uc));
-            i += 4;
-          default:
-            throw FHIRLexerException(
-              message: 'Unknown FHIRPath character escape \\${s[i]}',
-              location: currentLocation,
-            );
-        }
-      } else {
+      if (ch != r'\') {
         b.write(ch);
         i++;
+        continue;
       }
+      i++;
+      if (i >= end) break; // a lone backslash before the closing quote
+      final next = s[i];
+      switch (next) {
+        case 't':
+          b.write('\t');
+        case 'r':
+          b.write('\r');
+        case 'n':
+          b.write('\n');
+        case 'f':
+          b.write('\f');
+        case 'u':
+          final hex = i + 5 <= end ? s.substring(i + 1, i + 5) : '';
+          if (RegExp(r'^[0-9a-fA-F]{4}$').hasMatch(hex)) {
+            b.write(String.fromCharCode(int.parse(hex, radix: 16)));
+            i += 4;
+          } else {
+            b.write('u');
+          }
+        default:
+          // \' \" \` \\ and any non-escape: the character itself.
+          b.write(next);
+      }
+      i++;
     }
     return b.toString();
   }
 
-  String processFixedName(String s) {
-    final b = StringBuffer();
-    var i = 1;
-    while (i < s.length - 1) {
-      final ch = s[i];
-      if (ch == r'\') {
-        i++;
-        switch (s[i]) {
-          case 't':
-            b.write('\t');
-          case 'r':
-            b.write('\r');
-          case 'n':
-            b.write('\n');
-          case 'f':
-            b.write('\f');
-          case "'":
-            b.write("'");
-          case '"':
-            b.write('"');
-          case r'\':
-            b.write(r'\');
-          case '/':
-            b.write('/');
-          case 'u':
-            i++;
-            final uc = int.parse(s.substring(i, i + 4), radix: 32);
-            b.write(String.fromCharCode(uc));
-            i += 4;
-          default:
-            throw FHIRLexerException(
-              message: 'Unknown FHIRPath character escape \\${s[i]}',
-              location: currentLocation,
-            );
-        }
-      } else {
-        b.write(ch);
-        i++;
-      }
-    }
-    return b.toString();
-  }
+  /// FHIRLexer.processFixedName: processConstant.
+  String processFixedName(String s) => processConstant(s);
 
   void skipToken(String token) {
     if (current == token) next();

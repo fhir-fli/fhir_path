@@ -123,30 +123,46 @@ class ExpressionNode {
         if (constant == null) {
           b.write('{}');
         } else if (constant?.fhirType == 'string') {
-          b.write("'${constant!.primitiveValue?.escapeJson()}'");
+          // org.hl7.fhir.core 7.0.10 ExpressionNode.toString, case Constant.
+          final s = (constant!.primitiveValue ?? '').escapeFhirPathString();
+          b.write("'$s'");
         } else if (constant?.fhirType == 'Quantity') {
+          // As Java: the value's plain text, then the unit, or the code,
+          // when either has text (hasUnit/hasCode read '' as absent).
           final q = constant!;
-          b
-            ..write(
-              (q.getChildByName('value')?.primitiveValue ?? 'null')
-                  .escapeJson(),
-            )
-            ..write(" '")
-            ..write(q.getChildByName('unit')?.primitiveValue?.escapeJson())
-            ..write("'");
-        } else if ((constant?.isPrimitive ?? false) &&
-            constant?.primitiveValue != null) {
-          b.write(constant?.primitiveValue?.escapeJson());
+          String? present(String name) {
+            final v = q.getChildByName(name)?.primitiveValue;
+            return v == null || v.isEmpty ? null : v;
+          }
+
+          final value = present('value');
+          final unit = present('unit') ?? present('code');
+          b.write(
+            value == null
+                ? ''
+                : (JavaBigDecimal.tryParse(value)?.toPlainString() ?? value),
+          );
+          if (unit != null) {
+            b
+              ..write(" '")
+              ..write(unit.escapeFhirPathString())
+              ..write("'");
+          }
+        } else if (constant?.primitiveValue != null) {
+          b.write(constant!.primitiveValue!.escapeFhirPathString());
         } else {
-          b.write(constant.toString().escapeJson());
+          b.write(constant.toString().escapeFhirPathString());
         }
       case ExpressionNodeKind.group:
         b
           ..write('(')
           ..write(group.toString())
           ..write(')');
-      case null:
       case ExpressionNodeKind.unary:
+        // A sign and its operand: -x, not ' - x' (org.hl7.fhir.core 7.0.10
+        // ExpressionNode.toString).
+        return '${operation?.toCode() ?? ''}${opNext?.toString() ?? ''}';
+      case null:
     }
     if (inner != null) {
       if (!(inner!.kind == ExpressionNodeKind.function &&

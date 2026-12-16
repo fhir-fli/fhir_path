@@ -132,10 +132,13 @@ Future<void> testBasicTypes() async {
     });
 
     test('Quantity', () async {
+      // A UCUM literal's unit is its code (org.hl7.fhir.core 7.0.10
+      // FHIRPathEngine.parseExpression: setUnit(unit == null ? ucum : unit)).
       expect(
         testEngine.parse("4.5 'mg'").constant?.toR4Json(),
         Quantity(
           value: 4.5.toFhirDecimal,
+          unit: 'mg'.toFhirString,
           system: 'http://unitsofmeasure.org'.toFhirUri,
           code: 'mg'.toFhirCode,
         ).toJson(),
@@ -144,6 +147,7 @@ Future<void> testBasicTypes() async {
         testEngine.parse("100 '[degF]'").constant?.toR4Json(),
         Quantity(
           code: '[degF]'.toFhirCode,
+          unit: '[degF]'.toFhirString,
           system: 'http://unitsofmeasure.org'.toFhirUri,
           value: 100.toFhirDecimal,
         ).toJson(),

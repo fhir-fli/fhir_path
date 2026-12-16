@@ -14,7 +14,10 @@ class FHIRLexerException extends PathEngineException {
   FHIRLexerException({String? message, required SourceLocation location})
       : super(message ?? '', location: location);
 
+  /// The message as Java's FHIRLexerException gives it (org.hl7.fhir.core
+  /// 7.0.10: the message passed up, nothing added). The lexer's own
+  /// errors already start with their place (`Error @1, 3: ...`); adding
+  /// it again printed it twice.
   @override
-  String toString() => 'FHIRLexerException: $message'
-      '${PathEngineException.rep(location, expression)}';
+  String toString() => 'FHIRLexerException: $message';
 }

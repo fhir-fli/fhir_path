@@ -1069,19 +1069,19 @@ void main() {
       expect(resolved.map((n) => n.fhirType), ['Device']);
     });
 
-    test('a long operator chain is scanned without recursion', () async {
-      // Evaluation handles 12,000 terms; a recursive scan overflowed
-      // by 6,000.
+    test('the longest operator chain is scanned and evaluated', () async {
+      // 1,000 operators in a row is the most the parser takes
+      // (org.hl7.fhir.core 7.0.10 MAX_OPERATOR_CHAIN).
       final engine = await FHIRPathEngine.create(
         _TypedStubWorkerContext(),
         _TypeFromString(),
       );
-      final chain = List.filled(6000, '1').join(' + ');
+      final chain = List.filled(1001, '1').join(' + ');
       final result = await engine.evaluate(
         JsonNode.resource({'resourceType': 'Patient'}),
         engine.parse(chain),
       );
-      expect(result.single.primitiveValue, '6000');
+      expect(result.single.primitiveValue, '1001');
     });
   });
 }

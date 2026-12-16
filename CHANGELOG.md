@@ -1,3 +1,143 @@
+## 0.15.16
+
+- Each expression node starts where HL7's does. The lexer moved its
+  location only over whitespace, never past a token, and nodes held the
+  lexer's own location object rather than a copy: in `code.coding.system`
+  every step started at column 1. As in org.hl7.fhir.core 7.0.10 (and master):
+  FHIRLexer.next copies the start location and moves on by the token's
+  length, skipWhitespaceAndComments moves on by each character it
+  skips, and parseExpression gives each node a copy of the location it
+  starts at; an indexer starts at its `[`.
+- An unknown function is "The name X is not a known function name", as
+  HL7's parser says it (was "not a valid function name").
+- The parser is org.hl7.fhir.core 7.0.10's parseExpression, as written:
+  - A sign and its operand are one value before the operators are read:
+    `-1 + 2` is `(-1) + 2` and `5 * -2` is `5 * (-2)`, and they print so.
+    A sign with operators after it was kept apart from them by special
+    cases in the precedence code, which are gone. A sign must be followed
+    by a number (`--1` is "Found -- expecting a number").
+  - An operator after an indexer applies to the whole expression:
+    `name[0].family = 'x'` put the `=` on the `[0]`.
+  - A node ends where its first token does (a function was one token
+    late, at its `)`), and a group built for precedence keeps its
+    operator's place.
+  - More than 100 levels of nesting is "The expression is nested too
+    deeply (more than 100 levels)", and more than 1,000 operators in a
+    row is "The expression has too many operators in a row (more than
+    1000)" (MAX_OPERATOR_CHAIN). Checking, printing and evaluating a
+    chain recurse along it: 20,001 terms overflowed the stack, and
+    isValid() did not catch it.
+  - A backquoted name was never checked for (`startsWith('')`), so "Found
+    X expecting a token name" was never raised.
+  - "Path cannot be empty" carries its place (`Error @1, 1: ...`), and
+    parse() rejects trailing tokens before it checks the tree, as Java
+    does.
+- A sign is Java's 0 - x and 0 + x, through the operators below:
+  `-120.highBoundary(2)` is `-120.50`, `-1 is Integer` is true (it was
+  false: the result was a FHIR integer), and `+'a'` is an error, as in
+  Java (it gave `'a'`). Evaluating a parsed sign no longer changes the
+  tree: a second evaluation of the same `-1` failed with "Unsupported
+  unary operator".
+- The arithmetic operators `+ - * / div mod &` are org.hl7.fhir.core
+  7.0.10's (opPlus, opMinus, opTimes, opDivideBy, opDiv, opMod,
+  opConcatenate and the Quantity helpers they call):
+  - Every result is a System value, as Java's `.noExtensions()` makes
+    it: `(1 + 1) is Integer` and `('a' & 'b') is String` are true, and
+    `(1 + 1).type().namespace` is System (all were FHIR).
+  - Numbers are exact decimals with Java's scale (java.math.BigDecimal,
+    ported as JavaBigDecimal): `0.1 + 0.2` is 0.3 (was
+    0.30000000000000004), `1.0 + 1.00` is 2.00, `2.50 * 2` is 5.00,
+    `0.0000001 * 1.0` is 1.0E-7.
+  - Integers are 32-bit: `2147483647 + 1` and `46341 * 46341` are empty
+    (they gave 2147483648 and 2147488281), and `-2147483648 div -1` is
+    empty.
+  - `div` and `mod` truncate toward zero, the remainder taking the
+    dividend's sign: `-10 mod 3` is -1 (was 2), `-5.5 mod 0.7` is -0.6
+    (was 0.09999999999999964), and `-7.5 div 2` is the integer -3 (was a
+    decimal).
+  - Quantities add, subtract, multiply and divide as Java's do: a plain
+    number or a unit of '1' takes the other side's unit (`5 'mg' + 2` is
+    7 'mg', `2 * 5 'mg'` is 10 'mg', `5 '%' + 1` is 105 '%'); the same
+    dimension in different units goes to the finer one (`3 'm' + 3 'cm'`
+    is 303 'cm'); a calendar year and month go together (`1 year + 6
+    months` is 18 'months'), and a calendar keyword is kept (`4 days + 1
+    day` is 5 'days'); different dimensions are empty. All of these were
+    errors, or `5 'mg' - 2 'mg'` was empty.
+  - A time takes hours, minutes, seconds and milliseconds, wrapping at
+    midnight, as Java's timeAdd and TimeType.add do (`@T23:30 + 1 hour`
+    is 00:30:00; `@T10:00 + 1.5 seconds` is 10:00:01.500). It was an
+    error. Not Java's on a negative exact multiple: Java borrows one too
+    many and gives `@T10:00 - 60 minutes` as 08:60:00 and `@T00:00 - 24
+    hours` as 24:00:00, outside the range FHIRPath N1 4.1.6 gives a Time
+    (00:00:00.000 to 23:59:59.999); here they are 09:00:00 and 00:00:00.
+  - Quantities in Cel or [degF] add only to the same unit: `1 'Cel' + 1
+    'K'` is empty, as in Java, whose ucum refuses a unit with an offset
+    from zero. The ucum package converts a bare Cel through K so that
+    temperatures compare; without this check they added (275.15 K).
+  - Date and dateTime arithmetic keeps its rules from 0.15.14 and
+    0.15.15 (FHIRPath N1 where it differs from Java); its result is now a
+    System value.
+  - Division is not Java's. Java divides numbers, and a Quantity by a
+    number, in UCUM's Decimal, which keeps the operands' significant
+    figures: `1 / 3` is 0.3, `1.2 / 1.8` is 0.67, `5 'mg' / 3` is 2 'mg'.
+    FHIRPath N1 4.1.4, verbatim: "The Decimal type represents real values
+    in the range (-10^28+1)/10^8 to (10^28-1)/10^8 with a step size of
+    10-8 ... must provide at least the range and precision defined here."
+    A double (as before) cannot hold that range to 10^-8 either
+    (`100000000000.00000001 / 1` lost its last digit). Here the quotient is
+    exact decimal division rounded half-even to 34 significant digits
+    (java.math.BigDecimal.divide with MathContext.DECIMAL128, checked
+    against it on 1,400 pairs), written without an exponent: `1 / 3` is
+    0.3333333333333333333333333333333333, `10 / 4` is 2.5, `0.00000001 / 3`
+    is 0.000000003333333333333333333333333333333333. A Quantity divided by
+    a Quantity goes through UCUM, as before and as in Java.
+  - Measured: 159 expressions give what validator_cli's FHIRPathEngine
+    gives, value, type and System flag alike (test/arithmetic_test.dart);
+    150 of them failed before. Not the same as Java, known: messages are
+    the worker's (with this package's default worker, the message key);
+    the ucum package's decimals carry more or fewer places than Java's
+    (`6 'mg' / 2 'mg'` is 3.00, Java 3.0; `5 'mg' / 1 'g'` is 0.005, Java
+    0.0050; `5 / 2 'mg'` is 2500.00, Java 2500.00000), and its error text
+    differs (`5 'mg' * 2 'foo'`);
+    `abs()` of an integer is an integer here and a decimal in Java;
+    string results are not checked against an execution limit (Java's
+    ExecutionLimits are not ported).
+- A quantity literal is a System.Quantity whose unit is its UCUM code
+  or calendar word (`5 'mg'` has unit mg; it had none).
+- A wrong parameter count is reported where the function starts, as
+  Java's checkParamCount does (it was the lexer's place after the `)`),
+  and a choice of two counts says "requires 0 or 1 parameters".
+- Constants print as 7.0.10's ExpressionNode.toString prints them: a
+  quantity with its unit (`5 'mg'`, was `5 'null'`) and with no unit
+  when it has none (`5 ''` is `5`, was `5 ''`), and a string escaped as
+  FHIRPath writes it (`'a\'b'`, was `'a'b'`).
+- A quantity's unit reads its escapes as a string does: after an escape
+  it moved on by one character too few, so `1 'a\'b'` had the unit a''b
+  and `1 'a\\b'` was "Unknown FHIRPath character escape \b". A delimited
+  identifier reads them the same way: `\u` was read in base 32, so
+  ``Patient.`\u006eame` `` found nothing. Strings, units and delimited
+  identifiers all follow FHIRPath N1 4.1.2: the listed escapes, and a
+  backslash before anything else is dropped (`'\p'` is p, `'\u005'` is
+  u005). Java throws "Unknown FHIRPath character escape" and "Invalid
+  FHIRPath unicode escape" for those.
+- FHIRLexerException.toString no longer adds the place to a message
+  that already starts with it ("Error @1, 3: Found -- expecting a number
+  (@char 3)").
+- PathEngineException.rep and PathEngineError.rep write a place as
+  7.0.10's PathEngineException does: `(@line 2 char 2)`, with no comma.
+  With no place, Java adds the expression only when there is none to add
+  (Utilities.noString): a message with an expression and no place ends
+  with nothing more (it ended with `(@~expression)`).
+- Measured against the validator_cli 7.0.2 jar (built on core 7.0.10):
+  its own FHIRPathEngine.parse on 73 expressions, dumping each node's
+  kind, start, end and operator place and the printed tree, gives the
+  same as ours on all 73. Also measured through fhir_validation's slicing
+  discriminators, whose errors carry these places and texts.
+- Not changed: `union()`, `combine()` and `join()` take the parameter
+  counts they did; Java's `union` and `combine` require one and its
+  `join` takes none or one. `coalesce()` is not a function here; Java
+  has it.
+
 ## 0.15.15
 
 - `toDate()` and `convertsToDate()` as FHIRPath N1 5.5.4 and HL7's
