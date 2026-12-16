@@ -120,6 +120,10 @@ class FHIRPathEngine {
   /// the stack.
   static const int maxOperatorChain = 1000;
 
+  /// Java's Integer.MAX_VALUE: the parameter limit of a function that takes
+  /// any number of parameters, such as coalesce().
+  static const int _javaMaxInt = 2147483647;
+
   /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.parseExpression, as written:
   /// where each node starts and ends, how a sign is read, the operators
   /// and their precedence, and the limits on nesting and on operators in a
@@ -701,6 +705,13 @@ class FHIRPathEngine {
         return anything(focus.collectionStatus);
       case FpFunction.Sort:
         return TypeDetails(CollectionStatus.ordered, focus.getTypes().toList());
+      case FpFunction.Coalesce:
+        // FHIRPath 3.0 coalesce(value : collection, ...): any collection, so
+        // the type is the union of the parameters' types (Java
+        // evaluateFunctionType, case Coalesce).
+        final types = TypeDetails(null);
+        paramTypes.forEach(types.update);
+        return types;
       case FpFunction.All:
         return TypeDetails(
           CollectionStatus.singleton,
@@ -1826,6 +1837,10 @@ class FHIRPathEngine {
         return checkParamCountBoundary(lexer, location, exp, 1, 2);
       case FpFunction.Sort:
         return checkParamCountBoundary(lexer, location, exp, 0, 10);
+      case FpFunction.Coalesce:
+        // FHIRPath 3.0: one or more parameters, no upper bound (Java
+        // checkParamCount(..., 1, Integer.MAX_VALUE)).
+        return checkParamCountBoundary(lexer, location, exp, 1, _javaMaxInt);
       case FpFunction.Item:
         return checkParamCount(lexer, location, exp, 1);
       case FpFunction.As:
