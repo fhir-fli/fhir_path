@@ -1,0 +1,955 @@
+// ignore_for_file: public_member_api_docs
+
+import 'dart:typed_data';
+
+import 'package:fhir_node/fhir_node.dart';
+import 'package:fhir_path/src/internal.dart';
+import 'package:ucum/ucum.dart';
+
+/// The arithmetic operators `+ - * / div mod &` as org.hl7.fhir.core
+/// 7.0.10's FHIRPathEngine does them (opPlus, opMinus, opTimes,
+/// opDivideBy, opDiv, opMod, opConcatenate, and the Quantity helpers they
+/// call). Numbers are exact decimals with Java's scale (java.math.BigDecimal,
+/// here [JavaBigDecimal]); `/` divides in UCUM's Decimal as Java does; every
+/// result is a System value (Java's `.noExtensions()`); integers are 32-bit,
+/// and a result outside that range is empty.
+///
+/// Read against the validator_cli jar that HL7's validator suite results
+/// come from (its manifest lists org.hl7.fhir.core 7.0.10), source tag
+/// 7.0.10.
+class FhirPathArithmetic {
+  FhirPathArithmetic(this.fpContext, this.utilities);
+
+  final FhirPathContext fpContext;
+  final FhirPathUtilities utilities;
+
+  static const String ucum = 'http://unitsofmeasure.org';
+
+  /// MAX_DECIMAL_SIZE: a number with this many digits, or this scale, is
+  /// not calculated with.
+  static const int maxDecimalSize = 1000;
+
+  /// MAX_DATE_ARITHMETIC: 1E15, the most a date or time is moved by.
+  static final JavaBigDecimal maxDateArithmetic =
+      JavaBigDecimal(BigInt.from(10).pow(15), 0);
+
+  IFhirValueFactory get _factory => fpContext.factory;
+
+  // ---------------------------------------------------------------------
+  // Types, as Java's Base.hasType reads them: the fhirType, any case, or
+  // `FHIR.x` / `CDA.x`.
+
+  static bool hasType(FhirNode node, List<String> names) {
+    final t = node.fhirType;
+    for (final n in names) {
+      if (n.toLowerCase() == t.toLowerCase()) return true;
+      final parts = n.split('.');
+      if (parts.length == 2 &&
+          (parts[0] == 'FHIR' || parts[0] == 'CDA') &&
+          parts[1].toLowerCase() == t.toLowerCase()) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// isQuantityValue: a Quantity or one of its specialisations.
+  static bool isQuantityValue(FhirNode b) => hasType(b, const [
+        'Quantity',
+        'Age',
+        'Duration',
+        'Distance',
+        'Count',
+        'SimpleQuantity',
+        'MoneyQuantity',
+      ]);
+
+  /// Base.isDateTime(): a date, dateTime or instant.
+  bool _isDateTime(FhirNode b) => utilities.isDateTimeNode(b);
+
+  // ---------------------------------------------------------------------
+  // Sizes.
+
+  /// inIntRange: inside Java's 32-bit int.
+  static bool inIntRange(BigInt v) =>
+      v >= BigInt.from(-2147483648) && v <= BigInt.from(2147483647);
+
+  /// isNormalSizeDecimal(BigDecimal).
+  static bool isNormalSizeDecimal(JavaBigDecimal? value) =>
+      value == null ||
+      (value.precision < maxDecimalSize && value.scale.abs() < maxDecimalSize);
+
+  /// isNormalSizeDecimal(String): too long, or not a number (which whatever
+  /// handles it reports), as Java reads it.
+  static bool isNormalSizeDecimalText(String? s) {
+    if (s == null) return true;
+    if (s.length > maxDecimalSize + 20) return false;
+    final d = JavaBigDecimal.tryParse(s);
+    if (d == null) return true;
+    return isNormalSizeDecimal(d);
+  }
+
+  // ---------------------------------------------------------------------
+  // Quantities.
+
+  /// makeQuantity: a Quantity node's parts.
+  ArithmeticQuantity? makeQuantity(FhirNode? base) {
+    if (base == null || !isQuantityValue(base)) return null;
+    String? part(String name) => base.getChildByName(name)?.primitiveValue;
+    return ArithmeticQuantity(
+      value: JavaBigDecimal.tryParse(part('value')),
+      unit: part('unit'),
+      system: part('system'),
+      code: part('code'),
+    );
+  }
+
+  /// isQuantityArithmetic: a Quantity on at least one side, and a Quantity
+  /// or a number on each.
+  static bool isQuantityArithmetic(FhirNode l, FhirNode r) =>
+      (isQuantityValue(l) || isQuantityValue(r)) &&
+      (isQuantityValue(l) || hasType(l, const ['integer', 'decimal'])) &&
+      (isQuantityValue(r) || hasType(r, const ['integer', 'decimal']));
+
+  /// asArithmeticQuantity: a Quantity, or a number as that many of UCUM
+  /// '1'.
+  ArithmeticQuantity? asArithmeticQuantity(FhirNode b) {
+    if (isQuantityValue(b)) return makeQuantity(b);
+    if (!isNormalSizeDecimalText(b.primitiveValue)) return null;
+    final v = JavaBigDecimal.tryParse(b.primitiveValue);
+    if (v == null) return null;
+    return ArithmeticQuantity(value: v, system: ucum, code: '1');
+  }
+
+  /// isPlastic: no unit at all, or the unit '1'.
+  static bool isPlastic(ArithmeticQuantity q) =>
+      (!q.hasCode && !q.hasUnit) ||
+      (q.code == '1' && (!q.hasSystem || q.system == ucum));
+
+  /// hasNoDimension: a UCUM unit whose canonical form is dimensionless.
+  bool hasNoDimension(ArithmeticQuantity q) {
+    if (!q.hasCode || q.system != ucum) return false;
+    try {
+      final units = fpContext.worker.ucumService.getCanonicalUnits(q.code!);
+      return units.isEmpty || units == '1';
+    } on UcumException {
+      return false;
+    }
+  }
+
+  /// systemUnit: the UCUM code, or the unit it has.
+  static String? systemUnit(ArithmeticQuantity q) {
+    if (q.hasCode && (!q.hasSystem || q.system == ucum)) return q.code;
+    return q.unit;
+  }
+
+  /// systemQuantity: a System.Quantity of [value] in [unitOf]'s unit;
+  /// [unit] replaces the unit when given (a calendar keyword kept).
+  FhirNode systemQuantity(
+    JavaBigDecimal value,
+    ArithmeticQuantity unitOf, {
+    String? unit,
+  }) {
+    return makeSystemQuantity(
+      value: value.toString(),
+      unit: unit ?? systemUnit(unitOf),
+      system: unitOf.system,
+      code: unitOf.code,
+    );
+  }
+
+  /// A System.Quantity node; a part that is null or empty is left out
+  /// (Java's hasX reads an empty string as absent).
+  FhirNode makeSystemQuantity({
+    required String value,
+    String? unit,
+    String? system,
+    String? code,
+  }) {
+    String? present(String? s) => s == null || s.isEmpty ? null : s;
+    final q = _factory.quantity(
+      unit: present(unit),
+      system: present(system),
+      code: present(code),
+      disallowExtensions: true,
+    );
+    return _factory.quantityWithValueString(q, value);
+  }
+
+  static const _calendarWords = [
+    'year',
+    'years',
+    'month',
+    'months',
+    'week',
+    'weeks',
+    'day',
+    'days',
+    'hour',
+    'hours',
+    'minute',
+    'minutes',
+    'second',
+    'seconds',
+    'millisecond',
+    'milliseconds',
+  ];
+
+  /// calendarKeyword: the calendar duration keyword the Quantity was
+  /// written with, plural, or null.
+  static String? calendarKeyword(ArithmeticQuantity q) {
+    if (!q.hasUnit || !_calendarWords.contains(q.unit)) return null;
+    final unit = q.unit!;
+    final keyword = unit.endsWith('s') ? unit : '${unit}s';
+    if (q.hasCode) {
+      if (q.hasSystem && q.system != ucum) return null;
+      final ucumCode = switch (keyword) {
+        'weeks' => 'wk',
+        'days' => 'd',
+        'hours' => 'h',
+        'minutes' => 'min',
+        'seconds' => 's',
+        'milliseconds' => 'ms',
+        _ => null,
+      };
+      if (q.code != ucumCode) return null;
+    }
+    return keyword;
+  }
+
+  /// calendarYearOrMonth: "year" or "month" for a calendar year or month
+  /// (no code), or null.
+  static String? calendarYearOrMonth(ArithmeticQuantity q) {
+    if (q.hasCode || !q.hasUnit) return null;
+    if (q.unit == 'year' || q.unit == 'years') return 'year';
+    if (q.unit == 'month' || q.unit == 'months') return 'month';
+    return null;
+  }
+
+  static String? _calendarUnit(String? unit) {
+    const plural = [
+      'years',
+      'months',
+      'weeks',
+      'days',
+      'hours',
+      'minutes',
+      'seconds',
+      'milliseconds',
+    ];
+    if (unit != null && plural.contains(unit)) {
+      return unit.substring(0, unit.length - 1);
+    }
+    return unit;
+  }
+
+  /// sameUnit: with a code on either side the codes decide; otherwise the
+  /// units, singular and plural alike.
+  static bool sameUnit(ArithmeticQuantity left, ArithmeticQuantity right) {
+    if (left.hasCode || right.hasCode) {
+      return left.hasCode && right.hasCode && left.code == right.code;
+    }
+    final lu = _calendarUnit(left.unit);
+    final ru = _calendarUnit(right.unit);
+    return lu == null ? ru == null : lu == ru;
+  }
+
+  /// tidyConversion: trailing zeros a conversion adds are dropped.
+  static JavaBigDecimal tidyConversion(JavaBigDecimal value) =>
+      value.stripTrailingZeros().setScaleZero();
+
+  UcumDecimal _ucumDecimal(JavaBigDecimal v) =>
+      UcumDecimal.fromString(v.toPlainString());
+
+  /// new BigDecimal(decimal.asDecimal()).
+  static JavaBigDecimal? _fromUcum(UcumDecimal d) =>
+      JavaBigDecimal.tryParse(d.asUcumDecimal());
+
+  /// addQuantities: left + right, or left - right ([subtract]).
+  FhirNode? addQuantities(
+    ArithmeticQuantity left,
+    ArithmeticQuantity right,
+    bool subtract,
+  ) {
+    if (left.value == null ||
+        right.value == null ||
+        !isNormalSizeDecimal(left.value) ||
+        !isNormalSizeDecimal(right.value)) {
+      return null;
+    }
+    final rv = subtract ? right.value!.negate() : right.value!;
+    var l = left;
+    var r = right;
+    if (isPlastic(l)) {
+      l = ArithmeticQuantity(value: l.value, system: ucum, code: '1');
+    }
+    if (isPlastic(r)) {
+      r = ArithmeticQuantity(value: r.value, system: ucum, code: '1');
+    }
+    if (isPlastic(l) != isPlastic(r) && !hasNoDimension(isPlastic(l) ? r : l)) {
+      return systemQuantity(l.value!.add(rv), isPlastic(l) ? r : l);
+    }
+    if (sameUnit(l, r)) {
+      final lk = calendarKeyword(l);
+      final keep = lk != null && lk == calendarKeyword(r);
+      return systemQuantity(l.value!.add(rv), l, unit: keep ? lk : null);
+    }
+    final lc = calendarYearOrMonth(l);
+    final rc = calendarYearOrMonth(r);
+    if (lc != null || rc != null) {
+      if (lc == null || rc == null) return null;
+      final twelve = JavaBigDecimal.fromInt(12);
+      return lc == 'month'
+          ? systemQuantity(l.value!.add(rv.multiply(twelve)), l)
+          : systemQuantity(l.value!.multiply(twelve).add(rv), r);
+    }
+    if (!l.hasCode || !r.hasCode || l.system != ucum || r.system != ucum) {
+      return null;
+    }
+    try {
+      final service = fpContext.worker.ucumService;
+      final lu = service
+          .getCanonicalForm(Pair(value: UcumDecimal.fromInt(1), unit: l.code!));
+      final ru = service
+          .getCanonicalForm(Pair(value: UcumDecimal.fromInt(1), unit: r.code!));
+      if (lu.unit != ru.unit) return null; // different dimensions
+      final c = lu.value.comparesTo(ru.value);
+      if (c == 0) {
+        return systemQuantity(l.value!.add(rv), isPlastic(l) ? r : l);
+      }
+      if (c < 0) {
+        final converted =
+            _fromUcum(service.convert(_ucumDecimal(rv), r.code!, l.code!));
+        if (converted == null) return null;
+        return systemQuantity(l.value!.add(tidyConversion(converted)), l);
+      } else {
+        final converted = _fromUcum(
+          service.convert(_ucumDecimal(l.value!), l.code!, r.code!),
+        );
+        if (converted == null) return null;
+        return systemQuantity(tidyConversion(converted).add(rv), r);
+      }
+    } on UcumException {
+      return null; // a unit that isn't valid
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// scaleQuantity: q x n or q / n, in q's own unit; null for a divisor of
+  /// 0.
+  FhirNode? scaleQuantity(
+    ArithmeticQuantity q,
+    JavaBigDecimal by,
+    bool divide,
+  ) {
+    try {
+      JavaBigDecimal? r;
+      if (divide) {
+        // Not Java's: see the numeric branch of [divideBy]. Java divides in
+        // UCUM's Decimal (5 'mg' / 3 is 2 'mg'); FHIRPath N1 4.1.4 asks for
+        // at least 8 decimal places, so the quotient keeps a double's
+        // digits (1.6666666666666667 'mg').
+        final d = double.parse(by.toString());
+        if (d == 0) return null;
+        final quotient = double.parse(q.value!.toString()) / d;
+        if (!quotient.isFinite) return null;
+        r = JavaBigDecimal.tryParse(quotient.toString());
+      } else {
+        r = _fromUcum(_ucumDecimal(q.value!).multiply(_ucumDecimal(by)));
+      }
+      if (r == null) return null;
+      return systemQuantity(r, q, unit: calendarKeyword(q));
+    } on UcumException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// qtyToPair: a UCUM Quantity as a UCUM pair.
+  Pair? qtyToPair(ArithmeticQuantity q) {
+    if (q.system != ucum || q.value == null) return null;
+    try {
+      return Pair(value: _ucumDecimal(q.value!), unit: q.code ?? '');
+    } on UcumException {
+      return null;
+    }
+  }
+
+  /// pairToQty: a UCUM pair as a System.Quantity; no code is '1'.
+  FhirNode pairToQty(Pair p) {
+    final code = p.unit.isEmpty ? '1' : p.unit;
+    final value = JavaBigDecimal.tryParse(p.value.toString());
+    return makeSystemQuantity(
+      value: value?.toString() ?? p.value.toString(),
+      unit: code,
+      system: ucum,
+      code: code,
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // The operators. The checks before the arithmetic are Java's, in its
+  // order.
+
+  void _checkSingle(
+    List<FhirNode> side,
+    ExpressionNode expr,
+    String op,
+    bool left,
+  ) {
+    if (side.length > 1) {
+      throw fpContext.makeExceptionPlural(
+        side.length,
+        expr,
+        left ? 'FHIRPATH_LEFT_VALUE' : 'FHIRPATH_RIGHT_VALUE',
+        [op],
+      );
+    }
+  }
+
+  Never _wrongType(ExpressionNode expr, String op, FhirNode n, bool left) =>
+      throw fpContext.makeException(
+        expr,
+        left
+            ? 'FHIRPATH_LEFT_VALUE_WRONG_TYPE'
+            : 'FHIRPATH_RIGHT_VALUE_WRONG_TYPE',
+        [op, n.fhirType],
+      );
+
+  Never _incompatible(ExpressionNode expr, String op, FhirNode l, FhirNode r) =>
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_OP_INCOMPATIBLE',
+        [op, l.fhirType, r.fhirType],
+      );
+
+  /// The right-hand check opPlus and opMinus share: a non-primitive right
+  /// side is only a Quantity added to a date, time or number or Quantity.
+  void _checkPlusMinusRight(
+    FhirNode l,
+    FhirNode r,
+    ExpressionNode expr,
+    String op,
+  ) {
+    if (!r.isPrimitive &&
+        !((_isDateTime(l) ||
+                hasType(l, const ['date', 'dateTime', 'instant', 'time']) ||
+                hasType(l, const ['integer', 'decimal']) ||
+                hasType(l, const ['Quantity'])) &&
+            hasType(r, const ['Quantity']))) {
+      _wrongType(expr, op, r, false);
+    }
+  }
+
+  FhirNode _systemInteger(BigInt v) => _factory.integer(v.toInt());
+
+  FhirNode _systemDecimal(JavaBigDecimal v) =>
+      _factory.decimalFromString(v.toString());
+
+  JavaBigDecimal? _number(FhirNode n) =>
+      JavaBigDecimal.tryParse(n.primitiveValue);
+
+  /// opPlus.
+  List<FhirNode> plus(
+    List<FhirNode> left,
+    List<FhirNode> right,
+    ExpressionNode expr,
+  ) {
+    if (left.isEmpty || right.isEmpty) return [];
+    _checkSingle(left, expr, '+', true);
+    if (!left.first.isPrimitive && !isQuantityValue(left.first)) {
+      _wrongType(expr, '+', left.first, true);
+    }
+    _checkSingle(right, expr, '+', false);
+    final l = left.first;
+    final r = right.first;
+    _checkPlusMinusRight(l, r, expr, '+');
+
+    final result = <FhirNode>[];
+    if (isQuantityArithmetic(l, r)) {
+      final lq = asArithmeticQuantity(l);
+      final rq = asArithmeticQuantity(r);
+      if (lq != null && rq != null) {
+        final q = addQuantities(lq, rq, false);
+        if (q != null) result.add(q);
+      }
+    } else if (hasType(l, fpContext.FHIR_TYPES_STRING) &&
+        hasType(r, fpContext.FHIR_TYPES_STRING)) {
+      result.add(_factory.string('${l.primitiveValue}${r.primitiveValue}'));
+    } else if (hasType(l, const ['integer']) && hasType(r, const ['integer'])) {
+      final v =
+          BigInt.parse(l.primitiveValue!) + BigInt.parse(r.primitiveValue!);
+      if (inIntRange(v)) result.add(_systemInteger(v));
+    } else if (hasType(l, const ['decimal', 'integer']) &&
+        hasType(r, const ['decimal', 'integer'])) {
+      if (isNormalSizeDecimalText(l.primitiveValue) &&
+          isNormalSizeDecimalText(r.primitiveValue)) {
+        final a = _number(l);
+        final b = _number(r);
+        if (a != null && b != null) result.add(_systemDecimal(a.add(b)));
+      }
+    } else if ((hasType(l, const ['date']) ||
+            _isDateTime(l) ||
+            hasType(l, const ['dateTime', 'instant'])) &&
+        hasType(r, const ['Quantity'])) {
+      if (isNormalSizeDecimal(makeQuantity(r)?.value)) {
+        result.add(utilities.dateAdd(l, r, false, expr));
+      }
+    } else if (hasType(l, const ['time']) && hasType(r, const ['Quantity'])) {
+      final t = timeAdd(l, makeQuantity(r)!, false, expr);
+      if (t != null) result.add(t);
+    } else {
+      _incompatible(expr, '+', l, r);
+    }
+    return result;
+  }
+
+  /// opMinus.
+  List<FhirNode> minus(
+    List<FhirNode> left,
+    List<FhirNode> right,
+    ExpressionNode expr,
+  ) {
+    if (left.isEmpty || right.isEmpty) return [];
+    _checkSingle(left, expr, '-', true);
+    if (!left.first.isPrimitive && !hasType(left.first, const ['Quantity'])) {
+      _wrongType(expr, '-', left.first, true);
+    }
+    _checkSingle(right, expr, '-', false);
+    final l = left.first;
+    final r = right.first;
+    _checkPlusMinusRight(l, r, expr, '-');
+
+    final result = <FhirNode>[];
+    if (isQuantityArithmetic(l, r)) {
+      final lq = asArithmeticQuantity(l);
+      final rq = asArithmeticQuantity(r);
+      if (lq != null && rq != null) {
+        final q = addQuantities(lq, rq, true);
+        if (q != null) result.add(q);
+      }
+    } else if (hasType(l, const ['integer']) && hasType(r, const ['integer'])) {
+      final v =
+          BigInt.parse(l.primitiveValue!) - BigInt.parse(r.primitiveValue!);
+      if (inIntRange(v)) result.add(_systemInteger(v));
+    } else if (hasType(l, const ['decimal', 'integer']) &&
+        hasType(r, const ['decimal', 'integer'])) {
+      if (isNormalSizeDecimalText(l.primitiveValue) &&
+          isNormalSizeDecimalText(r.primitiveValue)) {
+        final a = _number(l);
+        final b = _number(r);
+        if (a != null && b != null) result.add(_systemDecimal(a.subtract(b)));
+      }
+    } else if ((hasType(l, const ['date']) ||
+            _isDateTime(l) ||
+            hasType(l, const ['dateTime', 'instant'])) &&
+        hasType(r, const ['Quantity'])) {
+      if (isNormalSizeDecimal(makeQuantity(r)?.value)) {
+        result.add(utilities.dateAdd(l, r, true, expr));
+      }
+    } else if (hasType(l, const ['time']) && hasType(r, const ['Quantity'])) {
+      final t = timeAdd(l, makeQuantity(r)!, true, expr);
+      if (t != null) result.add(t);
+    } else {
+      _incompatible(expr, '-', l, r);
+    }
+    return result;
+  }
+
+  /// opTimes.
+  List<FhirNode> times(
+    List<FhirNode> left,
+    List<FhirNode> right,
+    ExpressionNode expr,
+  ) {
+    if (left.isEmpty || right.isEmpty) return [];
+    _checkSingle(left, expr, '*', true);
+    if (!left.first.isPrimitive && !isQuantityValue(left.first)) {
+      _wrongType(expr, '*', left.first, true);
+    }
+    _checkSingle(right, expr, '*', false);
+    if (!right.first.isPrimitive && !isQuantityValue(right.first)) {
+      _wrongType(expr, '*', right.first, false);
+    }
+    final l = left.first;
+    final r = right.first;
+
+    final result = <FhirNode>[];
+    if (hasType(l, const ['integer']) && hasType(r, const ['integer'])) {
+      final v =
+          BigInt.parse(l.primitiveValue!) * BigInt.parse(r.primitiveValue!);
+      if (inIntRange(v)) result.add(_systemInteger(v));
+    } else if (hasType(l, const ['decimal', 'integer']) &&
+        hasType(r, const ['decimal', 'integer'])) {
+      if (isNormalSizeDecimalText(l.primitiveValue) &&
+          isNormalSizeDecimalText(r.primitiveValue)) {
+        final a = _number(l);
+        final b = _number(r);
+        if (a != null && b != null) result.add(_systemDecimal(a.multiply(b)));
+      }
+    } else if (isQuantityArithmetic(l, r) &&
+        asArithmeticQuantity(l) != null &&
+        asArithmeticQuantity(r) != null) {
+      final lq = asArithmeticQuantity(l)!;
+      final rq = asArithmeticQuantity(r)!;
+      if (!isNormalSizeDecimal(lq.value) || !isNormalSizeDecimal(rq.value)) {
+        return result;
+      }
+      if (isPlastic(lq) || isPlastic(rq)) {
+        // n * q: scaled, in q's unit
+        final lp = isPlastic(lq);
+        final q = scaleQuantity(lp ? rq : lq, (lp ? lq : rq).value!, false);
+        if (q != null) result.add(q);
+        return result;
+      }
+      final pl = qtyToPair(lq);
+      final pr = qtyToPair(rq);
+      try {
+        final p = fpContext.worker.ucumService.multiply(pl!, pr!);
+        result.add(pairToQty(p));
+      } on UcumException catch (e) {
+        throw PathEngineException(
+          e.toString(),
+          location: expr.opStart,
+          expression: expr.toString(),
+        );
+      }
+    } else {
+      _incompatible(expr, '*', l, r);
+    }
+    return result;
+  }
+
+  /// opDivideBy.
+  List<FhirNode> divideBy(
+    List<FhirNode> left,
+    List<FhirNode> right,
+    ExpressionNode expr,
+  ) {
+    if (left.isEmpty || right.isEmpty) return [];
+    _checkSingle(left, expr, '/', true);
+    if (!left.first.isPrimitive && !isQuantityValue(left.first)) {
+      _wrongType(expr, '/', left.first, true);
+    }
+    _checkSingle(right, expr, '/', false);
+    if (!right.first.isPrimitive && !isQuantityValue(right.first)) {
+      _wrongType(expr, '/', right.first, false);
+    }
+    final l = left.first;
+    final r = right.first;
+
+    final result = <FhirNode>[];
+    const numbers = ['integer', 'decimal', 'unsignedInt', 'positiveInt'];
+    if (hasType(l, numbers) && hasType(r, numbers)) {
+      if (!isNormalSizeDecimalText(l.primitiveValue) ||
+          !isNormalSizeDecimalText(r.primitiveValue)) {
+        return result;
+      }
+      // Not Java's here. Java divides in UCUM's Decimal, which keeps the
+      // significant figures of the operands: 1 / 3 is 0.3 and 1.2 / 1.8 is
+      // 0.67. FHIRPath N1 4.1.4 (hl7.org/fhirpath/N1, read 2026-12-15),
+      // verbatim: "The Decimal type represents real values ... with a step
+      // size of 10-8 ... Implementations ... must provide at least the
+      // range and precision defined here." So the quotient keeps a
+      // double's digits (1 / 3 is 0.3333333333333333), as before. HL7's
+      // official tests (tests-fhir-r4.xml testDivide1-7) pass either way.
+      final ln = utilities.nodeNum(l);
+      final rn = utilities.nodeNum(r);
+      if (ln != null && rn != null && rn != 0) {
+        final quotient = ln / rn;
+        if (quotient.isFinite) result.add(_factory.decimal(quotient));
+      }
+    } else if (isQuantityArithmetic(l, r) &&
+        asArithmeticQuantity(l) != null &&
+        asArithmeticQuantity(r) != null) {
+      final lq = asArithmeticQuantity(l)!;
+      final rq = asArithmeticQuantity(r)!;
+      if (!isNormalSizeDecimal(lq.value) || !isNormalSizeDecimal(rq.value)) {
+        return result;
+      }
+      if (isPlastic(rq)) {
+        // q / n: scaled, in q's unit
+        final q = scaleQuantity(lq, rq.value!, true);
+        if (q != null) result.add(q);
+        return result;
+      }
+      final pl = qtyToPair(lq);
+      final pr = qtyToPair(rq);
+      try {
+        final p = fpContext.worker.ucumService.divideBy(pl!, pr!);
+        result.add(pairToQty(p));
+      } on UcumException {
+        // just return nothing
+      } on FormatException {
+        // just return nothing
+      }
+    } else {
+      _incompatible(expr, '/', l, r);
+    }
+    return result;
+  }
+
+  /// opDiv: truncated division.
+  List<FhirNode> div(
+    List<FhirNode> left,
+    List<FhirNode> right,
+    ExpressionNode expr,
+  ) {
+    if (left.isEmpty || right.isEmpty) return [];
+    _checkSingle(left, expr, 'div', true);
+    if (!left.first.isPrimitive) _wrongType(expr, 'div', left.first, true);
+    _checkSingle(right, expr, 'div', false);
+    if (!right.first.isPrimitive) _wrongType(expr, 'div', right.first, false);
+    final l = left.first;
+    final r = right.first;
+
+    final result = <FhirNode>[];
+    if (hasType(l, const ['integer']) && hasType(r, const ['integer'])) {
+      final divisor = int.parse(r.primitiveValue!);
+      final dividend = int.parse(l.primitiveValue!);
+      // -2147483648 div -1 does not fit an int: no result
+      if (divisor != 0 && !(dividend == -2147483648 && divisor == -1)) {
+        result.add(_factory.integer(dividend ~/ divisor));
+      }
+    } else if (hasType(l, const ['decimal', 'integer']) &&
+        hasType(r, const ['decimal', 'integer'])) {
+      if (!isNormalSizeDecimalText(l.primitiveValue) ||
+          !isNormalSizeDecimalText(r.primitiveValue)) {
+        return result;
+      }
+      final d1 = _number(l);
+      final d2 = _number(r);
+      if (d1 != null && d2 != null && d2.signum != 0) {
+        // truncated toward zero; a quotient too big for an int: nothing
+        final q = d1.divideToIntegralValue(d2).intValueExact();
+        if (q != null) result.add(_factory.integer(q));
+      }
+    } else {
+      _incompatible(expr, 'div', l, r);
+    }
+    return result;
+  }
+
+  /// opMod: the remainder of truncated division, with the dividend's sign.
+  List<FhirNode> mod(
+    List<FhirNode> left,
+    List<FhirNode> right,
+    ExpressionNode expr,
+  ) {
+    if (left.isEmpty || right.isEmpty) return [];
+    _checkSingle(left, expr, 'mod', true);
+    if (!left.first.isPrimitive) _wrongType(expr, 'mod', left.first, true);
+    _checkSingle(right, expr, 'mod', false);
+    if (!right.first.isPrimitive) _wrongType(expr, 'mod', right.first, false);
+    final l = left.first;
+    final r = right.first;
+
+    final result = <FhirNode>[];
+    if (hasType(l, const ['integer']) && hasType(r, const ['integer'])) {
+      final modulus = int.parse(r.primitiveValue!);
+      if (modulus != 0) {
+        // Java's %: the sign of the dividend
+        final dividend = int.parse(l.primitiveValue!);
+        result.add(_factory.integer(dividend.remainder(modulus)));
+      }
+    } else if (hasType(l, const ['decimal', 'integer']) &&
+        hasType(r, const ['decimal', 'integer'])) {
+      if (!isNormalSizeDecimalText(l.primitiveValue) ||
+          !isNormalSizeDecimalText(r.primitiveValue)) {
+        return result;
+      }
+      final d1 = _number(l);
+      final d2 = _number(r);
+      if (d1 != null && d2 != null && d2.signum != 0) {
+        result.add(_systemDecimal(d1.remainder(d2)));
+      }
+    } else {
+      _incompatible(expr, 'mod', l, r);
+    }
+    return result;
+  }
+
+  /// opConcatenate: `&`, an empty side read as ''.
+  List<FhirNode> concatenate(
+    List<FhirNode> left,
+    List<FhirNode> right,
+    ExpressionNode expr,
+  ) {
+    _checkSingle(left, expr, '&', true);
+    if (left.isNotEmpty && !hasType(left.first, fpContext.FHIR_TYPES_STRING)) {
+      _wrongType(expr, '&', left.first, true);
+    }
+    _checkSingle(right, expr, '&', false);
+    if (right.isNotEmpty &&
+        !hasType(right.first, fpContext.FHIR_TYPES_STRING)) {
+      _wrongType(expr, '&', right.first, false);
+    }
+    final l = left.isEmpty ? '' : (left.first.primitiveValue ?? '');
+    final r = right.isEmpty ? '' : (right.first.primitiveValue ?? '');
+    return [_factory.string('$l$r')];
+  }
+
+  // ---------------------------------------------------------------------
+  // Time arithmetic: FHIRPathEngine.timeAdd and the TimeType.add it calls.
+
+  /// timeAdd: a time moved by hours, minutes, seconds or milliseconds;
+  /// empty when the amount is too big.
+  FhirNode? timeAdd(
+    FhirNode d,
+    ArithmeticQuantity q,
+    bool negate,
+    ExpressionNode holder,
+  ) {
+    var time = d.primitiveValue ?? '';
+    final amount = q.value ?? JavaBigDecimal(BigInt.zero, 0);
+    if (amount.abs().compareTo(maxDateArithmetic) > 0) return null;
+    final whole = amount.integerPart;
+    final value = negate ? -whole : whole;
+    final unit = q.hasCode ? q.code : q.unit;
+    switch (unit) {
+      case 'hours' || 'hour' || 'h':
+        if (!inIntRange(value)) return null;
+        time = _timeTypeAdd(time, _Field.hour, value.toInt());
+      case 'minutes' || 'minute' || 'min':
+        if (!inIntRange(value)) return null;
+        time = _timeTypeAdd(time, _Field.minute, value.toInt());
+      case 'seconds' || 'second' || 's':
+        if (!inIntRange(value)) return null;
+        time = _timeTypeAdd(time, _Field.second, value.toInt());
+        // the fraction, in milliseconds, as Java's double arithmetic gives it
+        final asDouble = double.parse(amount.toString());
+        final decValue = (negate ? 0 - asDouble : asDouble) - value.toDouble();
+        final ms = (decValue * 1000).truncate();
+        if (ms != 0) time = _timeTypeAdd(time, _Field.millisecond, ms);
+      case 'milliseconds' || 'millisecond' || 'ms':
+        if (!inIntRange(value)) return null;
+        time = _timeTypeAdd(time, _Field.millisecond, value.toInt());
+      default:
+        throw PathEngineException(
+          'Error in date arithmetic: unrecognized time unit ${q.code}',
+          location: holder.opStart,
+          expression: holder.toString(),
+        );
+    }
+    return _factory.time(time);
+  }
+
+  static final Float32List _f = Float32List(1);
+
+  /// Java float arithmetic: the nearest float.
+  static double _float(double v) {
+    _f[0] = v;
+    return _f[0];
+  }
+
+  /// Utilities.isInteger: an optional '-' and digits.
+  static bool _isInteger(String s) => RegExp(r'^-?\d+$').hasMatch(s);
+
+  /// TimeType.add(field, value) on the time text [s]: hour, minute and
+  /// second (a float) read from their places, the field moved, carried
+  /// into the next field up, the hour wrapped at 24, and written
+  /// `HH:mm:ss`, or `HH:mm:ss.SSS` when the time has milliseconds or
+  /// milliseconds were added.
+  static String _timeTypeAdd(String s, _Field field, int value) {
+    var hour = s.length < 2
+        ? 0
+        : (_isInteger(s.substring(0, 2)) ? int.parse(s.substring(0, 2)) : 0);
+    var minute = s.length < 5
+        ? 0
+        : (_isInteger(s.substring(3, 5)) ? int.parse(s.substring(3, 5)) : 0);
+    var second = 0.0;
+    if (s.length >= 8) {
+      final rest = s.substring(6);
+      second = RegExp(r'^-?\d+(\.\d+)?$').hasMatch(rest)
+          ? _float(double.parse(rest))
+          : 0.0;
+    }
+    var milli = s.length > 9;
+    switch (field) {
+      case _Field.hour:
+        hour += value;
+      case _Field.minute:
+        minute += value;
+      case _Field.second:
+        second = _float(second + _float(value.toDouble()));
+      case _Field.millisecond:
+        second = _float(second + _float(_float(value.toDouble()) / 1000.0));
+        milli = true;
+    }
+    // Java's int and float division and remainder truncate toward zero.
+    if (second >= 60) {
+      minute += second.truncate() ~/ 60;
+      second = _float(second.remainder(60));
+    } else if (second < 0) {
+      minute += second.truncate() ~/ 60 - 1;
+      second = _float(60 + _float(second.remainder(60)));
+    }
+    if (minute >= 60) {
+      hour += minute ~/ 60;
+      minute = minute.remainder(60);
+    } else if (minute < 0) {
+      hour += minute ~/ 60 - 1;
+      minute = 60 + minute.remainder(60);
+    }
+    if (hour >= 24) {
+      hour = hour.remainder(24);
+    } else if (hour < 0) {
+      hour = 24 + hour.remainder(24);
+    }
+    String two(int n) => n.toString().padLeft(2, '0');
+    if (milli) {
+      return '${two(hour)}:${two(minute)}:${_format063(second)}';
+    }
+    return '${two(hour)}:${two(minute)}:${two(second.truncate())}';
+  }
+
+  /// String.format("%06.3f", float): the float's shortest decimal digits,
+  /// rounded half up to three places, padded to six characters.
+  static String _format063(double value) {
+    final digits = JavaBigDecimal.tryParse(_javaDoubleText(value))!;
+    final rounded = _roundHalfUp(digits, 3);
+    return rounded.toPlainString().padLeft(6, '0');
+  }
+
+  /// The shortest decimal text of a double (Dart's toString), without an
+  /// exponent Dart writes for small values.
+  static String _javaDoubleText(double v) {
+    final t = v.toString();
+    if (!t.contains('e')) return t;
+    final d = JavaBigDecimal.tryParse(t)!;
+    return d.toPlainString();
+  }
+
+  static JavaBigDecimal _roundHalfUp(JavaBigDecimal v, int places) {
+    if (v.scale <= places) {
+      return JavaBigDecimal(
+        v.unscaled * BigInt.from(10).pow(places - v.scale),
+        places,
+      );
+    }
+    final drop = BigInt.from(10).pow(v.scale - places);
+    var q = v.unscaled.abs() ~/ drop;
+    final rem = v.unscaled.abs() % drop;
+    if (rem * BigInt.two >= drop) q += BigInt.one;
+    return JavaBigDecimal(v.unscaled.isNegative ? -q : q, places);
+  }
+}
+
+enum _Field { hour, minute, second, millisecond }
+
+/// The parts of a Quantity that the arithmetic reads (Java's Quantity
+/// with hasValue/hasUnit/hasSystem/hasCode: an empty string is absent).
+class ArithmeticQuantity {
+  ArithmeticQuantity({this.value, this.unit, this.system, this.code});
+
+  final JavaBigDecimal? value;
+  final String? unit;
+  final String? system;
+  final String? code;
+
+  bool get hasUnit => unit != null && unit!.isNotEmpty;
+  bool get hasSystem => system != null && system!.isNotEmpty;
+  bool get hasCode => code != null && code!.isNotEmpty;
+}

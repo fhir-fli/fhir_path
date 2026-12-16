@@ -127,14 +127,25 @@ class ExpressionNode {
           final s = (constant!.primitiveValue ?? '').escapeFhirPathString();
           b.write("'$s'");
         } else if (constant?.fhirType == 'Quantity') {
+          // As Java: the value's plain text, then the unit, or the code,
+          // when either has text (hasUnit/hasCode read '' as absent).
           final q = constant!;
-          final unit = q.getChildByName('unit')?.primitiveValue;
-          final code = q.getChildByName('code')?.primitiveValue;
-          b.write(q.getChildByName('value')?.primitiveValue ?? '');
-          if (unit != null || code != null) {
+          String? present(String name) {
+            final v = q.getChildByName(name)?.primitiveValue;
+            return v == null || v.isEmpty ? null : v;
+          }
+
+          final value = present('value');
+          final unit = present('unit') ?? present('code');
+          b.write(
+            value == null
+                ? ''
+                : (JavaBigDecimal.tryParse(value)?.toPlainString() ?? value),
+          );
+          if (unit != null) {
             b
               ..write(" '")
-              ..write((unit ?? code)!.escapeFhirPathString())
+              ..write(unit.escapeFhirPathString())
               ..write("'");
           }
         } else if (constant?.primitiveValue != null) {

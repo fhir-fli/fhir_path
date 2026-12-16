@@ -1128,7 +1128,12 @@ Future<void> testNoArgFxns() async {
       node = testEngine.parse("(-5.5 'mg').abs() // 5.5 'mg'");
       expect(
         (await testEngine.evaluate(patient3, node)).first.toR4Json(),
-        {'value': 5.5, 'system': 'http://unitsofmeasure.org', 'code': 'mg'},
+        {
+          'value': 5.5,
+          'unit': 'mg',
+          'system': 'http://unitsofmeasure.org',
+          'code': 'mg',
+        },
       );
     });
     test('ceiling', () async {

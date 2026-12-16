@@ -114,12 +114,16 @@ class FHIRPathEngine {
   /// expression overflows the stack.
   static const int maxParseDepth = 100;
 
+  /// The most operators in a row: org.hl7.fhir.core 7.0.10
+  /// FHIRPathEngine.MAX_OPERATOR_CHAIN. ExpressionNode.check, toString and
+  /// evaluation recurse along a chain, so without it 20,001 terms overflow
+  /// the stack.
+  static const int maxOperatorChain = 1000;
+
   /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.parseExpression, as written:
-  /// where each node starts and ends, how a sign is read, and the
-  /// operators and their precedence. Java also stops a chain at 1,000
-  /// operators (MAX_OPERATOR_CHAIN), because its checking and evaluation
-  /// recurse along the chain; ours walk it in a loop, and FHIRPath sets no
-  /// limit, so that limit is not ported.
+  /// where each node starts and ends, how a sign is read, the operators
+  /// and their precedence, and the limits on nesting and on operators in a
+  /// row.
   ExpressionNode _parseExpression(
     FHIRLexer lexer,
     bool proximal,
@@ -207,10 +211,13 @@ class FHIRPathEngine {
           result.end = lexer.currentLocation.copy();
           ucum = lexer.readConstant('units');
         }
-        result.constant = fpContext.factory.quantityLiteral(
-          value: result.constant?.primitiveValue,
-          unit: unit,
-          ucumCode: ucum,
+        // A quantity literal is a System.Quantity; its unit is the calendar
+        // word, or the UCUM code (core 7.0.10 parseExpression).
+        result.constant = operations.arithmetic.makeSystemQuantity(
+          value: result.constant?.primitiveValue ?? '',
+          unit: unit ?? ucum,
+          system: ucum == null ? null : 'http://unitsofmeasure.org',
+          code: ucum,
         );
       }
     } else if (lexer.current == '(') {
@@ -313,7 +320,18 @@ class FHIRPathEngine {
       // The operators apply to the whole expression so far, not to an
       // indexer on it (name[0].family = 'x').
       focus = result;
+      var operators = 0;
       while (lexer.isOp()) {
+        if (++operators > maxOperatorChain) {
+          // A chain of operators is parsed in a loop, not nested, so
+          // maxParseDepth does not limit it; checking, printing and
+          // evaluating it recurse along it, and a very long one
+          // (1 + 1 + 1 + ...) overflows the stack.
+          throw lexer.error(
+            'The expression has too many operators in a row (more than '
+            '$maxOperatorChain)',
+          );
+        }
         focus
           ..operation = FpOperation.fromCode(lexer.current)
           ..opStart = lexer.currentStartLocation.copy()
@@ -979,53 +997,17 @@ class FHIRPathEngine {
     switch (exp.kind) {
       case ExpressionNodeKind.unary:
         // A sign is 0 - x or 0 + x (org.hl7.fhir.core 7.0.10
-        // FHIRPathEngine.execute, case Unary, and its operator chain). Its
-        // operand never carries operators: the parser groups a sign and its
-        // operand before reading them. One number or quantity is negated
-        // exactly, giving what Java's BigDecimal 0 - x gives (our opMinus
-        // still subtracts in doubles: 0 - 120.50 gave -120.5); anything
-        // else goes to the operator, for its errors.
+        // FHIRPathEngine.execute, case Unary: an IntegerType(0), System, and
+        // its operator chain). Its operand never carries operators: the
+        // parser groups a sign and its operand before reading them.
         final operand = await execute(context, focus, exp.opNext!, true);
-        final zero = fpContext.factory.integer(0, disallowExtensions: false);
-        final val = operand.length == 1 ? operand.single : null;
-        if (val != null &&
-            (val.fhirType == 'decimal' ||
-                utilities.isNumericNode(val) ||
-                utilities.isQuantityNode(val))) {
-          if (exp.operation == FpOperation.Plus) {
-            work.add(val);
-          } else if (val.fhirType == 'decimal') {
-            work.add(
-              fpContext.factory.decimalFromString(
-                utilities.negateDecimalString(val.primitiveValue ?? '0'),
-                disallowExtensions: false,
-              ),
-            );
-          } else if (utilities.isNumericNode(val)) {
-            work.add(
-              fpContext.factory.integer(
-                -(utilities.nodeNum(val) ?? 0).toInt(),
-                disallowExtensions: false,
-              ),
-            );
-          } else {
-            final v = val.getChildByName('value')?.primitiveValue;
-            work.add(
-              fpContext.factory.quantityWithValueString(
-                val,
-                v == null ? null : utilities.negateDecimalString(v),
-              ),
-            );
-          }
-        } else {
-          work = await operations.operate(
-            context,
-            [zero],
-            exp.operation,
-            operand,
-            exp,
-          );
-        }
+        work = await operations.operate(
+          context,
+          [fpContext.factory.integer(0)],
+          exp.operation,
+          operand,
+          exp,
+        );
         // The sign is applied: there is no operator chain to run.
         return work;
 

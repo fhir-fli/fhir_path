@@ -151,6 +151,65 @@ Future<void> main() async {
       expect(engine.parse(r"'a\'b'.x").toString(), r"'a\'b'.x");
     });
 
+    test('a quantity prints its unit only when it has one', () {
+      // validator_cli (core 7.0.10) prints `5 ''` as 5: Java's
+      // hasUnit/hasCode read '' as absent.
+      expect(engine.parse("5 ''").toString(), '5');
+      expect(engine.parse("5.0 ''").toString(), '5.0');
+      expect(engine.parse("-5.50 'mg'").toString(), "-5.50 'mg'");
+      expect(engine.parse('4 days').toString(), "4 'days'");
+    });
+
+    test("a unit's escapes are read as HL7 reads them", () {
+      // FHIRLexer.processConstant moves past the escaped character.
+      expect(engine.parse(r"1 'a\'b'").toString(), r"1 'a\'b'");
+      expect(engine.parse(r"1 'a\tb'").toString(), r"1 'a\tb'");
+      expect(engine.parse(r"1 'a\\b'").toString(), r"1 'a\\b'");
+      expect(engine.parse(r"1 'a\u0041b'").toString(), "1 'aAb'");
+      expect(
+        () => engine.parse(r"1 'a\u00'"),
+        throwsA(
+          isA<FHIRLexerException>().having(
+            (e) => e.message,
+            'message',
+            r'Error @1, 10: Invalid FHIRPath unicode escape \u00',
+          ),
+        ),
+      );
+    });
+
+    test('a lexer error gives its place once', () {
+      // Java's FHIRLexerException passes the message up as it is.
+      expect(
+        () => engine.parse('--1'),
+        throwsA(
+          isA<FHIRLexerException>().having(
+            (e) => e.toString(),
+            'toString',
+            'FHIRLexerException: Error @1, 3: Found -- expecting a number',
+          ),
+        ),
+      );
+    });
+
+    test('more than 1,000 operators in a row is refused', () {
+      // org.hl7.fhir.core 7.0.10 MAX_OPERATOR_CHAIN; validator_cli gives
+      // this text for 1,002 terms.
+      final ok = List.filled(1001, '1').join(' + ');
+      expect(engine.parse(ok).toString(), ok);
+      expect(
+        () => engine.parse(List.filled(1002, '1').join(' + ')),
+        throwsA(
+          isA<FHIRLexerException>().having(
+            (e) => e.message,
+            'message',
+            'Error @1, 4004: The expression has too many operators in a row '
+                '(more than 1000)',
+          ),
+        ),
+      );
+    });
+
     test('a place is written as HL7 writes it', () {
       expect(
         PathEngineException.rep(SourceLocation(2, 2), 'x'),

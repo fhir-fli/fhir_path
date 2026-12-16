@@ -392,6 +392,10 @@ class FHIRLexer {
     return processFixedName(take());
   }
 
+  /// org.hl7.fhir.core 7.0.10 FHIRLexer.processConstant: the quotes taken
+  /// off and the escapes read. After an escape it moves past the escaped
+  /// character (it stayed on it, so `'a\'b'` read as a''b); a `\u` takes
+  /// exactly four hexadecimal digits.
   String processConstant(String s) {
     final b = StringBuffer();
     var i = 1;
@@ -420,15 +424,20 @@ class FHIRLexer {
             b.write('/');
           case 'u':
             i++;
-            final uc = int.parse(s.substring(i, i + 4), radix: 16);
-            b.write(String.fromCharCode(uc));
-            i += 4;
+            final end = i + 4 < s.length - 1 ? i + 4 : s.length - 1;
+            final hex = s.substring(i, end < i ? i : end);
+            if (hex.length != 4 || !RegExp(r'^[0-9a-fA-F]{4}$').hasMatch(hex)) {
+              throw error('Invalid FHIRPath unicode escape \\u$hex');
+            }
+            b.write(String.fromCharCode(int.parse(hex, radix: 16)));
+            i += 3;
           default:
             throw FHIRLexerException(
               message: 'Unknown FHIRPath character escape \\${s[i]}',
               location: currentLocation,
             );
         }
+        i++;
       } else {
         b.write(ch);
         i++;
