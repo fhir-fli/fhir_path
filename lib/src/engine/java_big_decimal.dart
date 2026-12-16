@@ -112,6 +112,62 @@ class JavaBigDecimal implements Comparable<JavaBigDecimal> {
     return JavaBigDecimal(u, s);
   }
 
+  /// The precision of MathContext.DECIMAL128 (IEEE 754-2008 decimal128).
+  static const int decimal128Digits = 34;
+
+  /// divide(divisor, new MathContext(digits, RoundingMode.HALF_EVEN)), by
+  /// default MathContext.DECIMAL128: the quotient rounded half-even to
+  /// [digits] significant digits. An exact quotient has its trailing zeros
+  /// stripped toward the preferred scale (this.scale - divisor.scale); a
+  /// zero dividend is zero at the preferred scale. The divisor is not
+  /// zero.
+  JavaBigDecimal divide(
+    JavaBigDecimal divisor, {
+    int digits = decimal128Digits,
+  }) {
+    final preferred = scale - divisor.scale;
+    if (unscaled == BigInt.zero) return JavaBigDecimal(BigInt.zero, preferred);
+    final negative = unscaled.sign != divisor.unscaled.sign;
+    final a = unscaled.abs();
+    final b = divisor.unscaled.abs();
+    // Work at a scale that gives the quotient at least digits + 1 digits.
+    final work = digits +
+        2 +
+        b.toString().length -
+        a.toString().length +
+        scale -
+        divisor.scale;
+    final shift = work - scale + divisor.scale;
+    final n = shift >= 0 ? a * _pow10(shift) : a;
+    final d = shift >= 0 ? b : b * _pow10(-shift);
+    var q = n ~/ d;
+    final sticky = n % d != BigInt.zero;
+    final drop = q.toString().length - digits;
+    var newScale = work;
+    var exact = !sticky;
+    if (drop > 0) {
+      final unit = _pow10(drop);
+      final rest = q % unit;
+      q = q ~/ unit;
+      newScale -= drop;
+      if (rest != BigInt.zero) exact = false;
+      final twice = rest * BigInt.two;
+      final up = twice > unit || (twice == unit && (sticky || q.isOdd));
+      if (up) q += BigInt.one;
+      if (q.toString().length > digits) {
+        q = q ~/ _ten;
+        newScale--;
+      }
+    }
+    if (exact) {
+      while (newScale > preferred && q % _ten == BigInt.zero) {
+        q = q ~/ _ten;
+        newScale--;
+      }
+    }
+    return JavaBigDecimal(negative ? -q : q, newScale);
+  }
+
   /// remainder(BigDecimal): this - divideToIntegralValue(d) x d, so it has
   /// the sign of this (divideAndRemainder). The divisor is not zero.
   JavaBigDecimal remainder(JavaBigDecimal divisor) =>

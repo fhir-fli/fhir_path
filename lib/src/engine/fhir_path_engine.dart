@@ -1782,67 +1782,9 @@ class FHIRPathEngine {
     }
   }
 
-  String processConstantString(String s, FHIRLexer lexer) {
-    final buffer = StringBuffer();
-    var i = 1; // Start after the opening quote
-
-    while (i < s.length - 1) {
-      // Stop before the closing quote
-      final ch = s[i];
-      if (ch == r'\') {
-        i++;
-        if (i >= s.length - 1) {
-          // Treat incomplete escape sequence as literal backslash
-          buffer.write(r'\');
-          break;
-        }
-        switch (s[i]) {
-          case 't':
-            buffer.write('\t');
-          case 'r':
-            buffer.write('\r');
-          case 'n':
-            buffer.write('\n');
-          case 'f':
-            buffer.write('\f');
-          case "'":
-            buffer.write("'");
-          case '"':
-            buffer.write('"');
-          case '`':
-            buffer.write('`');
-          case r'\':
-            buffer.write(r'\');
-          case '/':
-            buffer.write('/');
-          case 'u':
-            // Check for a complete Unicode sequence (\uXXXX)
-            if (i + 4 < s.length - 1) {
-              final unicodeValue =
-                  int.tryParse(s.substring(i + 1, i + 5), radix: 16);
-              if (unicodeValue != null) {
-                buffer.write(String.fromCharCode(unicodeValue));
-                i += 4; // Skip the Unicode sequence
-              } else {
-                // Ignore the backslash and the 'u' for invalid sequences
-                buffer.write('u');
-              }
-            } else {
-              // Ignore the backslash for incomplete sequences
-              buffer.write('u');
-            }
-          default:
-            // Ignore the backslash for unrecognized escape sequences
-            buffer.write(s[i]);
-        }
-      } else {
-        buffer.write(ch);
-      }
-      i++;
-    }
-
-    return buffer.toString();
-  }
+  /// FHIRPathEngine.processConstantString, with the escapes of FHIRPath
+  /// N1 4.1.2 ([FHIRLexer.unescape]).
+  String processConstantString(String s, FHIRLexer lexer) => lexer.unescape(s);
 
   ///
   /// ***************************************

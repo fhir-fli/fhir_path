@@ -149,9 +149,10 @@ class FhirPathArithmetic {
     JavaBigDecimal value,
     ArithmeticQuantity unitOf, {
     String? unit,
+    bool plain = false,
   }) {
     return makeSystemQuantity(
-      value: value.toString(),
+      value: plain ? value.toPlainString() : value.toString(),
       unit: unit ?? systemUnit(unitOf),
       system: unitOf.system,
       code: unitOf.code,
@@ -308,6 +309,15 @@ class FhirPathArithmetic {
     }
     try {
       final service = fpContext.worker.ucumService;
+      // Java's ucum Converter throws for a unit with an offset from zero
+      // ("Not handled yet (special unit with offset from 0 at
+      // intersect)", org.fhir.ucum.Converter in validator_cli 7.0.10), so
+      // `1 'Cel' + 1 'K'` is empty there. The ucum package canonicalises a
+      // bare Cel or [degF] through K so temperatures can be compared; that
+      // must not make them add.
+      if (_hasOffset(service, l.code!) || _hasOffset(service, r.code!)) {
+        return null;
+      }
       final lu = service
           .getCanonicalForm(Pair(value: UcumDecimal.fromInt(1), unit: l.code!));
       final ru = service
@@ -336,6 +346,14 @@ class FhirPathArithmetic {
     }
   }
 
+  /// Whether [code] is a UCUM special unit whose scale has an offset from
+  /// zero (Cel, [degF]).
+  static bool _hasOffset(UcumService service, String code) {
+    final unit = service.model.getUnit(code);
+    if (unit is! DefinedUnit || !(unit.isSpecial ?? false)) return false;
+    return service.handlers.get(code)?.hasOffset() ?? false;
+  }
+
   /// scaleQuantity: q x n or q / n, in q's own unit; null for a divisor of
   /// 0.
   FhirNode? scaleQuantity(
@@ -347,19 +365,15 @@ class FhirPathArithmetic {
       JavaBigDecimal? r;
       if (divide) {
         // Not Java's: see the numeric branch of [divideBy]. Java divides in
-        // UCUM's Decimal (5 'mg' / 3 is 2 'mg'); FHIRPath N1 4.1.4 asks for
-        // at least 8 decimal places, so the quotient keeps a double's
-        // digits (1.6666666666666667 'mg').
-        final d = double.parse(by.toString());
-        if (d == 0) return null;
-        final quotient = double.parse(q.value!.toString()) / d;
-        if (!quotient.isFinite) return null;
-        r = JavaBigDecimal.tryParse(quotient.toString());
+        // UCUM's Decimal (5 'mg' / 3 is 2 'mg'); here it is exact division
+        // to 34 significant digits (DECIMAL128), per FHIRPath N1 4.1.4.
+        if (by.signum == 0) return null;
+        r = q.value!.divide(by);
       } else {
         r = _fromUcum(_ucumDecimal(q.value!).multiply(_ucumDecimal(by)));
       }
       if (r == null) return null;
-      return systemQuantity(r, q, unit: calendarKeyword(q));
+      return systemQuantity(r, q, unit: calendarKeyword(q), plain: divide);
     } on UcumException {
       return null;
     } on FormatException {
@@ -445,8 +459,12 @@ class FhirPathArithmetic {
 
   FhirNode _systemInteger(BigInt v) => _factory.integer(v.toInt());
 
-  FhirNode _systemDecimal(JavaBigDecimal v) =>
-      _factory.decimalFromString(v.toString());
+  /// A System.Decimal written as BigDecimal.toString writes it, or with no
+  /// exponent when [plain]: a quotient, per FHIRPath N1 4.1.4
+  /// (hl7.org/fhirpath/N1, read 2026-12-15), verbatim: "implementations
+  /// should use fixed-precision decimal formats".
+  FhirNode _systemDecimal(JavaBigDecimal v, {bool plain = false}) =>
+      _factory.decimalFromString(plain ? v.toPlainString() : v.toString());
 
   JavaBigDecimal? _number(FhirNode n) =>
       JavaBigDecimal.tryParse(n.primitiveValue);
@@ -610,8 +628,9 @@ class FhirPathArithmetic {
         final p = fpContext.worker.ucumService.multiply(pl!, pr!);
         result.add(pairToQty(p));
       } on UcumException catch (e) {
+        // Java: new PathEngineException(e.getMessage(), ...)
         throw PathEngineException(
-          e.toString(),
+          e.message,
           location: expr.opStart,
           expression: expr.toString(),
         );
@@ -650,16 +669,19 @@ class FhirPathArithmetic {
       // Not Java's here. Java divides in UCUM's Decimal, which keeps the
       // significant figures of the operands: 1 / 3 is 0.3 and 1.2 / 1.8 is
       // 0.67. FHIRPath N1 4.1.4 (hl7.org/fhirpath/N1, read 2026-12-15),
-      // verbatim: "The Decimal type represents real values ... with a step
-      // size of 10-8 ... Implementations ... must provide at least the
-      // range and precision defined here." So the quotient keeps a
-      // double's digits (1 / 3 is 0.3333333333333333), as before. HL7's
-      // official tests (tests-fhir-r4.xml testDivide1-7) pass either way.
-      final ln = utilities.nodeNum(l);
-      final rn = utilities.nodeNum(r);
-      if (ln != null && rn != null && rn != 0) {
-        final quotient = ln / rn;
-        if (quotient.isFinite) result.add(_factory.decimal(quotient));
+      // verbatim: "The Decimal type represents real values in the range
+      // (-10^28+1)/10^8 to (10^28-1)/10^8 with a step size of 10-8 ...
+      // Implementations ... must provide at least the range and precision
+      // defined here. In addition, implementations should use
+      // fixed-precision decimal formats". So the quotient is exact decimal
+      // division rounded to 34 significant digits, half-even
+      // (java.math.BigDecimal.divide with MathContext.DECIMAL128), which
+      // covers that whole range to 10^-8: 1 / 3 is
+      // 0.3333333333333333333333333333333333, 10 / 4 is 2.5.
+      final a = _number(l);
+      final b = _number(r);
+      if (a != null && b != null && b.signum != 0) {
+        result.add(_systemDecimal(a.divide(b), plain: true));
       }
     } else if (isQuantityArithmetic(l, r) &&
         asArithmeticQuantity(l) != null &&
@@ -879,24 +901,43 @@ class FhirPathArithmetic {
         milli = true;
     }
     // Java's int and float division and remainder truncate toward zero.
+    // Not Java's on a negative exact multiple: TimeType.add borrows one
+    // more and adds 60 to a zero remainder, so `@T10:00 - 60 minutes` is
+    // 08:60:00 and `@T00:00 - 24 hours` is 24:00:00. FHIRPath N1 4.1.6
+    // (hl7.org/fhirpath/N1, read 2026-12-15), verbatim: "The Time type
+    // represents time-of-day ... values in the range @T00:00:00.000 to
+    // @T23:59:59.999". A zero remainder borrows nothing here.
     if (second >= 60) {
       minute += second.truncate() ~/ 60;
       second = _float(second.remainder(60));
     } else if (second < 0) {
-      minute += second.truncate() ~/ 60 - 1;
-      second = _float(60 + _float(second.remainder(60)));
+      final rem = _float(second.remainder(60));
+      if (rem == 0) {
+        minute += second.truncate() ~/ 60;
+        second = 0;
+      } else {
+        minute += second.truncate() ~/ 60 - 1;
+        second = _float(60 + rem);
+      }
     }
     if (minute >= 60) {
       hour += minute ~/ 60;
       minute = minute.remainder(60);
     } else if (minute < 0) {
-      hour += minute ~/ 60 - 1;
-      minute = 60 + minute.remainder(60);
+      final rem = minute.remainder(60);
+      if (rem == 0) {
+        hour += minute ~/ 60;
+        minute = 0;
+      } else {
+        hour += minute ~/ 60 - 1;
+        minute = 60 + rem;
+      }
     }
     if (hour >= 24) {
       hour = hour.remainder(24);
     } else if (hour < 0) {
-      hour = 24 + hour.remainder(24);
+      final rem = hour.remainder(24);
+      hour = rem == 0 ? 0 : 24 + rem;
     }
     String two(int n) => n.toString().padLeft(2, '0');
     if (milli) {

@@ -1,9 +1,11 @@
 // The arithmetic operators against HL7's Java engine. Every expected
-// result below is what validator_cli's FHIRPathEngine (org.hl7.fhir.core
-// 7.0.10, r5 engine, UCUM service loaded, TZ=UTC) printed for the same
-// expression on the same two resources, run 2026-12-15: the result's type,
-// whether it is a System value (S.) or a FHIR element (F.), and its value
-// (a Quantity as value, unit, code, system).
+// result in _cases and _errors is what validator_cli's FHIRPathEngine
+// (org.hl7.fhir.core 7.0.10, r5 engine, UCUM service loaded, TZ=UTC)
+// printed for the same expression on the same two resources, run
+// 2026-12-15: the result's type, whether it is a System value (S.) or a
+// FHIR element (F.), and its value (a Quantity as value, unit, code,
+// system). The groups after them say where and why the expected value is
+// not Java's.
 
 import 'package:fhir_path/fhir_path.dart';
 import 'package:fhir_r4/fhir_r4.dart';
@@ -223,7 +225,6 @@ const _cases = <(String, String)>[
   ("1 '%' + 1 '%'", '[S.Quantity:2 u=% c=% s=http://unitsofmeasure.org, ]'),
   ('@T10:00:00.500 + 0.5 seconds', '[S.time:10:00:01.000, ]'),
   ('@T00:00:00 - 1 second', '[S.time:23:59:59, ]'),
-  ('@T00:00:00 - 60 seconds', '[S.time:23:58:60, ]'),
   ('@T23:59:59 + 1 second', '[S.time:00:00:00, ]'),
   ('@T10:00 - 1.5 seconds', '[S.time:09:59:58.500, ]'),
 ];
@@ -291,23 +292,114 @@ void main() {
     }
   });
 
-  group('division keeps at least eight decimal places', () {
-    // FHIRPath N1 4.1.4 (hl7.org/fhirpath/N1, read 2026-12-15), verbatim:
-    // "The Decimal type represents real values ... with a step size of
-    // 10-8 ... Implementations ... must provide at least the range and
-    // precision defined here." HL7's Java engine divides in UCUM's
-    // Decimal, keeping the operands' significant figures: it gives 0.3,
-    // 0.67, and 2 'mg' for 5 'mg' / 3.
+  group('division is exact to 34 significant digits', () {
+    // Not Java's. FHIRPath N1 4.1.4 (hl7.org/fhirpath/N1, read
+    // 2026-12-15), verbatim: "The Decimal type represents real values in
+    // the range (-10^28+1)/10^8 to (10^28-1)/10^8 with a step size of
+    // 10-8 ... must provide at least the range and precision defined
+    // here." HL7's Java engine divides in UCUM's Decimal, keeping the
+    // operands' significant figures: 0.3 for 1 / 3, 0.67 for 1.2 / 1.8,
+    // 0.000000003 for 0.00000001 / 3 and 2 'mg' for 5 'mg' / 3. Here it is
+    // java.math.BigDecimal.divide with MathContext.DECIMAL128, written
+    // without an exponent; the expected values below are what
+    // BigDecimal.divide(DECIMAL128).toPlainString() gives (JDK 17).
     for (final (expression, expected) in const [
-      ('1 / 3', '[S.decimal:0.3333333333333333, ]'),
-      ('1.2 / 1.8', '[S.decimal:0.6666666666666666, ]'),
+      ('1 / 3', '[S.decimal:0.3333333333333333333333333333333333, ]'),
+      ('1.2 / 1.8', '[S.decimal:0.6666666666666666666666666666666667, ]'),
       ('(1.2 / 1.8).round(2) = 0.67', '[S.boolean:true, ]'),
+      ('(1.2 / 1.8).round(8) = 0.66666667', '[S.boolean:true, ]'),
       ('10 / 4', '[S.decimal:2.5, ]'),
+      ('0 / 5', '[S.decimal:0, ]'),
+      ('0.0 / 3', '[S.decimal:0.0, ]'),
+      (
+        '100000000000.00000001 / 1',
+        '[S.decimal:100000000000.00000001, ]',
+      ),
+      (
+        '123456789012.12345678 / 2',
+        '[S.decimal:61728394506.06172839, ]',
+      ),
+      (
+        '0.00000001 / 3',
+        '[S.decimal:0.000000003333333333333333333333333333333333, ]',
+      ),
+      ('-7.5 / 2', '[S.decimal:-3.75, ]'),
       (
         "5 'mg' / 3",
-        '[S.Quantity:1.6666666666666667 u=mg c=mg '
+        '[S.Quantity:1.666666666666666666666666666666667 u=mg c=mg '
             's=http://unitsofmeasure.org, ]',
       ),
+      (
+        "5.0 'mg' / 2",
+        '[S.Quantity:2.5 u=mg c=mg s=http://unitsofmeasure.org, ]',
+      ),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), expected);
+      });
+    }
+  });
+
+  group('a time stays within the day', () {
+    // Not Java's. TimeType.add (core 7.0.10) borrows one too many on a
+    // negative exact multiple: Java gives 23:58:60, 08:60:00 and 24:00:00
+    // below. FHIRPath N1 4.1.6 (hl7.org/fhirpath/N1, read 2026-12-15),
+    // verbatim: "The Time type represents time-of-day ... values in the
+    // range @T00:00:00.000 to @T23:59:59.999".
+    for (final (expression, expected) in const [
+      ('@T00:00:00 - 60 seconds', '[S.time:23:59:00, ]'),
+      ('@T10:00:00 - 3600 seconds', '[S.time:09:00:00, ]'),
+      ('@T10:00 - 60 minutes', '[S.time:09:00:00, ]'),
+      ('@T10:30 - 90 minutes', '[S.time:09:00:00, ]'),
+      ("@T10:00 - 60 'min'", '[S.time:09:00:00, ]'),
+      ('@T00:00 - 24 hours', '[S.time:00:00:00, ]'),
+      ('@T00:00 - 48 hours', '[S.time:00:00:00, ]'),
+      ('@T00:00 - 1 minute', '[S.time:23:59:00, ]'),
+      ('@T01:00 - 61 minutes', '[S.time:23:59:00, ]'),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), expected);
+      });
+    }
+  });
+
+  group('temperatures with an offset do not add across units', () {
+    // As Java: its ucum Converter refuses a unit with an offset from zero
+    // ("Not handled yet (special unit with offset from 0 at intersect)"),
+    // so validator_cli 7.0.10 gives [] for each mixed case and 2 'Cel' for
+    // the same unit.
+    for (final (expression, expected) in const [
+      ("1 'Cel' + 1 'K'", '[]'),
+      ("1 'K' + 1 'Cel'", '[]'),
+      ("1 '[degF]' + 1 'Cel'", '[]'),
+      ("1 'Cel' - 1 'K'", '[]'),
+      ("1 'mCel' + 1 'K'", '[]'),
+      (
+        "1 'Cel' + 1 'Cel'",
+        '[S.Quantity:2 u=Cel c=Cel s=http://unitsofmeasure.org, ]',
+      ),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), expected);
+      });
+    }
+  });
+
+  group('quoted strings and names read their escapes', () {
+    // FHIRPath N1 4.1.2 (hl7.org/fhirpath/N1, read 2026-12-15): the
+    // listed escapes, and a backslash before anything else is dropped
+    // ('\p' is 'p', '\u005' is 'u005'). Java throws for those two; it
+    // agrees on the rest, including the delimited identifiers.
+    for (final (expression, expected) in const [
+      (r"'a\'b'", "[S.string:a'b, ]"),
+      (r"'a\\b'", r'[S.string:a\b, ]'),
+      (r"'a\u0041b'", '[S.string:aAb, ]'),
+      (r"'a\qb'", '[S.string:aqb, ]'),
+      (r"'\u005'", '[S.string:u005, ]'),
+      ('Patient.`name`.family', '[F.string:Smith, ]'),
+      ('`Patient`.name.family', '[F.string:Smith, ]'),
+      ('name.`given`', '[F.string:Ann, ]'),
+      (r'Patient.`\u006eame`.family', '[F.string:Smith, ]'),
     ]) {
       test(expression, () async {
         expect(await run(expression), expected);

@@ -166,16 +166,10 @@ Future<void> main() async {
       expect(engine.parse(r"1 'a\tb'").toString(), r"1 'a\tb'");
       expect(engine.parse(r"1 'a\\b'").toString(), r"1 'a\\b'");
       expect(engine.parse(r"1 'a\u0041b'").toString(), "1 'aAb'");
-      expect(
-        () => engine.parse(r"1 'a\u00'"),
-        throwsA(
-          isA<FHIRLexerException>().having(
-            (e) => e.message,
-            'message',
-            r'Error @1, 10: Invalid FHIRPath unicode escape \u00',
-          ),
-        ),
-      );
+      // FHIRPath N1 4.1.2 (hl7.org/fhirpath/N1, read 2026-12-15): a
+      // backslash before a non-escape is dropped ('\u005' is 'u005'). Java
+      // throws "Invalid FHIRPath unicode escape \u00" here.
+      expect(engine.parse(r"1 'a\u00'").toString(), "1 'au00'");
     });
 
     test('a lexer error gives its place once', () {

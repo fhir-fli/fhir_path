@@ -66,7 +66,14 @@
   - A time takes hours, minutes, seconds and milliseconds, wrapping at
     midnight, as Java's timeAdd and TimeType.add do (`@T23:30 + 1 hour`
     is 00:30:00; `@T10:00 + 1.5 seconds` is 10:00:01.500). It was an
-    error.
+    error. Not Java's on a negative exact multiple: Java borrows one too
+    many and gives `@T10:00 - 60 minutes` as 08:60:00 and `@T00:00 - 24
+    hours` as 24:00:00, outside the range FHIRPath N1 4.1.6 gives a Time
+    (00:00:00.000 to 23:59:59.999); here they are 09:00:00 and 00:00:00.
+  - Quantities in Cel or [degF] add only to the same unit: `1 'Cel' + 1
+    'K'` is empty, as in Java, whose ucum refuses a unit with an offset
+    from zero. The ucum package converts a bare Cel through K so that
+    temperatures compare; without this check they added (275.15 K).
   - Date and dateTime arithmetic keeps its rules from 0.15.14 and
     0.15.15 (FHIRPath N1 where it differs from Java); its result is now a
     System value.
@@ -74,16 +81,24 @@
     number, in UCUM's Decimal, which keeps the operands' significant
     figures: `1 / 3` is 0.3, `1.2 / 1.8` is 0.67, `5 'mg' / 3` is 2 'mg'.
     FHIRPath N1 4.1.4, verbatim: "The Decimal type represents real values
-    ... with a step size of 10-8 ... Implementations ... must provide at
-    least the range and precision defined here." So these keep a double's
-    digits (0.3333333333333333, 1.6666666666666667 'mg'). A Quantity
-    divided by a Quantity goes through UCUM, as before and as in Java.
-  - Measured: 160 expressions give what validator_cli's FHIRPathEngine
+    in the range (-10^28+1)/10^8 to (10^28-1)/10^8 with a step size of
+    10-8 ... must provide at least the range and precision defined here."
+    A double (as before) cannot hold that range to 10^-8 either
+    (`100000000000.00000001 / 1` lost its last digit). Here the quotient is
+    exact decimal division rounded half-even to 34 significant digits
+    (java.math.BigDecimal.divide with MathContext.DECIMAL128, checked
+    against it on 1,400 pairs), written without an exponent: `1 / 3` is
+    0.3333333333333333333333333333333333, `10 / 4` is 2.5, `0.00000001 / 3`
+    is 0.000000003333333333333333333333333333333333. A Quantity divided by
+    a Quantity goes through UCUM, as before and as in Java.
+  - Measured: 159 expressions give what validator_cli's FHIRPathEngine
     gives, value, type and System flag alike (test/arithmetic_test.dart);
-    151 of them failed before. Not the same as Java, known: messages are
+    150 of them failed before. Not the same as Java, known: messages are
     the worker's (with this package's default worker, the message key);
-    `6 'mg' / 2 'mg'` is 3.00 where Java gives 3.0, because the ucum
-    package's canonical form of mg/mg is 1.00 where Java's is 1.0;
+    the ucum package's decimals carry more or fewer places than Java's
+    (`6 'mg' / 2 'mg'` is 3.00, Java 3.0; `5 'mg' / 1 'g'` is 0.005, Java
+    0.0050; `5 / 2 'mg'` is 2500.00, Java 2500.00000), and its error text
+    differs (`5 'mg' * 2 'foo'`);
     `abs()` of an integer is an integer here and a decimal in Java;
     string results are not checked against an execution limit (Java's
     ExecutionLimits are not ported).
@@ -96,11 +111,15 @@
   quantity with its unit (`5 'mg'`, was `5 'null'`) and with no unit
   when it has none (`5 ''` is `5`, was `5 ''`), and a string escaped as
   FHIRPath writes it (`'a\'b'`, was `'a'b'`).
-- A quantity's unit reads its escapes as FHIRLexer.processConstant does:
-  after an escape it moved on by one character too few, so `1 'a\'b'`
-  had the unit a''b and `1 'a\\b'` was "Unknown FHIRPath character escape
-  \b". A `\u` escape takes exactly four hexadecimal digits ("Invalid
-  FHIRPath unicode escape").
+- A quantity's unit reads its escapes as a string does: after an escape
+  it moved on by one character too few, so `1 'a\'b'` had the unit a''b
+  and `1 'a\\b'` was "Unknown FHIRPath character escape \b". A delimited
+  identifier reads them the same way: `\u` was read in base 32, so
+  ``Patient.`\u006eame` `` found nothing. Strings, units and delimited
+  identifiers all follow FHIRPath N1 4.1.2: the listed escapes, and a
+  backslash before anything else is dropped (`'\p'` is p, `'\u005'` is
+  u005). Java throws "Unknown FHIRPath character escape" and "Invalid
+  FHIRPath unicode escape" for those.
 - FHIRLexerException.toString no longer adds the place to a message
   that already starts with it ("Error @1, 3: Found -- expecting a number
   (@char 3)").
