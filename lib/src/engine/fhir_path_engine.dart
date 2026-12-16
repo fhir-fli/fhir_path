@@ -1,6 +1,7 @@
 // ignore_for_file: public_member_api_docs, avoid_positional_boolean_parameters
 
 import 'package:fhir_node/fhir_node.dart';
+import 'package:fhir_path/src/context/fhir_worker_context.dart';
 import 'package:fhir_path/src/internal.dart';
 import 'package:fhir_path/src/types/evaluation_clock.dart';
 import 'package:fhir_path/src/utils/path_string_extensions.dart';
@@ -647,9 +648,14 @@ class FHIRPathEngine {
   /// marked with the specification rule they follow.
   Future<TypeDetails> evaluateFunctionType(
     ExecutionTypeContext context,
-    TypeDetails focus,
+    TypeDetails? inFocus,
     ExpressionNode exp,
   ) async {
+    // With no focus (a function at the start of a check() that has no
+    // context) only functions that don't read their input can be typed;
+    // where Java would fail on the missing focus, this is FHIRPATH_NO_FOCUS.
+    late final focus = inFocus ??
+        (throw fpContext.makeException(exp, 'FHIRPATH_NO_FOCUS', ['']));
     final f = exp.function;
     final paramTypes = <TypeDetails>[];
     if (f == FpFunction.Is || f == FpFunction.As || f == FpFunction.OfType) {
@@ -693,7 +699,7 @@ class FHIRPathEngine {
         false,
       );
     } else {
-      await _evaluateParameters(context, focus, exp, paramTypes, false);
+      await _evaluateParameters(context, inFocus, exp, paramTypes, false);
     }
 
     TypeDetails single(String type) =>
@@ -888,9 +894,37 @@ class FHIRPathEngine {
         final p = exp.parameters.first;
         if (p.kind == ExpressionNodeKind.constant && p.constant != null) {
           final url = p.constant!.primitiveValue ?? '';
-          final sdUrl = await _findExtensionDefinition(focus, url);
-          if (sdUrl != null) {
-            return TypeDetails(CollectionStatus.ordered, [sdUrl]);
+          if (!url.isAbsoluteUrl() && focus.hasType('Extension')) {
+            // A relative url names a part of a complex extension: the
+            // `extension:<url>` slice of the extensions the focus is.
+            final res = TypeDetails(CollectionStatus.ordered);
+            for (final pt in focus.getProfiles('Extension')) {
+              final hash = pt.indexOf('#');
+              final extn = hash < 0 ? pt : pt.substring(0, hash);
+              final subExtn = hash < 0 ? null : pt.substring(0, hash);
+              final sd = await fpContext.worker.fetchTypeDefinitionByUrl(extn);
+              if (sd == null) continue;
+              final id = subExtn == null
+                  ? 'Extension.extension:$url'
+                  : '$subExtn.extension:$url';
+              final hasElement = (sd
+                          .getChildByName('snapshot')
+                          ?.getChildrenByName('element') ??
+                      const <FhirNode>[])
+                  .any((e) => _nodeString(e, 'id') == id);
+              if (hasElement) {
+                res.addTypeWithProfile(
+                  'Extension',
+                  '${_nodeString(sd, 'url')}#$id',
+                );
+              }
+            }
+            if (!res.isEmpty()) return res;
+          } else {
+            final sdUrl = await _findExtensionDefinition(focus, url);
+            if (sdUrl != null) {
+              return TypeDetails(CollectionStatus.ordered, [sdUrl]);
+            }
           }
         }
         // Which extension isn't known, but they are extensions.
@@ -1324,9 +1358,8 @@ class FHIRPathEngine {
           }
 
         case ExpressionNodeKind.function:
-          if (focus == null) {
-            throw fpContext.makeException(exp, 'FHIRPATH_NO_FOCUS', ['']);
-          }
+          // Java (executeType, case Function) calls evaluateFunctionType
+          // even with no focus: today() needs none.
           result.update(await evaluateFunctionType(context, focus, exp));
 
         case ExpressionNodeKind.unary:
@@ -1464,6 +1497,7 @@ class FHIRPathEngine {
       result,
       exp,
       allowPolymorphicNames: fpContext.allowPolymorphicNames,
+      focus: focus,
     );
     // No match in the model: maybe a constant the host knows (Java
     // FHIRPathConstantEvaluationMode.IMPLICIT_AFTER).
@@ -1617,23 +1651,31 @@ class FHIRPathEngine {
         expressionNode != null) {
       // Case 1: resourceType, context, and expressionNode provided
       TypeDetails? types;
+      // As Java's check() (org.hl7.fhir.core 7.0.10 FHIRPathEngine.java
+      // lines 525-560).
       if (!context.contains('.')) {
-        final url = await fpContext.worker.typeCanonicalUrl(context);
-        if (url == null) {
-          throw PathEngineException('Unknown type definition: $context');
+        final sd = await _typeDefinition(context);
+        if (sd == null) {
+          throw fpContext.makeException(
+            expressionNode,
+            'FHIRPATH_UNKNOWN_CONTEXT',
+            [context],
+          );
         }
-        types = TypeDetails(CollectionStatus.singleton, [url]);
+        types = TypeDetails(
+          CollectionStatus.singleton,
+          [_nodeString(sd, 'url') ?? context],
+        );
       } else {
         var ctxt = context.substring(0, context.indexOf('.'));
-        if (resourceType.isAbsoluteUrl()) {
-          ctxt =
-              '${resourceType.substring(0, resourceType.lastIndexOf('/') + 1)}'
-              '$ctxt';
-        }
-        final sd = await fpContext.worker.fetchTypeDefinitionByUrl(ctxt);
+        if (resourceType.isAbsoluteUrl()) ctxt = resourceType;
+        final sd = await _findType(ctxt);
         if (sd == null) {
-          throw fpContext
-              .makeException(expressionNode, 'Unknown context: $context', []);
+          throw fpContext.makeException(
+            expressionNode,
+            'FHIRPATH_UNKNOWN_CONTEXT',
+            [context],
+          );
         }
         final resolved = await fpContext.worker.resolveContextTypeDetails(
           sd,
@@ -1644,7 +1686,7 @@ class FHIRPathEngine {
         if (resolved == null) {
           throw fpContext.makeException(
             expressionNode,
-            'Unknown context element: ',
+            'FHIRPATH_UNKNOWN_CONTEXT_ELEMENT',
             [context],
           );
         }
@@ -2697,13 +2739,13 @@ class FHIRPathEngine {
   /// Java FHIRPathEngine.evaluateParameters.
   Future<void> _evaluateParameters(
     ExecutionTypeContext context,
-    TypeDetails focus,
+    TypeDetails? focus,
     ExpressionNode exp,
     List<TypeDetails> paramTypes,
     bool canBeNone,
   ) async {
     for (final exprParam in exp.parameters) {
-      if (_hasExpressionParameter(exp)) {
+      if (_hasExpressionParameter(exp) && focus != null) {
         final newContext = changeThisTypeContext(context, focus);
         paramTypes.add(
           await executeType(
@@ -2900,18 +2942,39 @@ class FHIRPathEngine {
     return sd != null && _nodeString(sd, 'type') == n ? n : null;
   }
 
-  /// The StructureDefinition of the type [type] (a name or a URL), or
-  /// null (Java worker.fetchTypeDefinition / fetchResource).
+  /// The StructureDefinition of the type [type], or null, as Java's
+  /// worker.fetchTypeDefinition finds it (org.hl7.fhir.core 7.0.10
+  /// BaseWorkerContext.fetchTypeDefinition): a URL is fetched as it is; a
+  /// name goes through TypeManager, which never holds a constraint
+  /// (TypeManager.see skips derivation constraint), so `SimpleQuantity`
+  /// names no type.
   Future<FhirNode?> _typeDefinition(String type) async {
     try {
-      final url = type.isAbsoluteUrl()
-          ? type
-          : await fpContext.worker.typeCanonicalUrl(type);
+      if (type.isAbsoluteUrl()) {
+        final sd = await fpContext.worker.fetchTypeDefinitionByUrl(type);
+        if (sd != null) return sd;
+      }
+      final url = await fpContext.worker.typeCanonicalUrl(type);
       if (url == null) return null;
-      return await fpContext.worker.fetchTypeDefinitionByUrl(url);
+      final sd = await fpContext.worker.fetchTypeDefinitionByUrl(url);
+      return _nodeString(sd, 'derivation') == 'constraint' ? null : sd;
     } on Exception {
       return null;
     }
+  }
+
+  /// Java ContextUtilities.findType: the type definition, else the one
+  /// StructureDefinition whose type is [typeName].
+  Future<FhirNode?> _findType(String typeName) async {
+    final t = await _typeDefinition(typeName);
+    if (t != null) return t;
+    final worker = fpContext.worker;
+    if (worker is! FhirWorkerContext) return null;
+    final candidates = [
+      for (final sd in await worker.allStructures())
+        if (_nodeString(sd, 'type') == typeName) sd,
+    ];
+    return candidates.length == 1 ? candidates.single : null;
   }
 
   static String? _nodeString(FhirNode? node, String name) =>
@@ -2940,15 +3003,34 @@ class FHIRPathEngine {
     return res;
   }
 
-  /// Java FHIRPathEngine.findExtensionDefinition, for an absolute url: the
-  /// extension's StructureDefinition URL when the definition is known.
+  /// Java FHIRPathEngine.findExtensionDefinition: the URL of the
+  /// StructureDefinition that defines the extension [url]: the extension's
+  /// own for an absolute url, else the focus type's, when one of its
+  /// elements has [url] as its fixed value.
   Future<String?> _findExtensionDefinition(
     TypeDetails focus,
     String url,
   ) async {
-    if (!url.isAbsoluteUrl()) return null;
-    final sd = await fpContext.worker.fetchTypeDefinitionByUrl(url);
-    return sd == null ? null : _nodeString(sd, 'url');
+    if (url.isAbsoluteUrl()) {
+      final sd = await fpContext.worker.fetchTypeDefinitionByUrl(url);
+      return sd == null ? null : _nodeString(sd, 'url');
+    }
+    final sd = await fpContext.worker.fetchTypeDefinitionByUrl(focus.getType());
+    if (sd == null) return null;
+    final elements =
+        sd.getChildByName('snapshot')?.getChildrenByName('element') ??
+            const <FhirNode>[];
+    for (final ed in elements) {
+      // ElementDefinition.fixed[x]: a class model answers to `fixed`, a
+      // JSON node by its typed name (fixedUri).
+      final fixed = ed.getChildByName('fixed') ??
+          [
+            for (final n in ed.listChildrenNames())
+              if (n.startsWith('fixed') && n.length > 5) ed.getChildByName(n),
+          ].nonNulls.firstOrNull;
+      if (fixed?.primitiveValue == url) return _nodeString(sd, 'url');
+    }
+    return null;
   }
 
   // --- type guards (Java FHIRPathEngine.TypeGuard and its helpers) -------

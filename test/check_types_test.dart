@@ -20,110 +20,128 @@ import 'package:test/test.dart';
 /// type checking reads (tool/check_types/fixture.py). The cases come from
 /// tool/check_types/Ck4.java over tool/check_types/corpus.txt, written in by
 /// tool/check_types/gen_cases.py.
-const _cases = <(String, String?, String, List<String>)>[
+const _cases = <(String, String, String?, String, List<String>)>[
   (
+    'Patient',
     'name',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'active',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'id',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/id]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'name.given',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'name.given.first()',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'name.first()',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     "name.where(use = 'official')",
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'name.select(family)',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'Patient.name',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'Patient.name.family',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'Resource.id',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/id]',
     <String>[]
   ),
   (
+    'Patient',
     'DomainResource.text',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/Narrative]',
     <String>[]
   ),
   (
+    'Patient',
     'Patient.id',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/id]',
     <String>[]
   ),
   (
+    'Patient',
     'birthDate',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/date]',
     <String>[]
   ),
   (
+    'Patient',
     'birthDate + 1 year',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/date]',
     <String>[]
   ),
   (
+    'Patient',
     'deceased',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/dateTime]',
     <String>[]
   ),
   (
+    'Patient',
     'deceasedBoolean',
     null,
     'FHIRPATH_UNKNOWN_NAME',
@@ -133,204 +151,238 @@ const _cases = <(String, String?, String, List<String>)>[
     ]
   ),
   (
+    'Patient',
     'deceased.ofType(boolean)',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/boolean]',
     <String>[]
   ),
   (
+    'Patient',
     '(deceased as dateTime)',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/dateTime]',
     <String>[]
   ),
   (
+    'Patient',
     'deceased is boolean',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'multipleBirth',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/integer]',
     <String>[]
   ),
   (
+    'Patient',
     'gender',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/code]',
     <String>[]
   ),
   (
+    'Patient',
     'maritalStatus.coding.code',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/code]',
     <String>[]
   ),
   (
+    'Patient',
     'contact.name',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'contact.telecom.value',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'contact.relationship.coding',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/Coding]',
     <String>[]
   ),
   (
+    'Patient',
     'link.other',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/Reference]',
     <String>[]
   ),
   (
+    'Patient',
     'link.other.reference',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'generalPractitioner.reference',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'managingOrganization',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/Reference]',
     <String>[]
   ),
   (
+    'Patient',
     'managingOrganization.resolve()',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/Resource]',
     <String>[]
   ),
   (
+    'Patient',
     'extension',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/Extension]',
     <String>[]
   ),
   (
+    'Patient',
     'extension.url',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/uri]',
     <String>[]
   ),
   (
+    'Patient',
     "extension('http://x').value",
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/Address, http://hl7.org/fhir/StructureDefinition/Age, http://hl7.org/fhir/StructureDefinition/Annotation, http://hl7.org/fhir/StructureDefinition/Attachment, http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/CodeableReference, http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/ContactDetail, http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/Contributor, http://hl7.org/fhir/StructureDefinition/Count, http://hl7.org/fhir/StructureDefinition/DataRequirement, http://hl7.org/fhir/StructureDefinition/Distance, http://hl7.org/fhir/StructureDefinition/Dosage, http://hl7.org/fhir/StructureDefinition/Duration, http://hl7.org/fhir/StructureDefinition/Expression, http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/Identifier, http://hl7.org/fhir/StructureDefinition/Money, http://hl7.org/fhir/StructureDefinition/ParameterDefinition, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/RatioRange, http://hl7.org/fhir/StructureDefinition/Reference, http://hl7.org/fhir/StructureDefinition/RelatedArtifact, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/Signature, http://hl7.org/fhir/StructureDefinition/Timing, http://hl7.org/fhir/StructureDefinition/TriggerDefinition, http://hl7.org/fhir/StructureDefinition/UsageContext, http://hl7.org/fhir/StructureDefinition/base64Binary, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/canonical, http://hl7.org/fhir/StructureDefinition/code, http://hl7.org/fhir/StructureDefinition/date, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/decimal, http://hl7.org/fhir/StructureDefinition/id, http://hl7.org/fhir/StructureDefinition/instant, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/markdown, http://hl7.org/fhir/StructureDefinition/oid, http://hl7.org/fhir/StructureDefinition/positiveInt, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhir/StructureDefinition/time, http://hl7.org/fhir/StructureDefinition/unsignedInt, http://hl7.org/fhir/StructureDefinition/uri, http://hl7.org/fhir/StructureDefinition/url, http://hl7.org/fhir/StructureDefinition/uuid]',
     <String>[]
   ),
   (
+    'Patient',
     'text.div',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/xhtml]',
     <String>[]
   ),
   (
+    'Patient',
     'text.status',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/code]',
     <String>[]
   ),
   (
+    'Patient',
     'meta.profile',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/canonical]',
     <String>[]
   ),
   (
+    'Patient',
     'meta.lastUpdated',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/instant]',
     <String>[]
   ),
   (
+    'Patient',
     "identifier.where(system = 'x').value",
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'identifier.period.start',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/dateTime]',
     <String>[]
   ),
   (
+    'Patient',
     'photo.data',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/base64Binary]',
     <String>[]
   ),
   (
+    'Patient',
     'communication.language.coding.display',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'address.line',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'address.line.count()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     'telecom.exists()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.exists() and active',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.count() > 1',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'iif(active, name, telecom)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'coalesce(name.family, name.text)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     "coalesce(name, 'x')",
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'name.coalesce(family)',
     null,
     'FHIRPATH_UNKNOWN_NAME',
@@ -340,12 +392,14 @@ const _cases = <(String, String?, String, List<String>)>[
     ]
   ),
   (
+    'Patient',
     'name.children()',
     'UNORDERED',
     '[http://hl7.org/fhir/StructureDefinition/Extension, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/code, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'foo',
     null,
     'FHIRPATH_UNKNOWN_NAME',
@@ -355,6 +409,7 @@ const _cases = <(String, String?, String, List<String>)>[
     ]
   ),
   (
+    'Patient',
     'name.foo',
     null,
     'FHIRPATH_UNKNOWN_NAME',
@@ -364,156 +419,182 @@ const _cases = <(String, String?, String, List<String>)>[
     ]
   ),
   (
+    'Patient',
     'contained',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/Account, http://hl7.org/fhir/StructureDefinition/ActivityDefinition, http://hl7.org/fhir/StructureDefinition/AdministrableProductDefinition, http://hl7.org/fhir/StructureDefinition/AdverseEvent, http://hl7.org/fhir/StructureDefinition/AllergyIntolerance, http://hl7.org/fhir/StructureDefinition/Appointment, http://hl7.org/fhir/StructureDefinition/AppointmentResponse, http://hl7.org/fhir/StructureDefinition/AuditEvent, http://hl7.org/fhir/StructureDefinition/Basic, http://hl7.org/fhir/StructureDefinition/Binary, http://hl7.org/fhir/StructureDefinition/BiologicallyDerivedProduct, http://hl7.org/fhir/StructureDefinition/BodyStructure, http://hl7.org/fhir/StructureDefinition/Bundle, http://hl7.org/fhir/StructureDefinition/CapabilityStatement, http://hl7.org/fhir/StructureDefinition/CarePlan, http://hl7.org/fhir/StructureDefinition/CareTeam, http://hl7.org/fhir/StructureDefinition/CatalogEntry, http://hl7.org/fhir/StructureDefinition/ChargeItem, http://hl7.org/fhir/StructureDefinition/ChargeItemDefinition, http://hl7.org/fhir/StructureDefinition/Citation, http://hl7.org/fhir/StructureDefinition/Claim, http://hl7.org/fhir/StructureDefinition/ClaimResponse, http://hl7.org/fhir/StructureDefinition/ClinicalImpression, http://hl7.org/fhir/StructureDefinition/ClinicalUseDefinition, http://hl7.org/fhir/StructureDefinition/CodeSystem, http://hl7.org/fhir/StructureDefinition/Communication, http://hl7.org/fhir/StructureDefinition/CommunicationRequest, http://hl7.org/fhir/StructureDefinition/CompartmentDefinition, http://hl7.org/fhir/StructureDefinition/Composition, http://hl7.org/fhir/StructureDefinition/ConceptMap, http://hl7.org/fhir/StructureDefinition/Condition, http://hl7.org/fhir/StructureDefinition/Consent, http://hl7.org/fhir/StructureDefinition/Contract, http://hl7.org/fhir/StructureDefinition/Coverage, http://hl7.org/fhir/StructureDefinition/CoverageEligibilityRequest, http://hl7.org/fhir/StructureDefinition/CoverageEligibilityResponse, http://hl7.org/fhir/StructureDefinition/DetectedIssue, http://hl7.org/fhir/StructureDefinition/Device, http://hl7.org/fhir/StructureDefinition/DeviceDefinition, http://hl7.org/fhir/StructureDefinition/DeviceMetric, http://hl7.org/fhir/StructureDefinition/DeviceRequest, http://hl7.org/fhir/StructureDefinition/DeviceUseStatement, http://hl7.org/fhir/StructureDefinition/DiagnosticReport, http://hl7.org/fhir/StructureDefinition/DocumentManifest, http://hl7.org/fhir/StructureDefinition/DocumentReference, http://hl7.org/fhir/StructureDefinition/DomainResource, http://hl7.org/fhir/StructureDefinition/Encounter, http://hl7.org/fhir/StructureDefinition/Endpoint, http://hl7.org/fhir/StructureDefinition/EnrollmentRequest, http://hl7.org/fhir/StructureDefinition/EnrollmentResponse, http://hl7.org/fhir/StructureDefinition/EpisodeOfCare, http://hl7.org/fhir/StructureDefinition/EventDefinition, http://hl7.org/fhir/StructureDefinition/Evidence, http://hl7.org/fhir/StructureDefinition/EvidenceReport, http://hl7.org/fhir/StructureDefinition/EvidenceVariable, http://hl7.org/fhir/StructureDefinition/ExampleScenario, http://hl7.org/fhir/StructureDefinition/ExplanationOfBenefit, http://hl7.org/fhir/StructureDefinition/FamilyMemberHistory, http://hl7.org/fhir/StructureDefinition/Flag, http://hl7.org/fhir/StructureDefinition/Goal, http://hl7.org/fhir/StructureDefinition/GraphDefinition, http://hl7.org/fhir/StructureDefinition/Group, http://hl7.org/fhir/StructureDefinition/GuidanceResponse, http://hl7.org/fhir/StructureDefinition/HealthcareService, http://hl7.org/fhir/StructureDefinition/ImagingStudy, http://hl7.org/fhir/StructureDefinition/Immunization, http://hl7.org/fhir/StructureDefinition/ImmunizationEvaluation, http://hl7.org/fhir/StructureDefinition/ImmunizationRecommendation, http://hl7.org/fhir/StructureDefinition/ImplementationGuide, http://hl7.org/fhir/StructureDefinition/Ingredient, http://hl7.org/fhir/StructureDefinition/InsurancePlan, http://hl7.org/fhir/StructureDefinition/Invoice, http://hl7.org/fhir/StructureDefinition/Library, http://hl7.org/fhir/StructureDefinition/Linkage, http://hl7.org/fhir/StructureDefinition/List, http://hl7.org/fhir/StructureDefinition/Location, http://hl7.org/fhir/StructureDefinition/ManufacturedItemDefinition, http://hl7.org/fhir/StructureDefinition/Measure, http://hl7.org/fhir/StructureDefinition/MeasureReport, http://hl7.org/fhir/StructureDefinition/Media, http://hl7.org/fhir/StructureDefinition/Medication, http://hl7.org/fhir/StructureDefinition/MedicationAdministration, http://hl7.org/fhir/StructureDefinition/MedicationDispense, http://hl7.org/fhir/StructureDefinition/MedicationKnowledge, http://hl7.org/fhir/StructureDefinition/MedicationRequest, http://hl7.org/fhir/StructureDefinition/MedicationStatement, http://hl7.org/fhir/StructureDefinition/MedicinalProductDefinition, http://hl7.org/fhir/StructureDefinition/MessageDefinition, http://hl7.org/fhir/StructureDefinition/MessageHeader, http://hl7.org/fhir/StructureDefinition/MolecularSequence, http://hl7.org/fhir/StructureDefinition/NamingSystem, http://hl7.org/fhir/StructureDefinition/NutritionOrder, http://hl7.org/fhir/StructureDefinition/NutritionProduct, http://hl7.org/fhir/StructureDefinition/Observation, http://hl7.org/fhir/StructureDefinition/ObservationDefinition, http://hl7.org/fhir/StructureDefinition/OperationDefinition, http://hl7.org/fhir/StructureDefinition/OperationOutcome, http://hl7.org/fhir/StructureDefinition/Organization, http://hl7.org/fhir/StructureDefinition/OrganizationAffiliation, http://hl7.org/fhir/StructureDefinition/PackagedProductDefinition, http://hl7.org/fhir/StructureDefinition/Parameters, http://hl7.org/fhir/StructureDefinition/Patient, http://hl7.org/fhir/StructureDefinition/PaymentNotice, http://hl7.org/fhir/StructureDefinition/PaymentReconciliation, http://hl7.org/fhir/StructureDefinition/Person, http://hl7.org/fhir/StructureDefinition/PlanDefinition, http://hl7.org/fhir/StructureDefinition/Practitioner, http://hl7.org/fhir/StructureDefinition/PractitionerRole, http://hl7.org/fhir/StructureDefinition/Procedure, http://hl7.org/fhir/StructureDefinition/Provenance, http://hl7.org/fhir/StructureDefinition/Questionnaire, http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse, http://hl7.org/fhir/StructureDefinition/RegulatedAuthorization, http://hl7.org/fhir/StructureDefinition/RelatedPerson, http://hl7.org/fhir/StructureDefinition/RequestGroup, http://hl7.org/fhir/StructureDefinition/ResearchDefinition, http://hl7.org/fhir/StructureDefinition/ResearchElementDefinition, http://hl7.org/fhir/StructureDefinition/ResearchStudy, http://hl7.org/fhir/StructureDefinition/ResearchSubject, http://hl7.org/fhir/StructureDefinition/RiskAssessment, http://hl7.org/fhir/StructureDefinition/Schedule, http://hl7.org/fhir/StructureDefinition/SearchParameter, http://hl7.org/fhir/StructureDefinition/ServiceRequest, http://hl7.org/fhir/StructureDefinition/Slot, http://hl7.org/fhir/StructureDefinition/Specimen, http://hl7.org/fhir/StructureDefinition/SpecimenDefinition, http://hl7.org/fhir/StructureDefinition/StructureDefinition, http://hl7.org/fhir/StructureDefinition/StructureMap, http://hl7.org/fhir/StructureDefinition/Subscription, http://hl7.org/fhir/StructureDefinition/SubscriptionStatus, http://hl7.org/fhir/StructureDefinition/SubscriptionTopic, http://hl7.org/fhir/StructureDefinition/Substance, http://hl7.org/fhir/StructureDefinition/SubstanceDefinition, http://hl7.org/fhir/StructureDefinition/SupplyDelivery, http://hl7.org/fhir/StructureDefinition/SupplyRequest, http://hl7.org/fhir/StructureDefinition/Task, http://hl7.org/fhir/StructureDefinition/TerminologyCapabilities, http://hl7.org/fhir/StructureDefinition/TestReport, http://hl7.org/fhir/StructureDefinition/TestScript, http://hl7.org/fhir/StructureDefinition/ValueSet, http://hl7.org/fhir/StructureDefinition/VerificationResult, http://hl7.org/fhir/StructureDefinition/VisionPrescription]',
     <String>[]
   ),
   (
+    'Patient',
     r'$this',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/Patient]',
     <String>[]
   ),
   (
+    'Patient',
     r'$this.name',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     '%resource.name',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     '1 + 1',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     "'a' + name.family",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.length()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     "name.given.join(', ')",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'name.distinct()',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'name.repeat(family)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family | name.given',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.combine(name.given)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'active.not()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'today()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.DateTime]',
     <String>[]
   ),
   (
+    'Patient',
     'birthDate < today()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     r'deceased.select($this is boolean implies $this)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     r'deceased.select(iif($this is boolean, $this, $this.toString()))',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     r'deceased.select($this is dateTime and $this > @2020-01-01)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     r'deceased.select($this is boolean or $this > @2020-01-01)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     r'deceased.select(($this is boolean).not() or $this)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     r'deceased.select($this.is(boolean) and $this)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     r'deceased.select(is(boolean) and $this)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     r'deceased.select($this is dateTime and $this.lowBoundary().exists())',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     r'multipleBirth.select($this is integer and $this > 1)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     r'contained.select(iif($this is Patient, name, {}))',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'active + 1',
     null,
     'FHIRPATH_OP_INCOMPATIBLE',
@@ -524,6 +605,7 @@ const _cases = <(String, String?, String, List<String>)>[
     ]
   ),
   (
+    'Patient',
     'birthDate + birthDate',
     null,
     'FHIRPATH_ARITHMETIC_PLUS',
@@ -533,12 +615,14 @@ const _cases = <(String, String?, String, List<String>)>[
     ]
   ),
   (
+    'Patient',
     'birthDate - 1 day',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/date]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family & 1',
     null,
     'FHIRPATH_OP_INCOMPATIBLE',
@@ -549,116 +633,147 @@ const _cases = <(String, String?, String, List<String>)>[
     ]
   ),
   (
+    'Patient',
     '1 / 2',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Decimal]',
     <String>[]
   ),
   (
+    'Patient',
     '5 div 2',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     '5 mod 2',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     '2.0 * 3',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Decimal]',
     <String>[]
   ),
   (
+    'Patient',
     "5 'mg' * 2",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Quantity]',
     <String>[]
   ),
   (
+    'Patient',
     "5 'mg' / 2",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Quantity]',
     <String>[]
   ),
-  ('-1', 'SINGLETON', '[http://hl7.org/fhirpath/System.Integer]', <String>[]),
-  ('-1.5', 'SINGLETON', '[http://hl7.org/fhirpath/System.Decimal]', <String>[]),
   (
+    'Patient',
+    '-1',
+    'SINGLETON',
+    '[http://hl7.org/fhirpath/System.Integer]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    '-1.5',
+    'SINGLETON',
+    '[http://hl7.org/fhirpath/System.Decimal]',
+    <String>[]
+  ),
+  (
+    'Patient',
     'name.family.substring(1, 2)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.toChars()',
     'ORDERED',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     "name.given.split(',')",
     'ORDERED',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'name.tail()',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'name.skip(1)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'name.take(1)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'name.intersect(name)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'name.exclude(name)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'name.single()',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'name.last()',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'name.given.subsetOf(name.family)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.given.supersetOf(name.family)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.abs()',
     null,
     'FHIRPATH_NUMERICAL_ONLY',
@@ -668,66 +783,77 @@ const _cases = <(String, String?, String, List<String>)>[
     ]
   ),
   (
+    'Patient',
     '1.power(2)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     '1.5.power(2)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Decimal]',
     <String>[]
   ),
   (
+    'Patient',
     '4.sqrt()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Decimal]',
     <String>[]
   ),
   (
+    'Patient',
     '1.5.round()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Decimal]',
     <String>[]
   ),
   (
+    'Patient',
     '1.5.round(1)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Decimal]',
     <String>[]
   ),
   (
+    'Patient',
     '1.5.floor()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     '1.5.precision()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     'birthDate.lowBoundary()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.DateTime, http://hl7.org/fhirpath/System.Decimal]',
     <String>[]
   ),
   (
+    'Patient',
     'birthDate.highBoundary(8)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.DateTime, http://hl7.org/fhirpath/System.Decimal]',
     <String>[]
   ),
   (
+    'Patient',
     '1.5.lowBoundary()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Decimal]',
     <String>[]
   ),
   (
+    'Patient',
     'active.round()',
     null,
     'FHIRPATH_DECIMAL_ONLY',
@@ -737,363 +863,800 @@ const _cases = <(String, String?, String, List<String>)>[
     ]
   ),
   (
+    'Patient',
     "gender.trace('x')",
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/code]',
     <String>[]
   ),
   (
+    'Patient',
     'name.select(given | family)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     "defineVariable('v', name).select(%v)",
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'link.other.where(resolve() is Patient)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/Reference]',
     <String>[]
   ),
   (
+    'Patient',
     'managingOrganization.resolve().name',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/MedicinalProductDefinition#MedicinalProductDefinition.name, http://hl7.org/fhir/StructureDefinition/SubstanceDefinition#SubstanceDefinition.name, http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'generalPractitioner.resolve().ofType(Practitioner).name',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'extension.value.ofType(string)',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'extension.value',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/Address, http://hl7.org/fhir/StructureDefinition/Age, http://hl7.org/fhir/StructureDefinition/Annotation, http://hl7.org/fhir/StructureDefinition/Attachment, http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/CodeableReference, http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/ContactDetail, http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/Contributor, http://hl7.org/fhir/StructureDefinition/Count, http://hl7.org/fhir/StructureDefinition/DataRequirement, http://hl7.org/fhir/StructureDefinition/Distance, http://hl7.org/fhir/StructureDefinition/Dosage, http://hl7.org/fhir/StructureDefinition/Duration, http://hl7.org/fhir/StructureDefinition/Expression, http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/Identifier, http://hl7.org/fhir/StructureDefinition/Money, http://hl7.org/fhir/StructureDefinition/ParameterDefinition, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/RatioRange, http://hl7.org/fhir/StructureDefinition/Reference, http://hl7.org/fhir/StructureDefinition/RelatedArtifact, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/Signature, http://hl7.org/fhir/StructureDefinition/Timing, http://hl7.org/fhir/StructureDefinition/TriggerDefinition, http://hl7.org/fhir/StructureDefinition/UsageContext, http://hl7.org/fhir/StructureDefinition/base64Binary, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/canonical, http://hl7.org/fhir/StructureDefinition/code, http://hl7.org/fhir/StructureDefinition/date, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/decimal, http://hl7.org/fhir/StructureDefinition/id, http://hl7.org/fhir/StructureDefinition/instant, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/markdown, http://hl7.org/fhir/StructureDefinition/oid, http://hl7.org/fhir/StructureDefinition/positiveInt, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhir/StructureDefinition/time, http://hl7.org/fhir/StructureDefinition/unsignedInt, http://hl7.org/fhir/StructureDefinition/uri, http://hl7.org/fhir/StructureDefinition/url, http://hl7.org/fhir/StructureDefinition/uuid]',
     <String>[]
   ),
   (
+    'Patient',
     'name.type()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.ClassInfo]',
     <String>[]
   ),
   (
+    'Patient',
     '1.type()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.SimpleTypeInfo]',
     <String>[]
   ),
   (
+    'Patient',
     'active.type()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.ClassInfo]',
     <String>[]
   ),
   (
+    'Patient',
     r'name.aggregate($total)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/Account, http://hl7.org/fhir/StructureDefinition/ActivityDefinition, http://hl7.org/fhir/StructureDefinition/Address, http://hl7.org/fhir/StructureDefinition/AdministrableProductDefinition, http://hl7.org/fhir/StructureDefinition/AdverseEvent, http://hl7.org/fhir/StructureDefinition/Age, http://hl7.org/fhir/StructureDefinition/AllergyIntolerance, http://hl7.org/fhir/StructureDefinition/Annotation, http://hl7.org/fhir/StructureDefinition/Appointment, http://hl7.org/fhir/StructureDefinition/AppointmentResponse, http://hl7.org/fhir/StructureDefinition/Attachment, http://hl7.org/fhir/StructureDefinition/AuditEvent, http://hl7.org/fhir/StructureDefinition/BackboneElement, http://hl7.org/fhir/StructureDefinition/Basic, http://hl7.org/fhir/StructureDefinition/Binary, http://hl7.org/fhir/StructureDefinition/BiologicallyDerivedProduct, http://hl7.org/fhir/StructureDefinition/BodyStructure, http://hl7.org/fhir/StructureDefinition/Bundle, http://hl7.org/fhir/StructureDefinition/CapabilityStatement, http://hl7.org/fhir/StructureDefinition/CarePlan, http://hl7.org/fhir/StructureDefinition/CareTeam, http://hl7.org/fhir/StructureDefinition/CatalogEntry, http://hl7.org/fhir/StructureDefinition/ChargeItem, http://hl7.org/fhir/StructureDefinition/ChargeItemDefinition, http://hl7.org/fhir/StructureDefinition/Citation, http://hl7.org/fhir/StructureDefinition/Claim, http://hl7.org/fhir/StructureDefinition/ClaimResponse, http://hl7.org/fhir/StructureDefinition/ClinicalImpression, http://hl7.org/fhir/StructureDefinition/ClinicalUseDefinition, http://hl7.org/fhir/StructureDefinition/CodeSystem, http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/CodeableReference, http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/Communication, http://hl7.org/fhir/StructureDefinition/CommunicationRequest, http://hl7.org/fhir/StructureDefinition/CompartmentDefinition, http://hl7.org/fhir/StructureDefinition/Composition, http://hl7.org/fhir/StructureDefinition/ConceptMap, http://hl7.org/fhir/StructureDefinition/Condition, http://hl7.org/fhir/StructureDefinition/Consent, http://hl7.org/fhir/StructureDefinition/ContactDetail, http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/Contract, http://hl7.org/fhir/StructureDefinition/Contributor, http://hl7.org/fhir/StructureDefinition/Count, http://hl7.org/fhir/StructureDefinition/Coverage, http://hl7.org/fhir/StructureDefinition/CoverageEligibilityRequest, http://hl7.org/fhir/StructureDefinition/CoverageEligibilityResponse, http://hl7.org/fhir/StructureDefinition/DataRequirement, http://hl7.org/fhir/StructureDefinition/DataType, http://hl7.org/fhir/StructureDefinition/DetectedIssue, http://hl7.org/fhir/StructureDefinition/Device, http://hl7.org/fhir/StructureDefinition/DeviceDefinition, http://hl7.org/fhir/StructureDefinition/DeviceMetric, http://hl7.org/fhir/StructureDefinition/DeviceRequest, http://hl7.org/fhir/StructureDefinition/DeviceUseStatement, http://hl7.org/fhir/StructureDefinition/DiagnosticReport, http://hl7.org/fhir/StructureDefinition/Distance, http://hl7.org/fhir/StructureDefinition/DocumentManifest, http://hl7.org/fhir/StructureDefinition/DocumentReference, http://hl7.org/fhir/StructureDefinition/DomainResource, http://hl7.org/fhir/StructureDefinition/Dosage, http://hl7.org/fhir/StructureDefinition/Duration, http://hl7.org/fhir/StructureDefinition/ElementDefinition, http://hl7.org/fhir/StructureDefinition/Encounter, http://hl7.org/fhir/StructureDefinition/Endpoint, http://hl7.org/fhir/StructureDefinition/EnrollmentRequest, http://hl7.org/fhir/StructureDefinition/EnrollmentResponse, http://hl7.org/fhir/StructureDefinition/EpisodeOfCare, http://hl7.org/fhir/StructureDefinition/EventDefinition, http://hl7.org/fhir/StructureDefinition/Evidence, http://hl7.org/fhir/StructureDefinition/EvidenceReport, http://hl7.org/fhir/StructureDefinition/EvidenceVariable, http://hl7.org/fhir/StructureDefinition/ExampleScenario, http://hl7.org/fhir/StructureDefinition/ExplanationOfBenefit, http://hl7.org/fhir/StructureDefinition/Expression, http://hl7.org/fhir/StructureDefinition/Extension, http://hl7.org/fhir/StructureDefinition/FamilyMemberHistory, http://hl7.org/fhir/StructureDefinition/Flag, http://hl7.org/fhir/StructureDefinition/Goal, http://hl7.org/fhir/StructureDefinition/GraphDefinition, http://hl7.org/fhir/StructureDefinition/Group, http://hl7.org/fhir/StructureDefinition/GuidanceResponse, http://hl7.org/fhir/StructureDefinition/HealthcareService, http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/Identifier, http://hl7.org/fhir/StructureDefinition/ImagingStudy, http://hl7.org/fhir/StructureDefinition/Immunization, http://hl7.org/fhir/StructureDefinition/ImmunizationEvaluation, http://hl7.org/fhir/StructureDefinition/ImmunizationRecommendation, http://hl7.org/fhir/StructureDefinition/ImplementationGuide, http://hl7.org/fhir/StructureDefinition/Ingredient, http://hl7.org/fhir/StructureDefinition/InsurancePlan, http://hl7.org/fhir/StructureDefinition/Invoice, http://hl7.org/fhir/StructureDefinition/Library, http://hl7.org/fhir/StructureDefinition/Linkage, http://hl7.org/fhir/StructureDefinition/List, http://hl7.org/fhir/StructureDefinition/Location, http://hl7.org/fhir/StructureDefinition/ManufacturedItemDefinition, http://hl7.org/fhir/StructureDefinition/MarketingStatus, http://hl7.org/fhir/StructureDefinition/Measure, http://hl7.org/fhir/StructureDefinition/MeasureReport, http://hl7.org/fhir/StructureDefinition/Media, http://hl7.org/fhir/StructureDefinition/Medication, http://hl7.org/fhir/StructureDefinition/MedicationAdministration, http://hl7.org/fhir/StructureDefinition/MedicationDispense, http://hl7.org/fhir/StructureDefinition/MedicationKnowledge, http://hl7.org/fhir/StructureDefinition/MedicationRequest, http://hl7.org/fhir/StructureDefinition/MedicationStatement, http://hl7.org/fhir/StructureDefinition/MedicinalProductDefinition, http://hl7.org/fhir/StructureDefinition/MessageDefinition, http://hl7.org/fhir/StructureDefinition/MessageHeader, http://hl7.org/fhir/StructureDefinition/Meta, http://hl7.org/fhir/StructureDefinition/MolecularSequence, http://hl7.org/fhir/StructureDefinition/Money, http://hl7.org/fhir/StructureDefinition/NamingSystem, http://hl7.org/fhir/StructureDefinition/Narrative, http://hl7.org/fhir/StructureDefinition/NutritionOrder, http://hl7.org/fhir/StructureDefinition/NutritionProduct, http://hl7.org/fhir/StructureDefinition/Observation, http://hl7.org/fhir/StructureDefinition/ObservationDefinition, http://hl7.org/fhir/StructureDefinition/OperationDefinition, http://hl7.org/fhir/StructureDefinition/OperationOutcome, http://hl7.org/fhir/StructureDefinition/Organization, http://hl7.org/fhir/StructureDefinition/OrganizationAffiliation, http://hl7.org/fhir/StructureDefinition/PackagedProductDefinition, http://hl7.org/fhir/StructureDefinition/ParameterDefinition, http://hl7.org/fhir/StructureDefinition/Parameters, http://hl7.org/fhir/StructureDefinition/Patient, http://hl7.org/fhir/StructureDefinition/PaymentNotice, http://hl7.org/fhir/StructureDefinition/PaymentReconciliation, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Person, http://hl7.org/fhir/StructureDefinition/PlanDefinition, http://hl7.org/fhir/StructureDefinition/Population, http://hl7.org/fhir/StructureDefinition/Practitioner, http://hl7.org/fhir/StructureDefinition/PractitionerRole, http://hl7.org/fhir/StructureDefinition/Procedure, http://hl7.org/fhir/StructureDefinition/ProdCharacteristic, http://hl7.org/fhir/StructureDefinition/ProductShelfLife, http://hl7.org/fhir/StructureDefinition/Provenance, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/Questionnaire, http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/RatioRange, http://hl7.org/fhir/StructureDefinition/Reference, http://hl7.org/fhir/StructureDefinition/RegulatedAuthorization, http://hl7.org/fhir/StructureDefinition/RelatedArtifact, http://hl7.org/fhir/StructureDefinition/RelatedPerson, http://hl7.org/fhir/StructureDefinition/RequestGroup, http://hl7.org/fhir/StructureDefinition/ResearchDefinition, http://hl7.org/fhir/StructureDefinition/ResearchElementDefinition, http://hl7.org/fhir/StructureDefinition/ResearchStudy, http://hl7.org/fhir/StructureDefinition/ResearchSubject, http://hl7.org/fhir/StructureDefinition/RiskAssessment, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/Schedule, http://hl7.org/fhir/StructureDefinition/SearchParameter, http://hl7.org/fhir/StructureDefinition/ServiceRequest, http://hl7.org/fhir/StructureDefinition/Signature, http://hl7.org/fhir/StructureDefinition/Slot, http://hl7.org/fhir/StructureDefinition/Specimen, http://hl7.org/fhir/StructureDefinition/SpecimenDefinition, http://hl7.org/fhir/StructureDefinition/StructureDefinition, http://hl7.org/fhir/StructureDefinition/StructureMap, http://hl7.org/fhir/StructureDefinition/Subscription, http://hl7.org/fhir/StructureDefinition/SubscriptionStatus, http://hl7.org/fhir/StructureDefinition/SubscriptionTopic, http://hl7.org/fhir/StructureDefinition/Substance, http://hl7.org/fhir/StructureDefinition/SubstanceDefinition, http://hl7.org/fhir/StructureDefinition/SupplyDelivery, http://hl7.org/fhir/StructureDefinition/SupplyRequest, http://hl7.org/fhir/StructureDefinition/Task, http://hl7.org/fhir/StructureDefinition/TerminologyCapabilities, http://hl7.org/fhir/StructureDefinition/TestReport, http://hl7.org/fhir/StructureDefinition/TestScript, http://hl7.org/fhir/StructureDefinition/Timing, http://hl7.org/fhir/StructureDefinition/TriggerDefinition, http://hl7.org/fhir/StructureDefinition/UsageContext, http://hl7.org/fhir/StructureDefinition/ValueSet, http://hl7.org/fhir/StructureDefinition/VerificationResult, http://hl7.org/fhir/StructureDefinition/VisionPrescription, http://hl7.org/fhir/StructureDefinition/base64Binary, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/canonical, http://hl7.org/fhir/StructureDefinition/code, http://hl7.org/fhir/StructureDefinition/date, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/decimal, http://hl7.org/fhir/StructureDefinition/id, http://hl7.org/fhir/StructureDefinition/instant, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/markdown, http://hl7.org/fhir/StructureDefinition/oid, http://hl7.org/fhir/StructureDefinition/positiveInt, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhir/StructureDefinition/time, http://hl7.org/fhir/StructureDefinition/unsignedInt, http://hl7.org/fhir/StructureDefinition/uri, http://hl7.org/fhir/StructureDefinition/url, http://hl7.org/fhir/StructureDefinition/uuid, http://hl7.org/fhir/StructureDefinition/xhtml]',
     <String>[]
   ),
   (
+    'Patient',
     r'name.aggregate($this, 0)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/Account, http://hl7.org/fhir/StructureDefinition/ActivityDefinition, http://hl7.org/fhir/StructureDefinition/Address, http://hl7.org/fhir/StructureDefinition/AdministrableProductDefinition, http://hl7.org/fhir/StructureDefinition/AdverseEvent, http://hl7.org/fhir/StructureDefinition/Age, http://hl7.org/fhir/StructureDefinition/AllergyIntolerance, http://hl7.org/fhir/StructureDefinition/Annotation, http://hl7.org/fhir/StructureDefinition/Appointment, http://hl7.org/fhir/StructureDefinition/AppointmentResponse, http://hl7.org/fhir/StructureDefinition/Attachment, http://hl7.org/fhir/StructureDefinition/AuditEvent, http://hl7.org/fhir/StructureDefinition/BackboneElement, http://hl7.org/fhir/StructureDefinition/Basic, http://hl7.org/fhir/StructureDefinition/Binary, http://hl7.org/fhir/StructureDefinition/BiologicallyDerivedProduct, http://hl7.org/fhir/StructureDefinition/BodyStructure, http://hl7.org/fhir/StructureDefinition/Bundle, http://hl7.org/fhir/StructureDefinition/CapabilityStatement, http://hl7.org/fhir/StructureDefinition/CarePlan, http://hl7.org/fhir/StructureDefinition/CareTeam, http://hl7.org/fhir/StructureDefinition/CatalogEntry, http://hl7.org/fhir/StructureDefinition/ChargeItem, http://hl7.org/fhir/StructureDefinition/ChargeItemDefinition, http://hl7.org/fhir/StructureDefinition/Citation, http://hl7.org/fhir/StructureDefinition/Claim, http://hl7.org/fhir/StructureDefinition/ClaimResponse, http://hl7.org/fhir/StructureDefinition/ClinicalImpression, http://hl7.org/fhir/StructureDefinition/ClinicalUseDefinition, http://hl7.org/fhir/StructureDefinition/CodeSystem, http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/CodeableReference, http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/Communication, http://hl7.org/fhir/StructureDefinition/CommunicationRequest, http://hl7.org/fhir/StructureDefinition/CompartmentDefinition, http://hl7.org/fhir/StructureDefinition/Composition, http://hl7.org/fhir/StructureDefinition/ConceptMap, http://hl7.org/fhir/StructureDefinition/Condition, http://hl7.org/fhir/StructureDefinition/Consent, http://hl7.org/fhir/StructureDefinition/ContactDetail, http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/Contract, http://hl7.org/fhir/StructureDefinition/Contributor, http://hl7.org/fhir/StructureDefinition/Count, http://hl7.org/fhir/StructureDefinition/Coverage, http://hl7.org/fhir/StructureDefinition/CoverageEligibilityRequest, http://hl7.org/fhir/StructureDefinition/CoverageEligibilityResponse, http://hl7.org/fhir/StructureDefinition/DataRequirement, http://hl7.org/fhir/StructureDefinition/DataType, http://hl7.org/fhir/StructureDefinition/DetectedIssue, http://hl7.org/fhir/StructureDefinition/Device, http://hl7.org/fhir/StructureDefinition/DeviceDefinition, http://hl7.org/fhir/StructureDefinition/DeviceMetric, http://hl7.org/fhir/StructureDefinition/DeviceRequest, http://hl7.org/fhir/StructureDefinition/DeviceUseStatement, http://hl7.org/fhir/StructureDefinition/DiagnosticReport, http://hl7.org/fhir/StructureDefinition/Distance, http://hl7.org/fhir/StructureDefinition/DocumentManifest, http://hl7.org/fhir/StructureDefinition/DocumentReference, http://hl7.org/fhir/StructureDefinition/DomainResource, http://hl7.org/fhir/StructureDefinition/Dosage, http://hl7.org/fhir/StructureDefinition/Duration, http://hl7.org/fhir/StructureDefinition/ElementDefinition, http://hl7.org/fhir/StructureDefinition/Encounter, http://hl7.org/fhir/StructureDefinition/Endpoint, http://hl7.org/fhir/StructureDefinition/EnrollmentRequest, http://hl7.org/fhir/StructureDefinition/EnrollmentResponse, http://hl7.org/fhir/StructureDefinition/EpisodeOfCare, http://hl7.org/fhir/StructureDefinition/EventDefinition, http://hl7.org/fhir/StructureDefinition/Evidence, http://hl7.org/fhir/StructureDefinition/EvidenceReport, http://hl7.org/fhir/StructureDefinition/EvidenceVariable, http://hl7.org/fhir/StructureDefinition/ExampleScenario, http://hl7.org/fhir/StructureDefinition/ExplanationOfBenefit, http://hl7.org/fhir/StructureDefinition/Expression, http://hl7.org/fhir/StructureDefinition/Extension, http://hl7.org/fhir/StructureDefinition/FamilyMemberHistory, http://hl7.org/fhir/StructureDefinition/Flag, http://hl7.org/fhir/StructureDefinition/Goal, http://hl7.org/fhir/StructureDefinition/GraphDefinition, http://hl7.org/fhir/StructureDefinition/Group, http://hl7.org/fhir/StructureDefinition/GuidanceResponse, http://hl7.org/fhir/StructureDefinition/HealthcareService, http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/Identifier, http://hl7.org/fhir/StructureDefinition/ImagingStudy, http://hl7.org/fhir/StructureDefinition/Immunization, http://hl7.org/fhir/StructureDefinition/ImmunizationEvaluation, http://hl7.org/fhir/StructureDefinition/ImmunizationRecommendation, http://hl7.org/fhir/StructureDefinition/ImplementationGuide, http://hl7.org/fhir/StructureDefinition/Ingredient, http://hl7.org/fhir/StructureDefinition/InsurancePlan, http://hl7.org/fhir/StructureDefinition/Invoice, http://hl7.org/fhir/StructureDefinition/Library, http://hl7.org/fhir/StructureDefinition/Linkage, http://hl7.org/fhir/StructureDefinition/List, http://hl7.org/fhir/StructureDefinition/Location, http://hl7.org/fhir/StructureDefinition/ManufacturedItemDefinition, http://hl7.org/fhir/StructureDefinition/MarketingStatus, http://hl7.org/fhir/StructureDefinition/Measure, http://hl7.org/fhir/StructureDefinition/MeasureReport, http://hl7.org/fhir/StructureDefinition/Media, http://hl7.org/fhir/StructureDefinition/Medication, http://hl7.org/fhir/StructureDefinition/MedicationAdministration, http://hl7.org/fhir/StructureDefinition/MedicationDispense, http://hl7.org/fhir/StructureDefinition/MedicationKnowledge, http://hl7.org/fhir/StructureDefinition/MedicationRequest, http://hl7.org/fhir/StructureDefinition/MedicationStatement, http://hl7.org/fhir/StructureDefinition/MedicinalProductDefinition, http://hl7.org/fhir/StructureDefinition/MessageDefinition, http://hl7.org/fhir/StructureDefinition/MessageHeader, http://hl7.org/fhir/StructureDefinition/Meta, http://hl7.org/fhir/StructureDefinition/MolecularSequence, http://hl7.org/fhir/StructureDefinition/Money, http://hl7.org/fhir/StructureDefinition/NamingSystem, http://hl7.org/fhir/StructureDefinition/Narrative, http://hl7.org/fhir/StructureDefinition/NutritionOrder, http://hl7.org/fhir/StructureDefinition/NutritionProduct, http://hl7.org/fhir/StructureDefinition/Observation, http://hl7.org/fhir/StructureDefinition/ObservationDefinition, http://hl7.org/fhir/StructureDefinition/OperationDefinition, http://hl7.org/fhir/StructureDefinition/OperationOutcome, http://hl7.org/fhir/StructureDefinition/Organization, http://hl7.org/fhir/StructureDefinition/OrganizationAffiliation, http://hl7.org/fhir/StructureDefinition/PackagedProductDefinition, http://hl7.org/fhir/StructureDefinition/ParameterDefinition, http://hl7.org/fhir/StructureDefinition/Parameters, http://hl7.org/fhir/StructureDefinition/Patient, http://hl7.org/fhir/StructureDefinition/PaymentNotice, http://hl7.org/fhir/StructureDefinition/PaymentReconciliation, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Person, http://hl7.org/fhir/StructureDefinition/PlanDefinition, http://hl7.org/fhir/StructureDefinition/Population, http://hl7.org/fhir/StructureDefinition/Practitioner, http://hl7.org/fhir/StructureDefinition/PractitionerRole, http://hl7.org/fhir/StructureDefinition/Procedure, http://hl7.org/fhir/StructureDefinition/ProdCharacteristic, http://hl7.org/fhir/StructureDefinition/ProductShelfLife, http://hl7.org/fhir/StructureDefinition/Provenance, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/Questionnaire, http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/RatioRange, http://hl7.org/fhir/StructureDefinition/Reference, http://hl7.org/fhir/StructureDefinition/RegulatedAuthorization, http://hl7.org/fhir/StructureDefinition/RelatedArtifact, http://hl7.org/fhir/StructureDefinition/RelatedPerson, http://hl7.org/fhir/StructureDefinition/RequestGroup, http://hl7.org/fhir/StructureDefinition/ResearchDefinition, http://hl7.org/fhir/StructureDefinition/ResearchElementDefinition, http://hl7.org/fhir/StructureDefinition/ResearchStudy, http://hl7.org/fhir/StructureDefinition/ResearchSubject, http://hl7.org/fhir/StructureDefinition/RiskAssessment, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/Schedule, http://hl7.org/fhir/StructureDefinition/SearchParameter, http://hl7.org/fhir/StructureDefinition/ServiceRequest, http://hl7.org/fhir/StructureDefinition/Signature, http://hl7.org/fhir/StructureDefinition/Slot, http://hl7.org/fhir/StructureDefinition/Specimen, http://hl7.org/fhir/StructureDefinition/SpecimenDefinition, http://hl7.org/fhir/StructureDefinition/StructureDefinition, http://hl7.org/fhir/StructureDefinition/StructureMap, http://hl7.org/fhir/StructureDefinition/Subscription, http://hl7.org/fhir/StructureDefinition/SubscriptionStatus, http://hl7.org/fhir/StructureDefinition/SubscriptionTopic, http://hl7.org/fhir/StructureDefinition/Substance, http://hl7.org/fhir/StructureDefinition/SubstanceDefinition, http://hl7.org/fhir/StructureDefinition/SupplyDelivery, http://hl7.org/fhir/StructureDefinition/SupplyRequest, http://hl7.org/fhir/StructureDefinition/Task, http://hl7.org/fhir/StructureDefinition/TerminologyCapabilities, http://hl7.org/fhir/StructureDefinition/TestReport, http://hl7.org/fhir/StructureDefinition/TestScript, http://hl7.org/fhir/StructureDefinition/Timing, http://hl7.org/fhir/StructureDefinition/TriggerDefinition, http://hl7.org/fhir/StructureDefinition/UsageContext, http://hl7.org/fhir/StructureDefinition/ValueSet, http://hl7.org/fhir/StructureDefinition/VerificationResult, http://hl7.org/fhir/StructureDefinition/VisionPrescription, http://hl7.org/fhir/StructureDefinition/base64Binary, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/canonical, http://hl7.org/fhir/StructureDefinition/code, http://hl7.org/fhir/StructureDefinition/date, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/decimal, http://hl7.org/fhir/StructureDefinition/id, http://hl7.org/fhir/StructureDefinition/instant, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/markdown, http://hl7.org/fhir/StructureDefinition/oid, http://hl7.org/fhir/StructureDefinition/positiveInt, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhir/StructureDefinition/time, http://hl7.org/fhir/StructureDefinition/unsignedInt, http://hl7.org/fhir/StructureDefinition/uri, http://hl7.org/fhir/StructureDefinition/url, http://hl7.org/fhir/StructureDefinition/uuid, http://hl7.org/fhir/StructureDefinition/xhtml]',
     <String>[]
   ),
   (
+    'Patient',
     "gender.memberOf('http://x')",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.ofType(HumanName)',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'name.ofType(FHIR.HumanName)',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'name.as(HumanName)',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     'deceased.as(System.Boolean)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'deceased.ofType(System.Boolean)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.ofType(Foo)',
     'SINGLETON',
     '[http://hl7.org/fhir/StructureDefinition/Foo]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.lower()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.upper()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     "name.family.indexOf('a')",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     "name.family.startsWith('a')",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     "name.family.matches('a')",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     "name.family.replace('a', 'b')",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     "name.family.replaceMatches('a', 'b')",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.trim()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     "name.family.encode('base64')",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.toInteger()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.toDecimal()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Decimal]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.toQuantity()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Quantity]',
     <String>[]
   ),
   (
+    'Patient',
     'active.toString()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'birthDate.toDateTime()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.DateTime]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.convertsToInteger()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.empty()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.isDistinct()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.allTrue()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.all(given.exists())',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.exists(given.exists())',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.where(given.exists()).family',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/string]',
     <String>[]
   ),
   (
+    'Patient',
     'now()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.DateTime]',
     <String>[]
   ),
   (
+    'Patient',
     'today().toString()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.hasValue()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family.length() + name.given.count()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     '(name | telecom).count()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     'name.given.first().length()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     "iif(active, 1, 'a')",
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer, http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     'iif(active, name)',
     'ORDERED',
     '[http://hl7.org/fhir/StructureDefinition/HumanName]',
     <String>[]
   ),
   (
+    'Patient',
     r'active.iif($this, 1, 2)',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Integer]',
     <String>[]
   ),
   (
+    'Patient',
     'name.count().toString()',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.String]',
     <String>[]
   ),
   (
+    'Patient',
     '1 = 1',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     '1 ~ 1.0',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name = name',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.family in name.given',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'name.given contains name.family',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     '1 < 2',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     '@2020 < @2021',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     '1 implies active',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
     <String>[]
   ),
   (
+    'Patient',
     'active xor active',
     'SINGLETON',
     '[http://hl7.org/fhirpath/System.Boolean]',
+    <String>[]
+  ),
+  (
+    'QuestionnaireResponse',
+    'item.descendants()',
+    'UNORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Address, http://hl7.org/fhir/StructureDefinition/Age, http://hl7.org/fhir/StructureDefinition/Annotation, http://hl7.org/fhir/StructureDefinition/Attachment, http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/CodeableReference, http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/ContactDetail, http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/Contributor, http://hl7.org/fhir/StructureDefinition/Count, http://hl7.org/fhir/StructureDefinition/DataRequirement, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.codeFilter, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.dateFilter, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.sort, http://hl7.org/fhir/StructureDefinition/Distance, http://hl7.org/fhir/StructureDefinition/Dosage, http://hl7.org/fhir/StructureDefinition/Dosage#Dosage.doseAndRate, http://hl7.org/fhir/StructureDefinition/Duration, http://hl7.org/fhir/StructureDefinition/Expression, http://hl7.org/fhir/StructureDefinition/Extension, http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/Identifier, http://hl7.org/fhir/StructureDefinition/Money, http://hl7.org/fhir/StructureDefinition/ParameterDefinition, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse#QuestionnaireResponse.item, http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse#QuestionnaireResponse.item.answer, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/RatioRange, http://hl7.org/fhir/StructureDefinition/Reference, http://hl7.org/fhir/StructureDefinition/RelatedArtifact, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/Signature, http://hl7.org/fhir/StructureDefinition/Timing, http://hl7.org/fhir/StructureDefinition/Timing#Timing.repeat, http://hl7.org/fhir/StructureDefinition/TriggerDefinition, http://hl7.org/fhir/StructureDefinition/UsageContext, http://hl7.org/fhir/StructureDefinition/base64Binary, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/date, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/decimal, http://hl7.org/fhir/StructureDefinition/instant, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/time, http://hl7.org/fhirpath/System.Boolean, http://hl7.org/fhirpath/System.Date, http://hl7.org/fhirpath/System.DateTime, http://hl7.org/fhirpath/System.Decimal, http://hl7.org/fhirpath/System.Integer, http://hl7.org/fhirpath/System.String, http://hl7.org/fhirpath/System.Time]',
+    <String>[]
+  ),
+  (
+    'QuestionnaireResponse',
+    'item.answer.descendants()',
+    'UNORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Address, http://hl7.org/fhir/StructureDefinition/Age, http://hl7.org/fhir/StructureDefinition/Annotation, http://hl7.org/fhir/StructureDefinition/Attachment, http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/CodeableReference, http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/ContactDetail, http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/Contributor, http://hl7.org/fhir/StructureDefinition/Count, http://hl7.org/fhir/StructureDefinition/DataRequirement, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.codeFilter, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.dateFilter, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.sort, http://hl7.org/fhir/StructureDefinition/Distance, http://hl7.org/fhir/StructureDefinition/Dosage, http://hl7.org/fhir/StructureDefinition/Dosage#Dosage.doseAndRate, http://hl7.org/fhir/StructureDefinition/Duration, http://hl7.org/fhir/StructureDefinition/Expression, http://hl7.org/fhir/StructureDefinition/Extension, http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/Identifier, http://hl7.org/fhir/StructureDefinition/Money, http://hl7.org/fhir/StructureDefinition/ParameterDefinition, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse#QuestionnaireResponse.item, http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse#QuestionnaireResponse.item.answer, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/RatioRange, http://hl7.org/fhir/StructureDefinition/Reference, http://hl7.org/fhir/StructureDefinition/RelatedArtifact, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/Signature, http://hl7.org/fhir/StructureDefinition/Timing, http://hl7.org/fhir/StructureDefinition/Timing#Timing.repeat, http://hl7.org/fhir/StructureDefinition/TriggerDefinition, http://hl7.org/fhir/StructureDefinition/UsageContext, http://hl7.org/fhir/StructureDefinition/base64Binary, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/date, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/decimal, http://hl7.org/fhir/StructureDefinition/instant, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/time, http://hl7.org/fhirpath/System.Boolean, http://hl7.org/fhirpath/System.Date, http://hl7.org/fhirpath/System.DateTime, http://hl7.org/fhirpath/System.Decimal, http://hl7.org/fhirpath/System.Integer, http://hl7.org/fhirpath/System.String, http://hl7.org/fhirpath/System.Time]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.item.descendants()',
+    'UNORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Address, http://hl7.org/fhir/StructureDefinition/Age, http://hl7.org/fhir/StructureDefinition/Annotation, http://hl7.org/fhir/StructureDefinition/Attachment, http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/CodeableReference, http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/ContactDetail, http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/Contributor, http://hl7.org/fhir/StructureDefinition/Count, http://hl7.org/fhir/StructureDefinition/DataRequirement, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.codeFilter, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.dateFilter, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.sort, http://hl7.org/fhir/StructureDefinition/Distance, http://hl7.org/fhir/StructureDefinition/Dosage, http://hl7.org/fhir/StructureDefinition/Dosage#Dosage.doseAndRate, http://hl7.org/fhir/StructureDefinition/Duration, http://hl7.org/fhir/StructureDefinition/Expression, http://hl7.org/fhir/StructureDefinition/Extension, http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/Identifier, http://hl7.org/fhir/StructureDefinition/Money, http://hl7.org/fhir/StructureDefinition/ParameterDefinition, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.answerOption, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.enableWhen, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.initial, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/RatioRange, http://hl7.org/fhir/StructureDefinition/Reference, http://hl7.org/fhir/StructureDefinition/RelatedArtifact, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/Signature, http://hl7.org/fhir/StructureDefinition/Timing, http://hl7.org/fhir/StructureDefinition/Timing#Timing.repeat, http://hl7.org/fhir/StructureDefinition/TriggerDefinition, http://hl7.org/fhir/StructureDefinition/UsageContext, http://hl7.org/fhir/StructureDefinition/base64Binary, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/date, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/decimal, http://hl7.org/fhir/StructureDefinition/instant, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/time, http://hl7.org/fhirpath/System.Boolean, http://hl7.org/fhirpath/System.Date, http://hl7.org/fhirpath/System.DateTime, http://hl7.org/fhirpath/System.Decimal, http://hl7.org/fhirpath/System.Integer, http://hl7.org/fhirpath/System.String, http://hl7.org/fhirpath/System.Time]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.descendants().linkId',
+    'UNORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    r'item.descendants().where($this is Questionnaire.item)',
+    'UNORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Address, http://hl7.org/fhir/StructureDefinition/Age, http://hl7.org/fhir/StructureDefinition/Annotation, http://hl7.org/fhir/StructureDefinition/Attachment, http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/CodeableReference, http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/ContactDetail, http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/Contributor, http://hl7.org/fhir/StructureDefinition/Count, http://hl7.org/fhir/StructureDefinition/DataRequirement, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.codeFilter, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.dateFilter, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.sort, http://hl7.org/fhir/StructureDefinition/Distance, http://hl7.org/fhir/StructureDefinition/Dosage, http://hl7.org/fhir/StructureDefinition/Dosage#Dosage.doseAndRate, http://hl7.org/fhir/StructureDefinition/Duration, http://hl7.org/fhir/StructureDefinition/Expression, http://hl7.org/fhir/StructureDefinition/Extension, http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/Identifier, http://hl7.org/fhir/StructureDefinition/Money, http://hl7.org/fhir/StructureDefinition/ParameterDefinition, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.answerOption, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.enableWhen, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.initial, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/RatioRange, http://hl7.org/fhir/StructureDefinition/Reference, http://hl7.org/fhir/StructureDefinition/RelatedArtifact, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/Signature, http://hl7.org/fhir/StructureDefinition/Timing, http://hl7.org/fhir/StructureDefinition/Timing#Timing.repeat, http://hl7.org/fhir/StructureDefinition/TriggerDefinition, http://hl7.org/fhir/StructureDefinition/UsageContext, http://hl7.org/fhir/StructureDefinition/base64Binary, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/date, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/decimal, http://hl7.org/fhir/StructureDefinition/instant, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/time, http://hl7.org/fhirpath/System.Boolean, http://hl7.org/fhirpath/System.Date, http://hl7.org/fhirpath/System.DateTime, http://hl7.org/fhirpath/System.Decimal, http://hl7.org/fhirpath/System.Integer, http://hl7.org/fhirpath/System.String, http://hl7.org/fhirpath/System.Time]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.children()',
+    'UNORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/Extension, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.answerOption, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.enableWhen, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.initial, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/canonical, http://hl7.org/fhir/StructureDefinition/code, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhir/StructureDefinition/uri, http://hl7.org/fhirpath/System.String]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.children().linkId',
+    null,
+    'FHIRPATH_UNKNOWN_NAME',
+    [
+      'linkId',
+      '[http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/Extension, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.answerOption, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.enableWhen, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.initial, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/canonical, http://hl7.org/fhir/StructureDefinition/code, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhir/StructureDefinition/uri, http://hl7.org/fhirpath/System.String]',
+    ]
+  ),
+  (
+    'Questionnaire',
+    'item.descendants().select(linkId)',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.repeat(item).item.linkId',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.repeat(item)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.repeat(item.item)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.repeat(answerOption)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.answerOption]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.repeat(linkId)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'repeat(item | item.answerOption)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.answerOption]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'repeat(item).count()',
+    'SINGLETON',
+    '[http://hl7.org/fhirpath/System.Integer]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'repeat(contact)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Patient#Patient.contact]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'repeat(name)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'repeat(link.other)',
+    null,
+    'FHIRPATH_UNKNOWN_NAME',
+    [
+      'other',
+      '[]',
+    ]
+  ),
+  (
+    'Patient',
+    'repeat(extension)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Extension]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'repeat(extension.extension)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Extension]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'repeat(contained)',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/Account, http://hl7.org/fhir/StructureDefinition/ActivityDefinition, http://hl7.org/fhir/StructureDefinition/AdministrableProductDefinition, http://hl7.org/fhir/StructureDefinition/AdverseEvent, http://hl7.org/fhir/StructureDefinition/AllergyIntolerance, http://hl7.org/fhir/StructureDefinition/Appointment, http://hl7.org/fhir/StructureDefinition/AppointmentResponse, http://hl7.org/fhir/StructureDefinition/AuditEvent, http://hl7.org/fhir/StructureDefinition/Basic, http://hl7.org/fhir/StructureDefinition/Binary, http://hl7.org/fhir/StructureDefinition/BiologicallyDerivedProduct, http://hl7.org/fhir/StructureDefinition/BodyStructure, http://hl7.org/fhir/StructureDefinition/Bundle, http://hl7.org/fhir/StructureDefinition/CapabilityStatement, http://hl7.org/fhir/StructureDefinition/CarePlan, http://hl7.org/fhir/StructureDefinition/CareTeam, http://hl7.org/fhir/StructureDefinition/CatalogEntry, http://hl7.org/fhir/StructureDefinition/ChargeItem, http://hl7.org/fhir/StructureDefinition/ChargeItemDefinition, http://hl7.org/fhir/StructureDefinition/Citation, http://hl7.org/fhir/StructureDefinition/Claim, http://hl7.org/fhir/StructureDefinition/ClaimResponse, http://hl7.org/fhir/StructureDefinition/ClinicalImpression, http://hl7.org/fhir/StructureDefinition/ClinicalUseDefinition, http://hl7.org/fhir/StructureDefinition/CodeSystem, http://hl7.org/fhir/StructureDefinition/Communication, http://hl7.org/fhir/StructureDefinition/CommunicationRequest, http://hl7.org/fhir/StructureDefinition/CompartmentDefinition, http://hl7.org/fhir/StructureDefinition/Composition, http://hl7.org/fhir/StructureDefinition/ConceptMap, http://hl7.org/fhir/StructureDefinition/Condition, http://hl7.org/fhir/StructureDefinition/Consent, http://hl7.org/fhir/StructureDefinition/Contract, http://hl7.org/fhir/StructureDefinition/Coverage, http://hl7.org/fhir/StructureDefinition/CoverageEligibilityRequest, http://hl7.org/fhir/StructureDefinition/CoverageEligibilityResponse, http://hl7.org/fhir/StructureDefinition/DetectedIssue, http://hl7.org/fhir/StructureDefinition/Device, http://hl7.org/fhir/StructureDefinition/DeviceDefinition, http://hl7.org/fhir/StructureDefinition/DeviceMetric, http://hl7.org/fhir/StructureDefinition/DeviceRequest, http://hl7.org/fhir/StructureDefinition/DeviceUseStatement, http://hl7.org/fhir/StructureDefinition/DiagnosticReport, http://hl7.org/fhir/StructureDefinition/DocumentManifest, http://hl7.org/fhir/StructureDefinition/DocumentReference, http://hl7.org/fhir/StructureDefinition/DomainResource, http://hl7.org/fhir/StructureDefinition/Encounter, http://hl7.org/fhir/StructureDefinition/Endpoint, http://hl7.org/fhir/StructureDefinition/EnrollmentRequest, http://hl7.org/fhir/StructureDefinition/EnrollmentResponse, http://hl7.org/fhir/StructureDefinition/EpisodeOfCare, http://hl7.org/fhir/StructureDefinition/EventDefinition, http://hl7.org/fhir/StructureDefinition/Evidence, http://hl7.org/fhir/StructureDefinition/EvidenceReport, http://hl7.org/fhir/StructureDefinition/EvidenceVariable, http://hl7.org/fhir/StructureDefinition/ExampleScenario, http://hl7.org/fhir/StructureDefinition/ExplanationOfBenefit, http://hl7.org/fhir/StructureDefinition/FamilyMemberHistory, http://hl7.org/fhir/StructureDefinition/Flag, http://hl7.org/fhir/StructureDefinition/Goal, http://hl7.org/fhir/StructureDefinition/GraphDefinition, http://hl7.org/fhir/StructureDefinition/Group, http://hl7.org/fhir/StructureDefinition/GuidanceResponse, http://hl7.org/fhir/StructureDefinition/HealthcareService, http://hl7.org/fhir/StructureDefinition/ImagingStudy, http://hl7.org/fhir/StructureDefinition/Immunization, http://hl7.org/fhir/StructureDefinition/ImmunizationEvaluation, http://hl7.org/fhir/StructureDefinition/ImmunizationRecommendation, http://hl7.org/fhir/StructureDefinition/ImplementationGuide, http://hl7.org/fhir/StructureDefinition/Ingredient, http://hl7.org/fhir/StructureDefinition/InsurancePlan, http://hl7.org/fhir/StructureDefinition/Invoice, http://hl7.org/fhir/StructureDefinition/Library, http://hl7.org/fhir/StructureDefinition/Linkage, http://hl7.org/fhir/StructureDefinition/List, http://hl7.org/fhir/StructureDefinition/Location, http://hl7.org/fhir/StructureDefinition/ManufacturedItemDefinition, http://hl7.org/fhir/StructureDefinition/Measure, http://hl7.org/fhir/StructureDefinition/MeasureReport, http://hl7.org/fhir/StructureDefinition/Media, http://hl7.org/fhir/StructureDefinition/Medication, http://hl7.org/fhir/StructureDefinition/MedicationAdministration, http://hl7.org/fhir/StructureDefinition/MedicationDispense, http://hl7.org/fhir/StructureDefinition/MedicationKnowledge, http://hl7.org/fhir/StructureDefinition/MedicationRequest, http://hl7.org/fhir/StructureDefinition/MedicationStatement, http://hl7.org/fhir/StructureDefinition/MedicinalProductDefinition, http://hl7.org/fhir/StructureDefinition/MessageDefinition, http://hl7.org/fhir/StructureDefinition/MessageHeader, http://hl7.org/fhir/StructureDefinition/MolecularSequence, http://hl7.org/fhir/StructureDefinition/NamingSystem, http://hl7.org/fhir/StructureDefinition/NutritionOrder, http://hl7.org/fhir/StructureDefinition/NutritionProduct, http://hl7.org/fhir/StructureDefinition/Observation, http://hl7.org/fhir/StructureDefinition/ObservationDefinition, http://hl7.org/fhir/StructureDefinition/OperationDefinition, http://hl7.org/fhir/StructureDefinition/OperationOutcome, http://hl7.org/fhir/StructureDefinition/Organization, http://hl7.org/fhir/StructureDefinition/OrganizationAffiliation, http://hl7.org/fhir/StructureDefinition/PackagedProductDefinition, http://hl7.org/fhir/StructureDefinition/Parameters, http://hl7.org/fhir/StructureDefinition/Patient, http://hl7.org/fhir/StructureDefinition/PaymentNotice, http://hl7.org/fhir/StructureDefinition/PaymentReconciliation, http://hl7.org/fhir/StructureDefinition/Person, http://hl7.org/fhir/StructureDefinition/PlanDefinition, http://hl7.org/fhir/StructureDefinition/Practitioner, http://hl7.org/fhir/StructureDefinition/PractitionerRole, http://hl7.org/fhir/StructureDefinition/Procedure, http://hl7.org/fhir/StructureDefinition/Provenance, http://hl7.org/fhir/StructureDefinition/Questionnaire, http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse, http://hl7.org/fhir/StructureDefinition/RegulatedAuthorization, http://hl7.org/fhir/StructureDefinition/RelatedPerson, http://hl7.org/fhir/StructureDefinition/RequestGroup, http://hl7.org/fhir/StructureDefinition/ResearchDefinition, http://hl7.org/fhir/StructureDefinition/ResearchElementDefinition, http://hl7.org/fhir/StructureDefinition/ResearchStudy, http://hl7.org/fhir/StructureDefinition/ResearchSubject, http://hl7.org/fhir/StructureDefinition/RiskAssessment, http://hl7.org/fhir/StructureDefinition/Schedule, http://hl7.org/fhir/StructureDefinition/SearchParameter, http://hl7.org/fhir/StructureDefinition/ServiceRequest, http://hl7.org/fhir/StructureDefinition/Slot, http://hl7.org/fhir/StructureDefinition/Specimen, http://hl7.org/fhir/StructureDefinition/SpecimenDefinition, http://hl7.org/fhir/StructureDefinition/StructureDefinition, http://hl7.org/fhir/StructureDefinition/StructureMap, http://hl7.org/fhir/StructureDefinition/Subscription, http://hl7.org/fhir/StructureDefinition/SubscriptionStatus, http://hl7.org/fhir/StructureDefinition/SubscriptionTopic, http://hl7.org/fhir/StructureDefinition/Substance, http://hl7.org/fhir/StructureDefinition/SubstanceDefinition, http://hl7.org/fhir/StructureDefinition/SupplyDelivery, http://hl7.org/fhir/StructureDefinition/SupplyRequest, http://hl7.org/fhir/StructureDefinition/Task, http://hl7.org/fhir/StructureDefinition/TerminologyCapabilities, http://hl7.org/fhir/StructureDefinition/TestReport, http://hl7.org/fhir/StructureDefinition/TestScript, http://hl7.org/fhir/StructureDefinition/ValueSet, http://hl7.org/fhir/StructureDefinition/VerificationResult, http://hl7.org/fhir/StructureDefinition/VisionPrescription]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'repeat(children())',
+    'UNORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Account, http://hl7.org/fhir/StructureDefinition/ActivityDefinition, http://hl7.org/fhir/StructureDefinition/Address, http://hl7.org/fhir/StructureDefinition/AdministrableProductDefinition, http://hl7.org/fhir/StructureDefinition/AdverseEvent, http://hl7.org/fhir/StructureDefinition/AllergyIntolerance, http://hl7.org/fhir/StructureDefinition/Appointment, http://hl7.org/fhir/StructureDefinition/AppointmentResponse, http://hl7.org/fhir/StructureDefinition/Attachment, http://hl7.org/fhir/StructureDefinition/AuditEvent, http://hl7.org/fhir/StructureDefinition/Basic, http://hl7.org/fhir/StructureDefinition/Binary, http://hl7.org/fhir/StructureDefinition/BiologicallyDerivedProduct, http://hl7.org/fhir/StructureDefinition/BodyStructure, http://hl7.org/fhir/StructureDefinition/Bundle, http://hl7.org/fhir/StructureDefinition/CapabilityStatement, http://hl7.org/fhir/StructureDefinition/CarePlan, http://hl7.org/fhir/StructureDefinition/CareTeam, http://hl7.org/fhir/StructureDefinition/CatalogEntry, http://hl7.org/fhir/StructureDefinition/ChargeItem, http://hl7.org/fhir/StructureDefinition/ChargeItemDefinition, http://hl7.org/fhir/StructureDefinition/Citation, http://hl7.org/fhir/StructureDefinition/Claim, http://hl7.org/fhir/StructureDefinition/ClaimResponse, http://hl7.org/fhir/StructureDefinition/ClinicalImpression, http://hl7.org/fhir/StructureDefinition/ClinicalUseDefinition, http://hl7.org/fhir/StructureDefinition/CodeSystem, http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/Communication, http://hl7.org/fhir/StructureDefinition/CommunicationRequest, http://hl7.org/fhir/StructureDefinition/CompartmentDefinition, http://hl7.org/fhir/StructureDefinition/Composition, http://hl7.org/fhir/StructureDefinition/ConceptMap, http://hl7.org/fhir/StructureDefinition/Condition, http://hl7.org/fhir/StructureDefinition/Consent, http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/Contract, http://hl7.org/fhir/StructureDefinition/Coverage, http://hl7.org/fhir/StructureDefinition/CoverageEligibilityRequest, http://hl7.org/fhir/StructureDefinition/CoverageEligibilityResponse, http://hl7.org/fhir/StructureDefinition/DetectedIssue, http://hl7.org/fhir/StructureDefinition/Device, http://hl7.org/fhir/StructureDefinition/DeviceDefinition, http://hl7.org/fhir/StructureDefinition/DeviceMetric, http://hl7.org/fhir/StructureDefinition/DeviceRequest, http://hl7.org/fhir/StructureDefinition/DeviceUseStatement, http://hl7.org/fhir/StructureDefinition/DiagnosticReport, http://hl7.org/fhir/StructureDefinition/DocumentManifest, http://hl7.org/fhir/StructureDefinition/DocumentReference, http://hl7.org/fhir/StructureDefinition/DomainResource, http://hl7.org/fhir/StructureDefinition/Encounter, http://hl7.org/fhir/StructureDefinition/Endpoint, http://hl7.org/fhir/StructureDefinition/EnrollmentRequest, http://hl7.org/fhir/StructureDefinition/EnrollmentResponse, http://hl7.org/fhir/StructureDefinition/EpisodeOfCare, http://hl7.org/fhir/StructureDefinition/EventDefinition, http://hl7.org/fhir/StructureDefinition/Evidence, http://hl7.org/fhir/StructureDefinition/EvidenceReport, http://hl7.org/fhir/StructureDefinition/EvidenceVariable, http://hl7.org/fhir/StructureDefinition/ExampleScenario, http://hl7.org/fhir/StructureDefinition/ExplanationOfBenefit, http://hl7.org/fhir/StructureDefinition/Extension, http://hl7.org/fhir/StructureDefinition/FamilyMemberHistory, http://hl7.org/fhir/StructureDefinition/Flag, http://hl7.org/fhir/StructureDefinition/Goal, http://hl7.org/fhir/StructureDefinition/GraphDefinition, http://hl7.org/fhir/StructureDefinition/Group, http://hl7.org/fhir/StructureDefinition/GuidanceResponse, http://hl7.org/fhir/StructureDefinition/HealthcareService, http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/Identifier, http://hl7.org/fhir/StructureDefinition/ImagingStudy, http://hl7.org/fhir/StructureDefinition/Immunization, http://hl7.org/fhir/StructureDefinition/ImmunizationEvaluation, http://hl7.org/fhir/StructureDefinition/ImmunizationRecommendation, http://hl7.org/fhir/StructureDefinition/ImplementationGuide, http://hl7.org/fhir/StructureDefinition/Ingredient, http://hl7.org/fhir/StructureDefinition/InsurancePlan, http://hl7.org/fhir/StructureDefinition/Invoice, http://hl7.org/fhir/StructureDefinition/Library, http://hl7.org/fhir/StructureDefinition/Linkage, http://hl7.org/fhir/StructureDefinition/List, http://hl7.org/fhir/StructureDefinition/Location, http://hl7.org/fhir/StructureDefinition/ManufacturedItemDefinition, http://hl7.org/fhir/StructureDefinition/Measure, http://hl7.org/fhir/StructureDefinition/MeasureReport, http://hl7.org/fhir/StructureDefinition/Media, http://hl7.org/fhir/StructureDefinition/Medication, http://hl7.org/fhir/StructureDefinition/MedicationAdministration, http://hl7.org/fhir/StructureDefinition/MedicationDispense, http://hl7.org/fhir/StructureDefinition/MedicationKnowledge, http://hl7.org/fhir/StructureDefinition/MedicationRequest, http://hl7.org/fhir/StructureDefinition/MedicationStatement, http://hl7.org/fhir/StructureDefinition/MedicinalProductDefinition, http://hl7.org/fhir/StructureDefinition/MessageDefinition, http://hl7.org/fhir/StructureDefinition/MessageHeader, http://hl7.org/fhir/StructureDefinition/Meta, http://hl7.org/fhir/StructureDefinition/MolecularSequence, http://hl7.org/fhir/StructureDefinition/NamingSystem, http://hl7.org/fhir/StructureDefinition/Narrative, http://hl7.org/fhir/StructureDefinition/NutritionOrder, http://hl7.org/fhir/StructureDefinition/NutritionProduct, http://hl7.org/fhir/StructureDefinition/Observation, http://hl7.org/fhir/StructureDefinition/ObservationDefinition, http://hl7.org/fhir/StructureDefinition/OperationDefinition, http://hl7.org/fhir/StructureDefinition/OperationOutcome, http://hl7.org/fhir/StructureDefinition/Organization, http://hl7.org/fhir/StructureDefinition/OrganizationAffiliation, http://hl7.org/fhir/StructureDefinition/PackagedProductDefinition, http://hl7.org/fhir/StructureDefinition/Parameters, http://hl7.org/fhir/StructureDefinition/Patient, http://hl7.org/fhir/StructureDefinition/Patient#Patient.communication, http://hl7.org/fhir/StructureDefinition/Patient#Patient.contact, http://hl7.org/fhir/StructureDefinition/Patient#Patient.link, http://hl7.org/fhir/StructureDefinition/PaymentNotice, http://hl7.org/fhir/StructureDefinition/PaymentReconciliation, http://hl7.org/fhir/StructureDefinition/Person, http://hl7.org/fhir/StructureDefinition/PlanDefinition, http://hl7.org/fhir/StructureDefinition/Practitioner, http://hl7.org/fhir/StructureDefinition/PractitionerRole, http://hl7.org/fhir/StructureDefinition/Procedure, http://hl7.org/fhir/StructureDefinition/Provenance, http://hl7.org/fhir/StructureDefinition/Questionnaire, http://hl7.org/fhir/StructureDefinition/QuestionnaireResponse, http://hl7.org/fhir/StructureDefinition/Reference, http://hl7.org/fhir/StructureDefinition/RegulatedAuthorization, http://hl7.org/fhir/StructureDefinition/RelatedPerson, http://hl7.org/fhir/StructureDefinition/RequestGroup, http://hl7.org/fhir/StructureDefinition/ResearchDefinition, http://hl7.org/fhir/StructureDefinition/ResearchElementDefinition, http://hl7.org/fhir/StructureDefinition/ResearchStudy, http://hl7.org/fhir/StructureDefinition/ResearchSubject, http://hl7.org/fhir/StructureDefinition/RiskAssessment, http://hl7.org/fhir/StructureDefinition/Schedule, http://hl7.org/fhir/StructureDefinition/SearchParameter, http://hl7.org/fhir/StructureDefinition/ServiceRequest, http://hl7.org/fhir/StructureDefinition/Slot, http://hl7.org/fhir/StructureDefinition/Specimen, http://hl7.org/fhir/StructureDefinition/SpecimenDefinition, http://hl7.org/fhir/StructureDefinition/StructureDefinition, http://hl7.org/fhir/StructureDefinition/StructureMap, http://hl7.org/fhir/StructureDefinition/Subscription, http://hl7.org/fhir/StructureDefinition/SubscriptionStatus, http://hl7.org/fhir/StructureDefinition/SubscriptionTopic, http://hl7.org/fhir/StructureDefinition/Substance, http://hl7.org/fhir/StructureDefinition/SubstanceDefinition, http://hl7.org/fhir/StructureDefinition/SupplyDelivery, http://hl7.org/fhir/StructureDefinition/SupplyRequest, http://hl7.org/fhir/StructureDefinition/Task, http://hl7.org/fhir/StructureDefinition/TerminologyCapabilities, http://hl7.org/fhir/StructureDefinition/TestReport, http://hl7.org/fhir/StructureDefinition/TestScript, http://hl7.org/fhir/StructureDefinition/ValueSet, http://hl7.org/fhir/StructureDefinition/VerificationResult, http://hl7.org/fhir/StructureDefinition/VisionPrescription, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/code, http://hl7.org/fhir/StructureDefinition/date, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/uri, http://hl7.org/fhirpath/System.String]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'name.repeat(given)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    r'repeat($this)',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/Patient]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    r'name.repeat($this)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    <String>[]
+  ),
+  (
+    'Observation',
+    'repeat(hasMember.resolve())',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Resource]',
+    <String>[]
+  ),
+  (
+    'Observation',
+    'repeat(component)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Observation#Observation.component]',
+    <String>[]
+  ),
+  (
+    'Patient.name',
+    'given',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Patient.name',
+    'family',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Patient.name',
+    r'$this',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    <String>[]
+  ),
+  (
+    'Patient.contact',
+    'name.family',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Patient.contact.name',
+    'family',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Patient.deceased',
+    r'$this',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/dateTime]',
+    <String>[]
+  ),
+  (
+    'Patient.deceased[x]',
+    r'$this',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/dateTime]',
+    <String>[]
+  ),
+  (
+    'Patient.name.given',
+    r'$this',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Questionnaire.item.item',
+    'linkId',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.linkId]',
+    <String>[]
+  ),
+  (
+    'Observation.value',
+    'value',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/code, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/decimal, http://hl7.org/fhir/StructureDefinition/id, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/markdown, http://hl7.org/fhir/StructureDefinition/positiveInt, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhir/StructureDefinition/time, http://hl7.org/fhir/StructureDefinition/unsignedInt]',
+    <String>[]
+  ),
+  (
+    'Patient.name',
+    "where(use = 'official')",
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    <String>[]
+  ),
+  (
+    'Patient.name',
+    r'iif($this is HumanName, family, {})',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Patient.name',
+    r'$this is HumanName and family.exists()',
+    'SINGLETON',
+    '[http://hl7.org/fhirpath/System.Boolean]',
+    <String>[]
+  ),
+  (
+    'Observation',
+    r'value.select(iif($this is SimpleQuantity, $this, {}))',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhir/StructureDefinition/time]',
+    <String>[]
+  ),
+  (
+    'Observation',
+    r'value.where($this is SimpleQuantity and comparator.exists())',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhir/StructureDefinition/time]',
+    <String>[]
+  ),
+  (
+    'Observation',
+    r'value.where($this is Quantity and value > 5)',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhir/StructureDefinition/time]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.descendants()',
+    'UNORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Address, http://hl7.org/fhir/StructureDefinition/Age, http://hl7.org/fhir/StructureDefinition/Annotation, http://hl7.org/fhir/StructureDefinition/Attachment, http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/CodeableReference, http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/ContactDetail, http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/Contributor, http://hl7.org/fhir/StructureDefinition/Count, http://hl7.org/fhir/StructureDefinition/DataRequirement, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.codeFilter, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.dateFilter, http://hl7.org/fhir/StructureDefinition/DataRequirement#DataRequirement.sort, http://hl7.org/fhir/StructureDefinition/Distance, http://hl7.org/fhir/StructureDefinition/Dosage, http://hl7.org/fhir/StructureDefinition/Dosage#Dosage.doseAndRate, http://hl7.org/fhir/StructureDefinition/Duration, http://hl7.org/fhir/StructureDefinition/Expression, http://hl7.org/fhir/StructureDefinition/Extension, http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/Identifier, http://hl7.org/fhir/StructureDefinition/Money, http://hl7.org/fhir/StructureDefinition/ParameterDefinition, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.answerOption, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.enableWhen, http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item.initial, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/RatioRange, http://hl7.org/fhir/StructureDefinition/Reference, http://hl7.org/fhir/StructureDefinition/RelatedArtifact, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/Signature, http://hl7.org/fhir/StructureDefinition/Timing, http://hl7.org/fhir/StructureDefinition/Timing#Timing.repeat, http://hl7.org/fhir/StructureDefinition/TriggerDefinition, http://hl7.org/fhir/StructureDefinition/UsageContext, http://hl7.org/fhir/StructureDefinition/base64Binary, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/date, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/decimal, http://hl7.org/fhir/StructureDefinition/instant, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/time, http://hl7.org/fhirpath/System.Boolean, http://hl7.org/fhirpath/System.Date, http://hl7.org/fhirpath/System.DateTime, http://hl7.org/fhirpath/System.Decimal, http://hl7.org/fhirpath/System.Integer, http://hl7.org/fhirpath/System.String, http://hl7.org/fhirpath/System.Time]',
+    <String>[]
+  ),
+  (
+    'QuestionnaireResponse',
+    'item.descendants().linkId',
+    'UNORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    "extension('http://hl7.org/fhir/StructureDefinition/patient-nationality')",
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/patient-nationality]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    "extension('http://hl7.org/fhir/StructureDefinition/patient-nationality').extension('code')",
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/patient-nationality]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    "extension('http://hl7.org/fhir/StructureDefinition/patient-nationality').extension('code').value",
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Address, http://hl7.org/fhir/StructureDefinition/Age, http://hl7.org/fhir/StructureDefinition/Annotation, http://hl7.org/fhir/StructureDefinition/Attachment, http://hl7.org/fhir/StructureDefinition/CodeableConcept, http://hl7.org/fhir/StructureDefinition/CodeableReference, http://hl7.org/fhir/StructureDefinition/Coding, http://hl7.org/fhir/StructureDefinition/ContactDetail, http://hl7.org/fhir/StructureDefinition/ContactPoint, http://hl7.org/fhir/StructureDefinition/Contributor, http://hl7.org/fhir/StructureDefinition/Count, http://hl7.org/fhir/StructureDefinition/DataRequirement, http://hl7.org/fhir/StructureDefinition/Distance, http://hl7.org/fhir/StructureDefinition/Dosage, http://hl7.org/fhir/StructureDefinition/Duration, http://hl7.org/fhir/StructureDefinition/Expression, http://hl7.org/fhir/StructureDefinition/HumanName, http://hl7.org/fhir/StructureDefinition/Identifier, http://hl7.org/fhir/StructureDefinition/Money, http://hl7.org/fhir/StructureDefinition/ParameterDefinition, http://hl7.org/fhir/StructureDefinition/Period, http://hl7.org/fhir/StructureDefinition/Quantity, http://hl7.org/fhir/StructureDefinition/Range, http://hl7.org/fhir/StructureDefinition/Ratio, http://hl7.org/fhir/StructureDefinition/RatioRange, http://hl7.org/fhir/StructureDefinition/Reference, http://hl7.org/fhir/StructureDefinition/RelatedArtifact, http://hl7.org/fhir/StructureDefinition/SampledData, http://hl7.org/fhir/StructureDefinition/Signature, http://hl7.org/fhir/StructureDefinition/Timing, http://hl7.org/fhir/StructureDefinition/TriggerDefinition, http://hl7.org/fhir/StructureDefinition/UsageContext, http://hl7.org/fhir/StructureDefinition/base64Binary, http://hl7.org/fhir/StructureDefinition/boolean, http://hl7.org/fhir/StructureDefinition/canonical, http://hl7.org/fhir/StructureDefinition/code, http://hl7.org/fhir/StructureDefinition/date, http://hl7.org/fhir/StructureDefinition/dateTime, http://hl7.org/fhir/StructureDefinition/decimal, http://hl7.org/fhir/StructureDefinition/id, http://hl7.org/fhir/StructureDefinition/instant, http://hl7.org/fhir/StructureDefinition/integer, http://hl7.org/fhir/StructureDefinition/markdown, http://hl7.org/fhir/StructureDefinition/oid, http://hl7.org/fhir/StructureDefinition/positiveInt, http://hl7.org/fhir/StructureDefinition/string, http://hl7.org/fhir/StructureDefinition/time, http://hl7.org/fhir/StructureDefinition/unsignedInt, http://hl7.org/fhir/StructureDefinition/uri, http://hl7.org/fhir/StructureDefinition/url, http://hl7.org/fhir/StructureDefinition/uuid]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    "extension('http://hl7.org/fhir/StructureDefinition/patient-nationality').extension('nope')",
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Extension]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    "extension('http://hl7.org/fhir/StructureDefinition/patient-birthPlace').value",
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Address]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    "extension('code')",
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Extension]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    "extension.extension('code')",
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Extension]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    "extension('http://nowhere/x')",
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Extension]',
     <String>[]
   ),
 ];
@@ -1116,12 +1679,68 @@ void main() {
     engine.fpContext.allowPolymorphicNames = false;
   });
 
-  for (final (expression, status, expected, args) in _cases) {
-    test(expression, () async {
+  // The types a Reference may point to (Java copyTargetProfiles), read
+  // from Java's check() the same way (tool/check_types Ck4, printing
+  // getTargets()). Java's list carries `|4.3.0` on each, which its R4B
+  // loader adds to every canonical; the package itself has no version.
+  for (final (expression, targets) in [
+    (
+      'managingOrganization',
+      {'http://hl7.org/fhir/StructureDefinition/Organization'}
+    ),
+    (
+      'generalPractitioner',
+      {
+        'http://hl7.org/fhir/StructureDefinition/Practitioner',
+        'http://hl7.org/fhir/StructureDefinition/PractitionerRole',
+        'http://hl7.org/fhir/StructureDefinition/Organization',
+      }
+    ),
+    ('generalPractitioner.where(resolve() is Practitioner)', {'Practitioner'}),
+    (
+      'link.other',
+      {
+        'http://hl7.org/fhir/StructureDefinition/RelatedPerson',
+        'http://hl7.org/fhir/StructureDefinition/Patient',
+      }
+    ),
+  ]) {
+    test('targets of $expression', () async {
+      final t = await engine.check(
+        Object(),
+        resourceType: 'Patient',
+        context: 'Patient',
+        expressionString: expression,
+      );
+      expect(t.getTargets(), targets);
+    });
+  }
+
+  // check() with only a StructureDefinition: a function at the start needs
+  // no focus (Java executeType, case Function), so today() is typed.
+  test('a function at the start of a check() with no context', () async {
+    final sd = await engine.fpContext.worker.fetchTypeDefinitionByUrl(
+      'http://hl7.org/fhir/StructureDefinition/Patient',
+    );
+    final t = await engine.check(
+      Object(),
+      structureDefinition: sd,
+      expressionNode: engine.parse('today()'),
+    );
+    expect(
+      '${t.collectionStatus?.name.toUpperCase()} ${t.describe()}',
+      'SINGLETON [http://hl7.org/fhirpath/System.DateTime]',
+    );
+  });
+
+  for (final (context, expression, status, expected, args) in _cases) {
+    test('$context: $expression', () async {
+      // A dotted context (Patient.name) has its resource type before the
+      // dot, as tool/check_types/Ck4.java passes it to Java.
       Future<TypeDetails> check() => engine.check(
             Object(),
-            resourceType: 'Patient',
-            context: 'Patient',
+            resourceType: context.split('.').first,
+            context: context,
             expressionString: expression,
           );
       if (status == null) {

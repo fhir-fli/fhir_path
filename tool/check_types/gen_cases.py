@@ -34,9 +34,13 @@ def q(s):
 
 def case(line):
     expr, _, res = line.partition(' => ')
+    context = 'Patient'
+    if expr.startswith('@') and expr[1:2].isupper():
+        context, _, expr = expr[1:].partition(' ')
+    head = f'({q(context)}, {q(expr)},'
     if not res.startswith('ERR: '):
         status, _, types = res.partition(' ')
-        return f'({q(expr)}, {q(status)}, {q(types)}, <String>[]),'
+        return f'{head} {q(status)}, {q(types)}, <String>[]),'
     msg = res[5:]
     msg = re.sub(r'^Error evaluating FHIRPath expression:? ?', '', msg)
     msg = re.sub(r'^Error in date arithmetic: ', '', msg)
@@ -45,15 +49,15 @@ def case(line):
         m = re.search(pattern, msg)
         if m:
             args = ''.join(f'{q(g)},' for g in m.groups())
-            return f'({q(expr)}, null, {q(key)}, [{args}]),'
+            return f'{head} null, {q(key)}, [{args}]),'
     sys.exit('no message key for: ' + line)
 
 
 lines = [l for l in pathlib.Path(sys.argv[1]).read_text().splitlines() if l]
 test = pathlib.Path(__file__).resolve().parents[2] / 'test' / 'check_types_test.dart'
 s = test.read_text()
-head = 'const _cases = <(String, String?, String, List<String>)>[\n'
-a = s.index(head) + len(head)
+marker = 'const _cases = <(String, String, String?, String, List<String>)>[\n'
+a = s.index(marker) + len(marker)
 b = s.index('];\n\nvoid main()')
 test.write_text(s[:a] + ''.join(case(l) + '\n' for l in lines) + s[b:])
 print(f'{len(lines)} cases written to {test}; run dart format test', flush=True)

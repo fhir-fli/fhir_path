@@ -174,3 +174,56 @@ name.given contains name.family
 @2020 < @2021
 1 implies active
 active xor active
+@QuestionnaireResponse item.descendants()
+@QuestionnaireResponse item.answer.descendants()
+@Questionnaire item.item.descendants()
+@Questionnaire item.descendants().linkId
+@Questionnaire item.descendants().where($this is Questionnaire.item)
+@Questionnaire item.children()
+@Questionnaire item.children().linkId
+@Questionnaire item.descendants().select(linkId)
+@Questionnaire item.repeat(item).item.linkId
+@Questionnaire item.repeat(item)
+@Questionnaire item.repeat(item.item)
+@Questionnaire item.repeat(answerOption)
+@Questionnaire item.repeat(linkId)
+@Questionnaire repeat(item | item.answerOption)
+@Questionnaire repeat(item).count()
+@Patient repeat(contact)
+@Patient repeat(name)
+@Patient repeat(link.other)
+@Patient repeat(extension)
+@Patient repeat(extension.extension)
+@Patient repeat(contained)
+@Patient repeat(children())
+@Patient name.repeat(given)
+@Patient repeat($this)
+@Patient name.repeat($this)
+@Observation repeat(hasMember.resolve())
+@Observation repeat(component)
+@Patient.name given
+@Patient.name family
+@Patient.name $this
+@Patient.contact name.family
+@Patient.contact.name family
+@Patient.deceased $this
+@Patient.deceased[x] $this
+@Patient.name.given $this
+@Questionnaire.item.item linkId
+@Observation.value value
+@Patient.name where(use = 'official')
+@Patient.name iif($this is HumanName, family, {})
+@Patient.name $this is HumanName and family.exists()
+@Observation value.select(iif($this is SimpleQuantity, $this, {}))
+@Observation value.where($this is SimpleQuantity and comparator.exists())
+@Observation value.where($this is Quantity and value > 5)
+@Questionnaire item.descendants()
+@QuestionnaireResponse item.descendants().linkId
+extension('http://hl7.org/fhir/StructureDefinition/patient-nationality')
+extension('http://hl7.org/fhir/StructureDefinition/patient-nationality').extension('code')
+extension('http://hl7.org/fhir/StructureDefinition/patient-nationality').extension('code').value
+extension('http://hl7.org/fhir/StructureDefinition/patient-nationality').extension('nope')
+extension('http://hl7.org/fhir/StructureDefinition/patient-birthPlace').value
+extension('code')
+extension.extension('code')
+extension('http://nowhere/x')

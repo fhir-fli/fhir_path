@@ -1,28 +1,36 @@
 ## 0.15.18
 
 - `check()`, which works out the type of an expression's result without
-  running it, is now HL7's Java type checker (org.hl7.fhir.core 7.0.10,
-  FHIRPathEngine.check, executeType and evaluateFunctionType), ported in
-  full. It failed on any expression that read a field (`name` threw
-  "Invalid arguments passed to executeType"). On 176 expressions, with
-  the R4B definitions and Java's setting for polymorphic names, it now
-  gives Java's result for every one, errors included;
-  `test/check_types_test.dart` holds them. All 176 failed before. What
-  changed:
+  running it, is now HL7's Java type checker (org.hl7.fhir.core 7.0.10:
+  FHIRPathEngine.check, executeType, evaluateFunctionType, operateTypes
+  and getChildTypesByName). It failed on any expression that read a field
+  (`name` threw "Invalid arguments passed to executeType"). On 229
+  expressions, with the R4B definitions and Java's setting for
+  polymorphic names, it gives Java's result for every one, errors
+  included; `test/check_types_test.dart` holds them, generated from Java
+  by `tool/check_types/`. What changed:
   - A field gives its own type and whether it is a list, from the
     definition: `name` is an ordered list of HumanName, `id` is `id`.
     An unknown name is an error ("FHIRPATH_UNKNOWN_NAME").
+  - A context with a path (`Patient.name`, `Observation.value`) is read
+    as Java reads it. It failed for every expression.
   - Each function's parameters are typed in the context Java gives them
     (`$this` is the item for `where`, `select`, `exists`, `all`,
     `repeat`, `iif`, ...), and each function's result type is Java's:
     `select()` and `repeat()` give their parameter's type, `children()`
-    and `descendants()` the types of every child, `resolve()` a
-    Resource, `extension(url)` the extension's definition, `join()` a
+    and `descendants()` the types of every child (including an element
+    that repeats another, such as `Questionnaire.item.item`),
+    `resolve()` a Resource, `extension(url)` the extension's definition
+    (and a relative url the part of a complex extension), `join()` a
     String. Functions that need a string, a number or a date check
-    their input as Java does.
+    their input as Java does. A function at the start of a check() with
+    no context, such as `today()`, is typed.
+  - A Reference keeps the types it may point to (`getTargets()`), from
+    the definition's targetProfile.
   - Type guards: inside `and`, `or`, `implies` and `iif()`, a test such
     as `$this is boolean` narrows the type of `$this` for the rest of
-    the condition, as in Java.
+    the condition, as in Java. A profile name (`SimpleQuantity`) is not
+    a type and does not narrow.
   - Arithmetic result types follow Java's arithmeticTypes: an operator
     on types that can't combine (`active + 1`, `birthDate + birthDate`)
     is an error.
@@ -37,13 +45,20 @@
   sets came back as resource names. It now takes loaded
   StructureDefinitions of kind resource and derivation specialization,
   as Java's BaseWorkerContext.generateResourceNames does.
+- `IWorkerContext.getChildTypesByName` takes an optional `focus` (the
+  type navigated from), as Java's does. A class that implements
+  IWorkerContext itself must add the parameter.
+  `FhirWorkerContext.isAbstractType(List)` is deprecated: it answered
+  true for several types and for Resource, where Java's answers false.
 - Still different from Java's check():
   - Error messages give the message key and its arguments, not Java's
     sentence (the same is true when evaluating).
-  - Java's type warnings (a list where one item is expected) are not
-    kept.
+  - Java's type warnings (a list where one item is expected, an unknown
+    extension) are not kept.
   - Java's host-service `paramIsType` and document functions are not
-    ported.
+    ported, and `hasTemplateIdOf()` is not parsed.
+  - `timeOfDay()` and `sum()`, which Java does not have, are typed here
+    (Time; the input's type).
   - Names like `deceasedBoolean` are accepted by default here
     (`allowPolymorphicNames` is true); Java's default is false.
 

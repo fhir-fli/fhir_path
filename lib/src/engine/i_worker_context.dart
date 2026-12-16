@@ -68,13 +68,16 @@ abstract class IWorkerContext {
   Future<Set<String>> primitiveTypeNames();
 
   /// Accumulates into [result] the types reachable by navigating [name]
-  /// from [type] (static type analysis).
+  /// from [type] (static type analysis). [focus] is the type navigated
+  /// from, which a CodeableReference's `reference` takes its target types
+  /// from.
   Future<void> getChildTypesByName(
     String? type,
     String name,
     TypeDetails result,
     ExpressionNode expr, {
     required bool allowPolymorphicNames,
+    TypeDetails? focus,
   });
 
   /// Resolves the type details of element [context] within the
