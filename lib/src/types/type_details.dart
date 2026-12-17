@@ -27,16 +27,16 @@ class TypeDetails {
 
   static const String FHIR_NS = 'http://hl7.org/fhir/StructureDefinition/';
   static const String FP_NS = 'http://hl7.org/fhirpath/';
-  static const String FP_String = 'http://hl7.org/fhirpath/String';
-  static const String FP_Boolean = 'http://hl7.org/fhirpath/Boolean';
-  static const String FP_Integer = 'http://hl7.org/fhirpath/Integer';
-  static const String FP_Decimal = 'http://hl7.org/fhirpath/Decimal';
-  static const String FP_Quantity = 'http://hl7.org/fhirpath/Quantity';
-  static const String FP_DateTime = 'http://hl7.org/fhirpath/DateTime';
-  static const String FP_Time = 'http://hl7.org/fhirpath/Time';
+  static const String FP_String = 'http://hl7.org/fhirpath/System.String';
+  static const String FP_Boolean = 'http://hl7.org/fhirpath/System.Boolean';
+  static const String FP_Integer = 'http://hl7.org/fhirpath/System.Integer';
+  static const String FP_Decimal = 'http://hl7.org/fhirpath/System.Decimal';
+  static const String FP_Quantity = 'http://hl7.org/fhirpath/System.Quantity';
+  static const String FP_DateTime = 'http://hl7.org/fhirpath/System.DateTime';
+  static const String FP_Time = 'http://hl7.org/fhirpath/System.Time';
   static const String FP_SimpleTypeInfo =
-      'http://hl7.org/fhirpath/SimpleTypeInfo';
-  static const String FP_ClassInfo = 'http://hl7.org/fhirpath/ClassInfo';
+      'http://hl7.org/fhirpath/System.SimpleTypeInfo';
+  static const String FP_ClassInfo = 'http://hl7.org/fhirpath/System.ClassInfo';
   static final Set<String> FP_NUMBERS =
       HashSet<String>.from([FP_Integer, FP_Decimal]);
 
@@ -86,9 +86,40 @@ class TypeDetails {
     }
   }
 
+  /// Java TypeDetails.hasType(String): the type itself, or the System type
+  /// of a FHIR primitive name.
   bool hasType(String n) {
-    final t = ProfiledType.ns(n);
-    return types.any((pt) => pt.uri == t);
+    if (typesContains(ProfiledType.ns(n))) return true;
+    if (n.existsInList({
+      'boolean',
+      'string',
+      'integer',
+      'decimal',
+      'Quantity',
+      'date',
+      'dateTime',
+      'time',
+      'ClassInfo',
+      'SimpleTypeInfo',
+    })) {
+      return typesContains('${FP_NS}System.${n.capitalize()}');
+    }
+    return false;
+  }
+
+  /// Java TypeDetails.addType(CollectionStatus, ProfiledType): add the type,
+  /// and widen the collection status to [status] (a list stays a list).
+  void addTypeWithStatus(CollectionStatus status, ProfiledType pt) {
+    addProfiledType(pt);
+    if (collectionStatus == null) {
+      collectionStatus = status;
+    } else if (status == CollectionStatus.ordered) {
+      if (collectionStatus == CollectionStatus.singleton) {
+        collectionStatus = status;
+      }
+    } else if (status == CollectionStatus.unordered) {
+      collectionStatus = status;
+    }
   }
 
   bool hasTypes(List<String> tn) {
@@ -108,7 +139,7 @@ class TypeDetails {
         'ClassInfo',
         'SimpleTypeInfo',
       })) {
-        t = '$FP_NS${n.capitalize()}';
+        t = '${FP_NS}System.${n.capitalize()}';
         if (typesContains(t)) return true;
       }
     }
@@ -142,7 +173,7 @@ class TypeDetails {
         'ClassInfo',
         'SimpleTypeInfo',
       ].contains(n)) {
-        t = '$FP_NS${n.capitalize()}';
+        t = '${FP_NS}System.${n.capitalize()}';
         if (typesContains(t)) {
           return true;
         }
@@ -193,6 +224,9 @@ class TypeDetails {
     );
     types.forEach(result.addProfiledType);
     right.types.forEach(result.addProfiledType);
+    if (targets != null || right.targets != null) {
+      result.targets = {...?targets, ...?right.targets};
+    }
     return result;
   }
 
@@ -207,6 +241,11 @@ class TypeDetails {
       if (right.types.any((r) => r.uri == pt.uri)) {
         result.addProfiledType(pt);
       }
+    }
+    // As Java TypeDetails.intersect does: then every type of [right].
+    right.types.forEach(result.addProfiledType);
+    if (targets != null && right.targets != null) {
+      result.targets = targets!.intersection(right.targets!);
     }
     return result;
   }
@@ -239,9 +278,14 @@ class TypeDetails {
 
   void update(TypeDetails source) {
     source.types.forEach(addProfiledType);
-    collectionStatus ??= source.collectionStatus;
-    if (source.collectionStatus == CollectionStatus.unordered) {
-      collectionStatus = CollectionStatus.unordered;
+    // Java TypeDetails.update.
+    if (collectionStatus == null ||
+        collectionStatus == CollectionStatus.singleton) {
+      collectionStatus = source.collectionStatus;
+    } else if (source.collectionStatus == CollectionStatus.unordered) {
+      collectionStatus = source.collectionStatus;
+    } else {
+      collectionStatus = CollectionStatus.ordered;
     }
     if (source.targets != null) {
       targets ??= <String>{};
@@ -279,13 +323,15 @@ class TypeDetails {
     return targets;
   }
 
-  void addTargets(Set<String> src) {
+  void addTargets(Set<String>? src) {
+    if (src == null) return;
     targets ??= <String>{};
     targets!.addAll(src);
   }
 
+  /// Java TypeDetails.describe: the type URLs, sorted.
   String describe() {
-    return getTypes().toString();
+    return '[${(getTypes().toList()..sort()).join(', ')}]';
   }
 
   String getType() {
@@ -338,17 +384,48 @@ class TypeDetails {
     return [];
   }
 
+  /// Java TypeDetails.contains.
   bool contains(TypeDetails other) {
     if (other.collectionStatus != collectionStatus) {
       return false;
     }
     for (final pt in other.types) {
-      if (!types.any((t) => t.uri == pt.uri)) {
+      if (!hasType(pt.uri)) {
         return false;
       }
     }
     return true;
   }
+
+  /// Java TypeDetails.addTypes(TypeDetails): [other]'s types, and its
+  /// collection status when that is a list.
+  void addTypesFrom(TypeDetails other) {
+    if (other.collectionStatus != CollectionStatus.singleton) {
+      if (other.collectionStatus == CollectionStatus.unordered ||
+          collectionStatus == CollectionStatus.unordered) {
+        collectionStatus = CollectionStatus.unordered;
+      } else {
+        collectionStatus = CollectionStatus.ordered;
+      }
+    }
+    other.types.forEach(addProfiledType);
+    if (other.targets != null) {
+      targets = {...?targets, ...other.targets!};
+    }
+  }
+
+  /// Java TypeDetails.typesHaveTargets: a Reference, CodeableReference or
+  /// canonical, which can name the types they point to.
+  bool typesHaveTargets() => types.any(
+        (pt) => [
+          'Reference',
+          'CodeableReference',
+          'canonical',
+          'http://hl7.org/fhir/StructureDefinition/Reference',
+          'http://hl7.org/fhir/StructureDefinition/CodeableReference',
+          'http://hl7.org/fhir/StructureDefinition/canonical',
+        ].contains(pt.uri),
+      );
 
   String? getSystemType(String url) {
     if (url.startsWith('http://hl7.org/fhir/StructureDefinition/')) {
@@ -362,7 +439,7 @@ class TypeDetails {
         'time',
         'Quantity',
       ].contains(code)) {
-        return '${TypeDetails.FP_NS}${code[0].toUpperCase()}${code.substring(1)}';
+        return '${TypeDetails.FP_NS}System.${code.capitalize()}';
       }
     }
     return null;

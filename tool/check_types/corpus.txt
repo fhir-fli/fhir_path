@@ -1,0 +1,258 @@
+name
+active
+id
+name.family
+name.given
+name.given.first()
+name.first()
+name.where(use = 'official')
+name.select(family)
+Patient.name
+Patient.name.family
+Resource.id
+DomainResource.text
+Patient.id
+birthDate
+birthDate + 1 year
+deceased
+deceasedBoolean
+deceased.ofType(boolean)
+(deceased as dateTime)
+deceased is boolean
+multipleBirth
+gender
+maritalStatus.coding.code
+contact.name
+contact.telecom.value
+contact.relationship.coding
+link.other
+link.other.reference
+generalPractitioner.reference
+managingOrganization
+managingOrganization.resolve()
+extension
+extension.url
+extension('http://x').value
+text.div
+text.status
+meta.profile
+meta.lastUpdated
+identifier.where(system = 'x').value
+identifier.period.start
+photo.data
+communication.language.coding.display
+address.line
+address.line.count()
+telecom.exists()
+name.exists() and active
+name.count() > 1
+iif(active, name, telecom)
+coalesce(name.family, name.text)
+coalesce(name, 'x')
+name.coalesce(family)
+name.children()
+foo
+name.foo
+contained
+$this
+$this.name
+%resource.name
+1 + 1
+'a' + name.family
+name.family.length()
+name.given.join(', ')
+name.distinct()
+name.repeat(family)
+name.family | name.given
+name.family.combine(name.given)
+active.not()
+today()
+birthDate < today()
+deceased.select($this is boolean implies $this)
+deceased.select(iif($this is boolean, $this, $this.toString()))
+deceased.select($this is dateTime and $this > @2020-01-01)
+deceased.select($this is boolean or $this > @2020-01-01)
+deceased.select(($this is boolean).not() or $this)
+deceased.select($this.is(boolean) and $this)
+deceased.select(is(boolean) and $this)
+deceased.select($this is dateTime and $this.lowBoundary().exists())
+multipleBirth.select($this is integer and $this > 1)
+contained.select(iif($this is Patient, name, {}))
+active + 1
+birthDate + birthDate
+birthDate - 1 day
+name.family & 1
+1 / 2
+5 div 2
+5 mod 2
+2.0 * 3
+5 'mg' * 2
+5 'mg' / 2
+-1
+-1.5
+name.family.substring(1, 2)
+name.family.toChars()
+name.given.split(',')
+name.tail()
+name.skip(1)
+name.take(1)
+name.intersect(name)
+name.exclude(name)
+name.single()
+name.last()
+name.given.subsetOf(name.family)
+name.given.supersetOf(name.family)
+name.family.abs()
+1.power(2)
+1.5.power(2)
+4.sqrt()
+1.5.round()
+1.5.round(1)
+1.5.floor()
+1.5.precision()
+birthDate.lowBoundary()
+birthDate.highBoundary(8)
+1.5.lowBoundary()
+active.round()
+gender.trace('x')
+name.select(given | family)
+defineVariable('v', name).select(%v)
+link.other.where(resolve() is Patient)
+managingOrganization.resolve().name
+generalPractitioner.resolve().ofType(Practitioner).name
+extension.value.ofType(string)
+extension.value
+name.type()
+1.type()
+active.type()
+name.aggregate($total)
+name.aggregate($this, 0)
+gender.memberOf('http://x')
+name.ofType(HumanName)
+name.ofType(FHIR.HumanName)
+name.as(HumanName)
+deceased.as(System.Boolean)
+deceased.ofType(System.Boolean)
+name.ofType(Foo)
+name.family.lower()
+name.family.upper()
+name.family.indexOf('a')
+name.family.startsWith('a')
+name.family.matches('a')
+name.family.replace('a', 'b')
+name.family.replaceMatches('a', 'b')
+name.family.trim()
+name.family.encode('base64')
+name.family.toInteger()
+name.family.toDecimal()
+name.family.toQuantity()
+active.toString()
+birthDate.toDateTime()
+name.family.convertsToInteger()
+name.empty()
+name.isDistinct()
+name.allTrue()
+name.all(given.exists())
+name.exists(given.exists())
+name.where(given.exists()).family
+now()
+today().toString()
+name.family.hasValue()
+name.family.length() + name.given.count()
+(name | telecom).count()
+name.given.first().length()
+iif(active, 1, 'a')
+iif(active, name)
+active.iif($this, 1, 2)
+name.count().toString()
+1 = 1
+1 ~ 1.0
+name = name
+name.family in name.given
+name.given contains name.family
+1 < 2
+@2020 < @2021
+1 implies active
+active xor active
+@QuestionnaireResponse item.descendants()
+@QuestionnaireResponse item.answer.descendants()
+@Questionnaire item.item.descendants()
+@Questionnaire item.descendants().linkId
+@Questionnaire item.descendants().where($this is Questionnaire.item)
+@Questionnaire item.children()
+@Questionnaire item.children().linkId
+@Questionnaire item.descendants().select(linkId)
+@Questionnaire item.repeat(item).item.linkId
+@Questionnaire item.repeat(item)
+@Questionnaire item.repeat(item.item)
+@Questionnaire item.repeat(answerOption)
+@Questionnaire item.repeat(linkId)
+@Questionnaire repeat(item | item.answerOption)
+@Questionnaire repeat(item).count()
+@Patient repeat(contact)
+@Patient repeat(name)
+@Patient repeat(link.other)
+@Patient repeat(extension)
+@Patient repeat(extension.extension)
+@Patient repeat(contained)
+@Patient repeat(children())
+@Patient name.repeat(given)
+@Patient repeat($this)
+@Patient name.repeat($this)
+@Observation repeat(hasMember.resolve())
+@Observation repeat(component)
+@Patient.name given
+@Patient.name family
+@Patient.name $this
+@Patient.contact name.family
+@Patient.contact.name family
+@Patient.deceased $this
+@Patient.deceased[x] $this
+@Patient.name.given $this
+@Questionnaire.item.item linkId
+@Observation.value value
+@Patient.name where(use = 'official')
+@Patient.name iif($this is HumanName, family, {})
+@Patient.name $this is HumanName and family.exists()
+@Observation value.select(iif($this is SimpleQuantity, $this, {}))
+@Observation value.where($this is SimpleQuantity and comparator.exists())
+@Observation value.where($this is Quantity and value > 5)
+@Questionnaire item.descendants()
+@QuestionnaireResponse item.descendants().linkId
+extension('http://hl7.org/fhir/StructureDefinition/patient-nationality')
+extension('http://hl7.org/fhir/StructureDefinition/patient-nationality').extension('code')
+extension('http://hl7.org/fhir/StructureDefinition/patient-nationality').extension('code').value
+extension('http://hl7.org/fhir/StructureDefinition/patient-nationality').extension('nope')
+extension('http://hl7.org/fhir/StructureDefinition/patient-birthPlace').value
+extension('code')
+extension.extension('code')
+extension('http://nowhere/x')
+contact.select(Patient)
+contact.where(Patient.name.exists())
+contact.select(Patient.name)
+contact.select(Patient.gender)
+name.select(HumanName)
+name.select(HumanName.family)
+name.select(Element)
+name.select(DataType)
+contact.select(BackboneElement)
+contact.select(Element)
+@Questionnaire item.select(Questionnaire)
+@Questionnaire item.select(Questionnaire.item)
+@Questionnaire item.where(Questionnaire.linkId.exists())
+@Patient.contact Patient
+@Patient.contact Patient.name
+@Patient.contact Patient.gender
+@Patient.contact BackboneElement
+@Patient.name HumanName
+@Patient.name HumanName.family
+@Patient.name Element
+Patient
+Patient.name
+DomainResource
+DomainResource.text
+Resource.id
+Observation
+@Observation value.ofType(Foo).value
+@T10:00 + 1 hour
+@T10:00 + 1
