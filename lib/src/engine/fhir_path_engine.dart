@@ -2991,29 +2991,39 @@ class FHIRPathEngine {
 
   /// Java TypeManager.fetchTypeDefinition (org.hl7.fhir.core 7.0.10): the
   /// non-constraint StructureDefinition whose `type` is [typeName] (or, for
-  /// a type given as a URL, its tail); when several, the one in the FHIR
-  /// namespace; still several or none, null (Java throws "Ambiguous
-  /// type", which every caller here treats as not found).
+  /// a type given as a URL, its tail).
+  ///
+  /// First at the type's own canonical, http://hl7.org/fhir/StructureDefinition/
+  /// [typeName], through the resource cache: that is where every FHIR type
+  /// lives, it lets an online cache fetch on a miss, and the cache picks
+  /// the version when several are held (Java's pickMasterDefinition does
+  /// this for TypeManager). Then, for a type defined elsewhere (a logical
+  /// model), the worker's list of every StructureDefinition (as
+  /// getChildTypesByName reads it); when several match, the one in the FHIR
+  /// namespace, else none (Java throws "Ambiguous type", which every
+  /// caller here treats as not found).
   Future<FhirNode?> _typeManagerLookup(
     FhirWorkerContext worker,
     String typeName,
   ) async {
-    final all = await worker.allStructures();
-    if (!identical(all, _typeIndexSource)) {
-      _typeIndexSource = all;
-      _typeIndex = {};
-      for (final sd in all) {
-        if (_nodeString(sd, 'derivation') == 'constraint') continue;
-        final t = _nodeString(sd, 'type');
-        if (t == null) continue;
-        (_typeIndex[t] ??= []).add(sd);
-        if (t.isAbsoluteUrl()) {
-          (_typeIndex[t.substring(t.lastIndexOf('/') + 1)] ??= []).add(sd);
-        }
-      }
+    bool isType(FhirNode sd) {
+      if (_nodeString(sd, 'derivation') == 'constraint') return false;
+      final t = _nodeString(sd, 'type');
+      if (t == null) return false;
+      return t == typeName ||
+          (t.isAbsoluteUrl() &&
+              t.substring(t.lastIndexOf('/') + 1) == typeName);
     }
-    final types = _typeIndex[typeName];
-    if (types == null) return null;
+
+    final url = await worker.typeCanonicalUrl(typeName);
+    if (url != null) {
+      final sd = await worker.fetchTypeDefinitionByUrl(url);
+      if (sd != null && isType(sd)) return sd;
+    }
+    final types = [
+      for (final sd in await worker.allStructures())
+        if (isType(sd)) sd,
+    ];
     if (types.length == 1) return types.single;
     final fhir = [
       for (final sd in types)
@@ -3024,9 +3034,6 @@ class FHIRPathEngine {
     ];
     return fhir.length == 1 ? fhir.single : null;
   }
-
-  List<FhirNode>? _typeIndexSource;
-  Map<String, List<FhirNode>> _typeIndex = {};
 
   /// Java ContextUtilities.findType: the type definition, else the one
   /// StructureDefinition whose type is [typeName].
