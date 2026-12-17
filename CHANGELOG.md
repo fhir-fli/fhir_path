@@ -1,3 +1,10 @@
+## 0.15.19
+
+- Requires ucum 0.10.0, its port of Ucum-java 1.0.11 and 1.0.12. Quantity
+  arithmetic now gives Java's digits where it didn't: `6 'mg' / 2 'mg'` is
+  3.0 (was 3.00) and `12 'cm2' / 3 'cm'` is 0.040 (was 0.04). The other
+  1,767 tests are unchanged.
+
 ## 0.15.18
 
 - `check()`, which works out the type of an expression's result without
