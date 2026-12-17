@@ -29,14 +29,14 @@ void main() {
           v.primitiveValue,
       ];
 
-  test("a parameter's path is the item's (\$this), inside select", () async {
+  test(r"a parameter's path is the item's ($this), inside select", () async {
     expect(
       await values("name.select(family.substring(family.indexOf('-') + 1))"),
       ['Jones'],
     );
   });
 
-  test("a parameter's path is the item's (\$this), at the top", () async {
+  test(r"a parameter's path is the item's ($this), at the top", () async {
     expect(await values('name.given.intersect(name.given)'), [
       'Ann',
       'Marie',
