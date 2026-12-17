@@ -24,6 +24,8 @@ ERRORS = [
      r"but found (\[.*\])", 'FHIRPATH_NUMERICAL_ONLY'),
     (r"The function (\w+) can only be used on a decimal but found (\[.*\])",
      'FHIRPATH_DECIMAL_ONLY'),
+    (r"The type '(\S+)' is unknown or not supported at (\S+)",
+     'FHIRPATH_UNKNOWN_TYPE'),
 ]
 
 
@@ -35,7 +37,7 @@ def q(s):
 def case(line):
     expr, _, res = line.partition(' => ')
     context = 'Patient'
-    if expr.startswith('@') and expr[1:2].isupper():
+    if re.match(r'@[A-Z][A-Za-z.\[\]]* ', expr):
         context, _, expr = expr[1:].partition(' ')
     head = f'({q(context)}, {q(expr)},'
     if not res.startswith('ERR: '):

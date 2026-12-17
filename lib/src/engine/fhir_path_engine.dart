@@ -652,8 +652,9 @@ class FHIRPathEngine {
     ExpressionNode exp,
   ) async {
     // With no focus (a function at the start of a check() that has no
-    // context) only functions that don't read their input can be typed;
-    // where Java would fail on the missing focus, this is FHIRPATH_NO_FOCUS.
+    // context) a function that never reads its input is typed, as in Java;
+    // one that reads it is FHIRPATH_NO_FOCUS where Java would fail on the
+    // missing value.
     late final focus = inFocus ??
         (throw fpContext.makeException(exp, 'FHIRPATH_NO_FOCUS', ['']));
     final f = exp.function;
@@ -667,7 +668,7 @@ class FHIRPathEngine {
       // adds nothing. Java appends each round's types and compares the
       // first round's, so this does too.
       final base = TypeDetails.empty();
-      var lFocus = focus;
+      var lFocus = inFocus;
       bool changed;
       do {
         await _evaluateParameters(context, lFocus, exp, paramTypes, true);
@@ -921,7 +922,7 @@ class FHIRPathEngine {
             }
             if (!res.isEmpty()) return res;
           } else {
-            final sdUrl = await _findExtensionDefinition(focus, url);
+            final sdUrl = await _findExtensionDefinition(inFocus, url, exp);
             if (sdUrl != null) {
               return TypeDetails(CollectionStatus.ordered, [sdUrl]);
             }
@@ -1509,10 +1510,26 @@ class FHIRPathEngine {
   }
 
   /// Java FHIRPathEngine.isAncestor(wanted, stated): whether the type
-  /// [wanted] is, or descends from, the type named [stated].
+  /// [wanted] is, or descends from, the type named [stated]. [wanted] may
+  /// be an element of a type (`.../Patient#Patient.contact`): Java's
+  /// fetchTypeDefinition drops the fragment (BaseWorkerContext.java line
+  /// 2902), so the walk starts at the type that holds the element.
   Future<bool> _isAncestor(String wanted, String stated) async {
     try {
-      return await fpContext.worker.isSubtypeOf(wanted.hashTail(), stated);
+      var sd = await _typeDefinition(wanted);
+      final seen = <String>{};
+      while (sd != null) {
+        final type = _nodeString(sd, 'type') ?? '';
+        // StructureDefinition.getTypeName: the type's tail.
+        final typeName = type.contains('/')
+            ? type.substring(type.lastIndexOf('/') + 1)
+            : type;
+        if (stated == typeName) return true;
+        final base = _nodeString(sd, 'baseDefinition');
+        if (base == null || !seen.add(base)) return false;
+        sd = await fpContext.worker.fetchTypeDefinitionByUrl(base);
+      }
+      return false;
     } on Exception {
       return false;
     }
@@ -2951,17 +2968,65 @@ class FHIRPathEngine {
   Future<FhirNode?> _typeDefinition(String type) async {
     try {
       if (type.isAbsoluteUrl()) {
-        final sd = await fpContext.worker.fetchTypeDefinitionByUrl(type);
+        // BaseWorkerContext.fetchResourceWithException drops a `#fragment`
+        // and a `|version` before the lookup.
+        var url = type;
+        if (url.contains('|')) url = url.substring(0, url.lastIndexOf('|'));
+        if (url.contains('#')) url = url.substring(0, url.indexOf('#'));
+        final sd = await fpContext.worker.fetchTypeDefinitionByUrl(url);
         if (sd != null) return sd;
       }
-      final url = await fpContext.worker.typeCanonicalUrl(type);
+      final worker = fpContext.worker;
+      if (worker is FhirWorkerContext) {
+        return await _typeManagerLookup(worker, type);
+      }
+      final url = await worker.typeCanonicalUrl(type);
       if (url == null) return null;
-      final sd = await fpContext.worker.fetchTypeDefinitionByUrl(url);
+      final sd = await worker.fetchTypeDefinitionByUrl(url);
       return _nodeString(sd, 'derivation') == 'constraint' ? null : sd;
     } on Exception {
       return null;
     }
   }
+
+  /// Java TypeManager.fetchTypeDefinition (org.hl7.fhir.core 7.0.10): the
+  /// non-constraint StructureDefinition whose `type` is [typeName] (or, for
+  /// a type given as a URL, its tail); when several, the one in the FHIR
+  /// namespace; still several or none, null (Java throws "Ambiguous
+  /// type", which every caller here treats as not found).
+  Future<FhirNode?> _typeManagerLookup(
+    FhirWorkerContext worker,
+    String typeName,
+  ) async {
+    final all = await worker.allStructures();
+    if (!identical(all, _typeIndexSource)) {
+      _typeIndexSource = all;
+      _typeIndex = {};
+      for (final sd in all) {
+        if (_nodeString(sd, 'derivation') == 'constraint') continue;
+        final t = _nodeString(sd, 'type');
+        if (t == null) continue;
+        (_typeIndex[t] ??= []).add(sd);
+        if (t.isAbsoluteUrl()) {
+          (_typeIndex[t.substring(t.lastIndexOf('/') + 1)] ??= []).add(sd);
+        }
+      }
+    }
+    final types = _typeIndex[typeName];
+    if (types == null) return null;
+    if (types.length == 1) return types.single;
+    final fhir = [
+      for (final sd in types)
+        if (_nodeString(sd, 'url')
+                ?.startsWith('http://hl7.org/fhir/StructureDefinition/') ??
+            false)
+          sd,
+    ];
+    return fhir.length == 1 ? fhir.single : null;
+  }
+
+  List<FhirNode>? _typeIndexSource;
+  Map<String, List<FhirNode>> _typeIndex = {};
 
   /// Java ContextUtilities.findType: the type definition, else the one
   /// StructureDefinition whose type is [typeName].
@@ -3008,12 +3073,16 @@ class FHIRPathEngine {
   /// own for an absolute url, else the focus type's, when one of its
   /// elements has [url] as its fixed value.
   Future<String?> _findExtensionDefinition(
-    TypeDetails focus,
+    TypeDetails? focus,
     String url,
+    ExpressionNode exp,
   ) async {
     if (url.isAbsoluteUrl()) {
       final sd = await fpContext.worker.fetchTypeDefinitionByUrl(url);
       return sd == null ? null : _nodeString(sd, 'url');
+    }
+    if (focus == null) {
+      throw fpContext.makeException(exp, 'FHIRPATH_NO_FOCUS', ['']);
     }
     final sd = await fpContext.worker.fetchTypeDefinitionByUrl(focus.getType());
     if (sd == null) return null;

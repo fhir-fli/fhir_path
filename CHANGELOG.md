@@ -4,7 +4,7 @@
   running it, is now HL7's Java type checker (org.hl7.fhir.core 7.0.10:
   FHIRPathEngine.check, executeType, evaluateFunctionType, operateTypes
   and getChildTypesByName). It failed on any expression that read a field
-  (`name` threw "Invalid arguments passed to executeType"). On 229
+  (`name` threw "Invalid arguments passed to executeType"). On 258
   expressions, with the R4B definitions and Java's setting for
   polymorphic names, it gives Java's result for every one, errors
   included; `test/check_types_test.dart` holds them, generated from Java
@@ -14,6 +14,11 @@
     An unknown name is an error ("FHIRPATH_UNKNOWN_NAME").
   - A context with a path (`Patient.name`, `Observation.value`) is read
     as Java reads it. It failed for every expression.
+  - A resource's type name inside one of its elements is that resource
+    (`contact.select(Patient.gender)`), as in Java's isAncestor. It was
+    an unknown name.
+  - A type name means a type, never a profile, as Java's TypeManager
+    finds it: the definition whose `type` is that name.
   - Each function's parameters are typed in the context Java gives them
     (`$this` is the item for `where`, `select`, `exists`, `all`,
     `repeat`, `iif`, ...), and each function's result type is Java's:
@@ -24,13 +29,13 @@
     (and a relative url the part of a complex extension), `join()` a
     String. Functions that need a string, a number or a date check
     their input as Java does. A function at the start of a check() with
-    no context, such as `today()`, is typed.
+    no context, such as `today()` or `repeat(1)`, is typed.
   - A Reference keeps the types it may point to (`getTargets()`), from
     the definition's targetProfile.
   - Type guards: inside `and`, `or`, `implies` and `iif()`, a test such
     as `$this is boolean` narrows the type of `$this` for the rest of
-    the condition, as in Java. A profile name (`SimpleQuantity`) is not
-    a type and does not narrow.
+    the condition, as in Java. A profile name (`SimpleQuantity`) does
+    not narrow.
   - Arithmetic result types follow Java's arithmeticTypes: an operator
     on types that can't combine (`active + 1`, `birthDate + birthDate`)
     is an error.

@@ -227,3 +227,32 @@ extension('http://hl7.org/fhir/StructureDefinition/patient-birthPlace').value
 extension('code')
 extension.extension('code')
 extension('http://nowhere/x')
+contact.select(Patient)
+contact.where(Patient.name.exists())
+contact.select(Patient.name)
+contact.select(Patient.gender)
+name.select(HumanName)
+name.select(HumanName.family)
+name.select(Element)
+name.select(DataType)
+contact.select(BackboneElement)
+contact.select(Element)
+@Questionnaire item.select(Questionnaire)
+@Questionnaire item.select(Questionnaire.item)
+@Questionnaire item.where(Questionnaire.linkId.exists())
+@Patient.contact Patient
+@Patient.contact Patient.name
+@Patient.contact Patient.gender
+@Patient.contact BackboneElement
+@Patient.name HumanName
+@Patient.name HumanName.family
+@Patient.name Element
+Patient
+Patient.name
+DomainResource
+DomainResource.text
+Resource.id
+Observation
+@Observation value.ofType(Foo).value
+@T10:00 + 1 hour
+@T10:00 + 1

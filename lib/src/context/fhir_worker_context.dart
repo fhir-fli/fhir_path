@@ -330,10 +330,12 @@ class FhirWorkerContext implements IWorkerContext {
       var tail = '';
       final sd = await fetchResource(uri: url, type: 'StructureDefinition');
       if (sd == null) {
+        // Java FHIRPathEngine.java lines 8276-8281.
+        if (url.startsWith(TypeDetails.FP_NS)) return;
         throw _makeException(
           expr,
-          'FHIRPATH_NO_TYPE',
-          [url, 'getChildTypesByName'],
+          'FHIRPATH_UNKNOWN_TYPE',
+          [url, 'getChildTypesByName#1'],
         );
       }
       final sdl = <FhirNode>[];
@@ -353,9 +355,9 @@ class FhirWorkerContext implements IWorkerContext {
             type: 'StructureDefinition',
           );
           if (dt == null) {
-            throw _makeException(expr, 'FHIRPATH_NO_TYPE', [
+            throw _makeException(expr, 'FHIRPATH_UNKNOWN_TYPE', [
               _sdNs(m.fixedType!, null),
-              'getChildTypesByName',
+              'getChildTypesByName#2',
             ]);
           }
           sdl.add(dt);
@@ -366,9 +368,9 @@ class FhirWorkerContext implements IWorkerContext {
               type: 'StructureDefinition',
             );
             if (dt == null) {
-              throw _makeException(expr, 'FHIRPATH_NO_TYPE', [
+              throw _makeException(expr, 'FHIRPATH_UNKNOWN_TYPE', [
                 _sdNs(_code(t), null),
-                'getChildTypesByName',
+                'getChildTypesByName#3',
               ]);
             }
             addTypeAndDescendents(sdl, dt, await allStructures());

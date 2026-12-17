@@ -16,10 +16,11 @@ public class Ck4 {
     String deftype = a.length > 1 ? a[1] : "Patient";
     for (String s : Files.readAllLines(Paths.get(a[0]))) {
       if (s.isBlank()) continue;
-      // "@Context expression" checks against another context; a dotted
+      // "@Context expression" checks against another context (letters, dots
+      // and [x] only, so a time literal such as @T10:00 is an expression); a dotted
       // context (Patient.name) has the resource type before the dot.
       String type = deftype;
-      if (s.startsWith("@") && Character.isUpperCase(s.charAt(1))) {
+      if (s.matches("@[A-Z][A-Za-z.\\[\\]]* .*")) {
         int sp = s.indexOf(' ');
         type = s.substring(1, sp);
         s = s.substring(sp + 1);

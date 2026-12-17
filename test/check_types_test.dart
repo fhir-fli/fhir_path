@@ -1659,6 +1659,231 @@ const _cases = <(String, String, String?, String, List<String>)>[
     '[http://hl7.org/fhir/StructureDefinition/Extension]',
     <String>[]
   ),
+  (
+    'Patient',
+    'contact.select(Patient)',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/Patient#Patient.contact]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'contact.where(Patient.name.exists())',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Patient#Patient.contact]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'contact.select(Patient.name)',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'contact.select(Patient.gender)',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/code]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'name.select(HumanName)',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'name.select(HumanName.family)',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'name.select(Element)',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'name.select(DataType)',
+    null,
+    'FHIRPATH_UNKNOWN_NAME',
+    [
+      'DataType',
+      '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    ]
+  ),
+  (
+    'Patient',
+    'contact.select(BackboneElement)',
+    null,
+    'FHIRPATH_UNKNOWN_NAME',
+    [
+      'BackboneElement',
+      '[http://hl7.org/fhir/StructureDefinition/Patient#Patient.contact]',
+    ]
+  ),
+  (
+    'Patient',
+    'contact.select(Element)',
+    null,
+    'FHIRPATH_UNKNOWN_NAME',
+    [
+      'Element',
+      '[http://hl7.org/fhir/StructureDefinition/Patient#Patient.contact]',
+    ]
+  ),
+  (
+    'Questionnaire',
+    'item.select(Questionnaire)',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.select(Questionnaire.item)',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item]',
+    <String>[]
+  ),
+  (
+    'Questionnaire',
+    'item.where(Questionnaire.linkId.exists())',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/Questionnaire#Questionnaire.item]',
+    <String>[]
+  ),
+  (
+    'Patient.contact',
+    'Patient',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/Patient#Patient.contact]',
+    <String>[]
+  ),
+  (
+    'Patient.contact',
+    'Patient.name',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    <String>[]
+  ),
+  (
+    'Patient.contact',
+    'Patient.gender',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/code]',
+    <String>[]
+  ),
+  (
+    'Patient.contact',
+    'BackboneElement',
+    null,
+    'FHIRPATH_UNKNOWN_NAME',
+    [
+      'BackboneElement',
+      '[http://hl7.org/fhir/StructureDefinition/Patient#Patient.contact]',
+    ]
+  ),
+  (
+    'Patient.name',
+    'HumanName',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    <String>[]
+  ),
+  (
+    'Patient.name',
+    'HumanName.family',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Patient.name',
+    'Element',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'Patient',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/Patient]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'Patient.name',
+    'ORDERED',
+    '[http://hl7.org/fhir/StructureDefinition/HumanName]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'DomainResource',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/Patient]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'DomainResource.text',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/Narrative]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'Resource.id',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/id]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    'Observation',
+    null,
+    'FHIRPATH_UNKNOWN_NAME',
+    [
+      'Observation',
+      '[http://hl7.org/fhir/StructureDefinition/Patient]',
+    ]
+  ),
+  (
+    'Observation',
+    'value.ofType(Foo).value',
+    null,
+    'FHIRPATH_UNKNOWN_TYPE',
+    [
+      'http://hl7.org/fhir/StructureDefinition/Foo',
+      'getChildTypesByName#1',
+    ]
+  ),
+  (
+    'Patient',
+    '@T10:00 + 1 hour',
+    'SINGLETON',
+    '[http://hl7.org/fhirpath/System.Time]',
+    <String>[]
+  ),
+  (
+    'Patient',
+    '@T10:00 + 1',
+    null,
+    'FHIRPATH_OP_INCOMPATIBLE',
+    [
+      '+',
+      '[http://hl7.org/fhirpath/System.Time]',
+      '[http://hl7.org/fhirpath/System.Integer]',
+    ]
+  ),
 ];
 
 void main() {
@@ -1717,21 +1942,38 @@ void main() {
   }
 
   // check() with only a StructureDefinition: a function at the start needs
-  // no focus (Java executeType, case Function), so today() is typed.
-  test('a function at the start of a check() with no context', () async {
-    final sd = await engine.fpContext.worker.fetchTypeDefinitionByUrl(
-      'http://hl7.org/fhir/StructureDefinition/Patient',
-    );
-    final t = await engine.check(
-      Object(),
-      structureDefinition: sd,
-      expressionNode: engine.parse('today()'),
-    );
-    expect(
-      '${t.collectionStatus?.name.toUpperCase()} ${t.describe()}',
-      'SINGLETON [http://hl7.org/fhirpath/System.DateTime]',
-    );
-  });
+  // no focus (Java executeType, case Function), so one that never reads its
+  // input is typed. Expected values from Java's check(appContext,
+  // resourceType, StructureDefinition, expression).
+  for (final (expression, expected) in [
+    ('today()', 'SINGLETON [http://hl7.org/fhirpath/System.DateTime]'),
+    ('now().toString()', 'SINGLETON [http://hl7.org/fhirpath/System.String]'),
+    ('repeat(1)', 'SINGLETON [http://hl7.org/fhirpath/System.Integer]'),
+    ('repeat(today())', 'SINGLETON [http://hl7.org/fhirpath/System.DateTime]'),
+    (
+      "extension('http://hl7.org/fhir/StructureDefinition/patient-nationality')",
+      'ORDERED [http://hl7.org/fhir/StructureDefinition/patient-nationality]',
+    ),
+    (
+      "extension('http://nowhere/x')",
+      'ORDERED [http://hl7.org/fhir/StructureDefinition/Extension]',
+    ),
+  ]) {
+    test('with no context: $expression', () async {
+      final sd = await engine.fpContext.worker.fetchTypeDefinitionByUrl(
+        'http://hl7.org/fhir/StructureDefinition/Patient',
+      );
+      final t = await engine.check(
+        Object(),
+        structureDefinition: sd,
+        expressionNode: engine.parse(expression),
+      );
+      expect(
+        '${t.collectionStatus?.name.toUpperCase()} ${t.describe()}',
+        expected,
+      );
+    });
+  }
 
   for (final (context, expression, status, expected, args) in _cases) {
     test('$context: $expression', () async {
