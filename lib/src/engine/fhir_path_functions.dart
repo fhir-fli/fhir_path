@@ -2237,6 +2237,19 @@ class FhirPathFunctions {
       final c = source[i];
       if (c == r'\' && i + 1 < source.length) {
         final n = source[i + 1];
+        // \p{L}, \P{L} and \u{1F525} are Unicode-mode escapes whose braces
+        // belong to them: copy through the closing brace.
+        if ('pPu'.contains(n) &&
+            i + 2 < source.length &&
+            source[i + 2] == '{') {
+          final close = source.indexOf('}', i + 3);
+          if (close != -1) {
+            out.write(source.substring(i, close + 1));
+            lastWasClassEscape = inClass && n != 'u';
+            i = close + 1;
+            continue;
+          }
+        }
         final isWord = RegExp('[A-Za-z0-9]').hasMatch(n);
         if (isWord || _syntaxChars.contains(n) || (n == '-' && inClass)) {
           out.write('$c$n');

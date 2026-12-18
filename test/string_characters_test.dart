@@ -131,6 +131,13 @@ void main() {
       (r"'a b'.matches('^[\\d\\w-.]+$')", ['false']),
       (r"'2020'.matches('^[0-9]{4}$')", ['true']),
       (r"'{a}'.matches('^{a}$')", ['true']),
+      // Unicode-mode escapes keep their braces.
+      (r"'é'.matches('^\\p{L}$')", ['true']),
+      (r"'p{L}'.matches('^\\p{L}$')", ['false']),
+      (r"'José'.replaceMatches('\\p{L}', 'x')", ['xxxx']),
+      (r"'1'.matches('^\\P{L}$')", ['true']),
+      (r"'🔥'.matches('^\\u{1F525}$')", ['true']),
+      (r"'a-é'.matches('^[\\p{L}-]+$')", ['true']),
     ]) {
       test(expression, () async {
         expect(await run(expression), expected);
