@@ -490,8 +490,8 @@ class FhirPathArithmetic {
         !((_isDateTime(l) ||
                 hasType(l, const ['date', 'dateTime', 'instant', 'time']) ||
                 hasType(l, const ['integer', 'decimal']) ||
-                hasType(l, const ['Quantity'])) &&
-            hasType(r, const ['Quantity']))) {
+                isQuantityValue(l)) &&
+            isQuantityValue(r))) {
       _wrongType(expr, op, r, false);
     }
   }

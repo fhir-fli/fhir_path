@@ -22,10 +22,9 @@ void main() {
           x as FhirBase,
       ];
 
-  // Conversion: "If the input collection contains multiple items, the
-  // evaluation of the expression will end and signal an error to the
-  // calling environment." toBoolean() by Singleton Evaluation of
-  // Collections.
+  // Conversion, each to... and convertsTo...: "If the input collection
+  // contains multiple items, the evaluation of the expression will end and
+  // signal an error to the calling environment."
   group('a conversion on several items is an error', () {
     for (final expression in const [
       "('1' | '2').toInteger()",
@@ -84,6 +83,67 @@ void main() {
 
     test('one Quantity is itself', () async {
       expect(show((await run("(4 'mg').sum()")).single), '4 mg');
+    });
+
+    // FHIR's Age is a Quantity: fhirpath.js 6.0.0 sums two Ages to 7 'a'.
+    test('FHIR Age values sum, and add with +', () async {
+      Map<String, Object> condition(String id, int years) => {
+            'resourceType': 'Condition',
+            'id': id,
+            'subject': {'reference': 'Patient/p'},
+            'onsetAge': {
+              'value': years,
+              'unit': 'a',
+              'system': 'http://unitsofmeasure.org',
+              'code': 'a',
+            },
+          };
+      final bundle = Resource.fromJson({
+        'resourceType': 'Bundle',
+        'type': 'collection',
+        'entry': [
+          {'resource': condition('c1', 3)},
+          {'resource': condition('c2', 4)},
+        ],
+      });
+      Future<List<FhirBase>> on(String e) async => [
+            for (final x in await engine.evaluate(bundle, engine.parse(e)))
+              x as FhirBase,
+          ];
+      expect(
+        show((await on('Bundle.entry.resource.onset.sum()')).single),
+        '7 a',
+      );
+      expect(
+        show(
+          (await on(
+            'Bundle.entry[0].resource.onset + Bundle.entry[1].resource.onset',
+          ))
+              .single,
+        ),
+        '7 a',
+      );
+    });
+
+    // A Quantity with no value makes the total unknown, alone or not.
+    test('a Quantity with no value gives empty', () async {
+      final obs = Resource.fromJson(const {
+        'resourceType': 'Observation',
+        'id': 'o',
+        'status': 'final',
+        'code': {'text': 'x'},
+        'valueQuantity': {
+          'unit': 'g',
+          'system': 'http://unitsofmeasure.org',
+          'code': 'g',
+        },
+      });
+      for (final e in const [
+        'Observation.value.sum()',
+        "(Observation.value | 1 'g').sum()",
+      ]) {
+        expect(await engine.evaluate(obs, engine.parse(e)), isEmpty, reason: e);
+      }
     });
 
     // "All items in the input collection SHALL be the same type, otherwise

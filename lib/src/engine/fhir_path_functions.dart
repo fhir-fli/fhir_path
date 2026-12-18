@@ -131,13 +131,11 @@ class FhirPathFunctions {
         (_toFunctions.contains(exp.function) ||
             _convertsToFunctions.contains(exp.function))) {
       // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), Conversion: every
-      // to... and convertsTo... function but toBoolean() says, verbatim,
-      // "If the input collection contains multiple items, the evaluation
-      // of the expression will end and signal an error to the calling
-      // environment."; toBoolean() takes one item, and Singleton Evaluation
-      // of Collections ends the same way ("ELSE The evaluation will end and
-      // signal an error to the calling environment"). Firely SDK 5.13.4
-      // raises the error for each (run 2026-12-18).
+      // to... and convertsTo... function says, verbatim, "If the input
+      // collection contains multiple items, the evaluation of the
+      // expression will end and signal an error to the calling
+      // environment." Firely SDK 5.13.4 raises the error for each (run
+      // 2026-12-18).
       throw fpContext.makeException(exp, 'FHIRPATH_NO_COLLECTION', [
         exp.name ?? '',
         input.length,
@@ -3918,8 +3916,12 @@ class FhirPathFunctions {
     // 5.0 'mg' ).sum() // 15.0 'mg'". Quantities add by the + operator,
     // which converts units (fhirpath.js 6.0.0 gives the same, run
     // 2026-12-18: (1 'g' | 500 'mg').sum() is 1500 'mg').
-    if (focus.isNotEmpty && focus.every((i) => i.hasType(['Quantity']))) {
-      if (unknown) {
+    if (focus.isNotEmpty && focus.every(FhirPathArithmetic.isQuantityValue)) {
+      // A Quantity with no value makes the total unknown, as a value-less
+      // number does.
+      if (focus.any(
+        (q) => q.getChildByName('value')?.primitiveValue == null,
+      )) {
         return [];
       }
       var total = <FhirNode>[focus.first];

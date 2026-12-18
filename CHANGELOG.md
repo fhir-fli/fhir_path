@@ -10,8 +10,11 @@ Three FHIRPath 3.0.0 rules the engine did not follow.
 - **`sum()` adds Quantities**, as the spec's example
   `( 1.0 'mg' | ... | 5.0 'mg' ).sum() // 15.0 'mg'` shows; it threw.
   Units convert as they do for `+`: `(1 'g' | 500 'mg').sum()` is
-  `1500 'mg'`, as in fhirpath.js 6.0.0. A Quantity mixed with a number is
-  still an error.
+  `1500 'mg'`, as in fhirpath.js 6.0.0. FHIR's Quantity kinds (Age,
+  Duration, Distance, Count, SimpleQuantity, MoneyQuantity) count as
+  Quantities, so two Ages sum, and `+` now adds them too (it refused the
+  right-hand one). A Quantity with no value makes the total empty. A
+  Quantity mixed with a number is still an error.
 - **`log()` of a zero or negative number, or to a zero or negative base, is
   an error**, as the spec says; `16.log(0)` gave `-0.0` and the others gave
   empty. Firely SDK 5.13.4 raises an error for each. Base 1, which the spec
