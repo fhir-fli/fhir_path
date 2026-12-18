@@ -108,6 +108,25 @@ void main() {
       );
     });
 
+    test("an XML input's decimals keep the XML's text", () {
+      const xml = '<P><v value="9.5e2"/><w value="1"/><v value="1.5e-3"/></P>';
+      expect(
+        withXmlDecimals('{"a":"9.5E+2","b":1,"c":"0.0015"}', xml),
+        '{"a":"9.5e2","b":1,"c":"1.5e-3"}',
+      );
+      expect(
+        () => withXmlDecimals('{"a":"9.5E+3","b":1,"c":"0.0015"}', xml),
+        throwsStateError,
+      );
+    });
+
+    test('a test with no input is type-checked too', () async {
+      expect(
+        await run('1.given', [], invalid: 'semantic', input: null),
+        isTrue,
+      );
+    });
+
     test('an XML input is read from its converted JSON', () async {
       expect(
         await run(

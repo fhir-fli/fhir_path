@@ -18,10 +18,13 @@ testQuantityUnitComparison/testQuantityNoUnitEqual[1]	expected 1 items, got 0: [
 testQuantityUnitComparison/testQuantityNoUnitEquivalent[2]	item 0: expected true, got false
 testQuantityUnitComparison/testQuantityUnitTextEqual[3]	evaluate: Stack Overflow
 testLargeExponents/testLargeExponentQtyEqualSameUnit[2]	evaluate: Stack Overflow
-testLargeExponents/testLargeExponentQtyLowBoundary[10]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 1E+999999998.50000000
+testLargeExponents/testLargeExponentQtyToString[7]	item 0: expected 1E+999999999 'kg', got 1e999999999 'kg'
+testLargeExponents/testLargeExponentQtyLowBoundary[10]	expected 0 items, got 1: [Quantity 0.50000000999999999 'kg']
+testLargeExponents/testLargeExponentQtyToStringElement[12]	item 0: expected 1E+999999999 'kg', got 1e999999999 'kg'
+testLargeExponents/testSmallExponentQtyToString[14]	item 0: expected 1E-999999999 'kg', got 1e-999999999 'kg'
 testLargeExponents/testLargeExponentDecRound[21]	expected 0 items, got 1: [decimal Infinity]
-testLargeExponents/testLargeExponentDecLowBoundary[22]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 1E+999999998.50000000
-testLargeExponents/testLargeExponentDecHighBoundary[23]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 1E+999999999.50000000
+testLargeExponents/testLargeExponentDecLowBoundary[22]	expected 0 items, got 1: [decimal 0.50000000999999999]
+testLargeExponents/testLargeExponentDecHighBoundary[23]	expected 0 items, got 1: [decimal 1.50000000999999999]
 testLargeExponents/testHugeRoundPrecision[30]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: 2000000000
 testLargeExponents/testNegativeRoundPrecision[31]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: -1
 testLargeExponents/testHugeQtyLowBoundaryPrecision[32]	expected 0 items, got 1: [Quantity 1.45000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000…
@@ -32,40 +35,26 @@ testGreatorOrEqual/testGreatorOrEqual29[29]	expected 0 items, got 1: [boolean tr
 testGreaterThan/testGreaterThan30[30]	expected 0 items, got 1: [boolean true]
 testConformsTo/testConformsTo1[1]	evaluate: PathEngineException: Message: FHIRPATH_HO_HOST_SERVICES Arguments: [0]: (String) conformsTo Location: (@char 1)
 testConformsTo/testConformsTo2[2]	evaluate: PathEngineException: Message: FHIRPATH_HO_HOST_SERVICES Arguments: [0]: (String) conformsTo Location: (@char 1)
-LowBoundary/LowBoundaryDecimalCarry1[23]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: -9.:; not type-checked
-LowBoundary/LowBoundaryDecimalCarry2[24]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: -99.:; not type-checked
-LowBoundary/LowBoundaryDecimalCarry3[25]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: -:; not type-checked
-LowBoundary/LowBoundaryDecimalBorrow1[26]	item 0: expected 9, got 09; not type-checked
-LowBoundary/LowBoundaryDecimalBorrow2[27]	item 0: expected 99.50, got 099.50; not type-checked
-LowBoundary/LowBoundaryDecimalExponent1[28]	item 0: expected 945, got 9
-LowBoundary/LowBoundaryDecimalExponent3[30]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: -:
+LowBoundary/LowBoundaryDecimalCarry1[23]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: -9.:
+LowBoundary/LowBoundaryDecimalCarry2[24]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: -99.:
+LowBoundary/LowBoundaryDecimalCarry3[25]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: -:
+LowBoundary/LowBoundaryDecimalBorrow1[26]	item 0: expected 9, got 09
+LowBoundary/LowBoundaryDecimalBorrow2[27]	item 0: expected 99.50, got 099.50
+LowBoundary/LowBoundaryDecimalExponent1[28]	item 0: expected 945, got 92
+LowBoundary/LowBoundaryDecimalExponent2[29]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 1.45000000-3
+LowBoundary/LowBoundaryDecimalExponent3[30]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: -:2
 LowBoundary/LowBoundaryDecimalExponent4[31]	item 0: expected 145.0, got 1.5
-HighBoundary/HighBoundaryDecimalCarry1[19]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 9.:; not type-checked
-HighBoundary/HighBoundaryDecimalCarry2[20]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 0.:; not type-checked
-HighBoundary/HighBoundaryDecimalCarry3[21]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 99.:; not type-checked
-HighBoundary/HighBoundaryDecimalCarry4[22]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: :; not type-checked
-HighBoundary/HighBoundaryDecimalExponent1[23]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: :
-HighBoundary/HighBoundaryDecimalExponent2[24]	item 0: expected 955.00000000, got 9.5E+25000
-HighBoundary/HighBoundaryDecimalExponent4[26]	item 0: expected -945, got -9
+HighBoundary/HighBoundaryDecimalCarry1[19]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 9.:
+HighBoundary/HighBoundaryDecimalCarry2[20]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 0.:
+HighBoundary/HighBoundaryDecimalCarry3[21]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 99.:
+HighBoundary/HighBoundaryDecimalCarry4[22]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: :
+HighBoundary/HighBoundaryDecimalExponent1[23]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: :2
+HighBoundary/HighBoundaryDecimalExponent2[24]	item 0: expected 955.00000000, got 9.550000002
+HighBoundary/HighBoundaryDecimalExponent3[25]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 1.55000000-3
+HighBoundary/HighBoundaryDecimalExponent4[26]	item 0: expected -945, got -92
 HighBoundary/HighBoundaryDecimalExponent5[27]	item 0: expected 155.0, got 1.6
-Comparable/Comparable1[1]	item 0: expected true, got false; not type-checked
-testInheritance/testFHIRPathAsFunction21[21]	no execution error; got [code official, code usual, code maiden]
+Comparable/Comparable1[1]	item 0: expected true, got false
 miscEngineTests/testContainedId[1]	item 0: type string, expected id
-isSemanticChecks/isEffectOnLogic3Base[3]	no semantic error; not type-checked
-isSemanticChecks/isGuardFnImpliesBad[8]	no semantic error; not type-checked
-isSemanticChecks/isGuardImpliesBad[9]	no semantic error; not type-checked
-isSemanticChecks/isGuardOrTypesImpliesBad[12]	no semantic error; not type-checked
-isSemanticChecks/isGuardOrFnTypesImpliesBad[14]	no semantic error; not type-checked
-isSemanticChecks/isGuardOrOtherImpliesBad[17]	no semantic error; not type-checked
-isSemanticChecks/isGuardOrOtherImpliesNoParensBad[18]	no semantic error; not type-checked
-isSemanticChecks/isGuardOrInnerImpliesBad[20]	no semantic error; not type-checked
-isSemanticChecks/isGuardAndBad[22]	no semantic error; not type-checked
-isSemanticChecks/isGuardOrBad[25]	no semantic error; not type-checked
-isSemanticChecks/isGuardXorBad[27]	no semantic error; not type-checked
-isSemanticChecks/isGuardNotImpliesBad[30]	no semantic error; not type-checked
-isSemanticChecks/isGuardIifBad[33]	no semantic error; not type-checked
-isSemanticChecks/isGuardSupertypeBad[35]	no semantic error; not type-checked
-isSemanticChecks/isGuardOtherExpressionBad[36]	no semantic error; not type-checked
 documentFunctions/testSection1[2]	parse: FHIRLexerException: Error @1, 16: The name section is not a known function name
 documentFunctions/testSection2[3]	parse: FHIRLexerException: Error @1, 16: The name section is not a known function name
 documentFunctions/testSection3[4]	parse: FHIRLexerException: Error @1, 16: The name section is not a known function name

@@ -27,16 +27,19 @@ import 'package:xml/xml.dart';
 /// `mode="lenient/polymorphics"` allows `valueQuantity`-style names, which
 /// are otherwise refused, as in HL7's runner.
 ///
-/// Not done as HL7's runner does, and reported in the result's detail:
-/// - The type check needs a resource type: a test with no input file, or
-///   with a `contextType`, is not type-checked (this engine has no
-///   `checkOnTypes` and no input-less `check`).
-/// - Inputs written in XML are read from the JSON HL7's validator converted
-///   them to (`fhir-test-cases/converted/`), since fhir_r4 reads JSON only.
+/// Inputs written in XML are read from the JSON HL7's validator converted
+/// them to (`fhir-test-cases/converted/`), since fhir_r4 reads JSON only,
+/// with each decimal put back as the XML writes it.
+///
+/// Not done as HL7's runner does:
 /// - HL7's runner sets the time zone to UTC+11; this one runs in the
-///   machine's.
+///   machine's. The known failures were recorded at UTC; only a zone of
+///   UTC+14 was seen to change one (period/testPeriodInvariantOld).
+/// - HL7's runner runs each test with an input on two models (its classes
+///   and its element model); there is one model here.
 /// - The `<hacker>` group (expressions written to break engines, run by
-///   HL7 with a time limit) and the type-warnings file are not used.
+///   HL7 with a time limit) and the type-warnings file (empty) are not
+///   used.
 const suiteDir = 'test/hl7_fhirpath_tests/fhir-test-cases';
 const suiteFile = '$suiteDir/tests-fhir-r4b.xml';
 
@@ -134,11 +137,58 @@ FhirBase loadInput(String file) => _inputs.putIfAbsent(file, () {
       final path = file.endsWith('.xml')
           ? '$suiteDir/converted/${file.replaceAll('.xml', '.json')}'
           : '$suiteDir/$file';
-      return Resource.fromJson(
-        jsonDecode(decimalsAsText(File(path).readAsStringSync()))
-            as Map<String, dynamic>,
-      );
+      var json = decimalsAsText(File(path).readAsStringSync());
+      if (file.endsWith('.xml')) {
+        json = withXmlDecimals(
+          json,
+          File('$suiteDir/$file').readAsStringSync(),
+        );
+      }
+      return Resource.fromJson(jsonDecode(json) as Map<String, dynamic>);
     });
+
+final _decimalText = RegExp(r'^-?\d+(\.\d+)?([eE][+-]?\d+)?$');
+
+/// [json] (from [decimalsAsText]) with each decimal written as the XML
+/// input [xml] writes it. HL7's validator rewrites a decimal's text when it
+/// converts (`9.5e2` to `9.5E+2`, `1.5e-3` to `0.0015`); HL7's runner reads
+/// the XML, so the engine must see the XML's text. The decimals come in the
+/// same order in both, and each pair must be the same BigDecimal.
+String withXmlDecimals(String json, String xml) {
+  final fromXml = [
+    for (final e in XmlDocument.parse(xml).descendantElements)
+      if (e.getAttribute('value') case final v?
+          when _decimalText.hasMatch(v) &&
+              (v.contains('.') || v.contains(RegExp('[eE]'))))
+        v,
+  ];
+  final quoted = RegExp(r'"(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"');
+  final inJson = [
+    for (final m in quoted.allMatches(json))
+      if (m[1]!.contains('.') || m[1]!.contains(RegExp('[eE]'))) m,
+  ];
+  if (fromXml.length != inJson.length) {
+    throw StateError(
+      'decimals: ${fromXml.length} in the XML, ${inJson.length} in the JSON',
+    );
+  }
+  final out = StringBuffer();
+  var last = 0;
+  for (var i = 0; i < inJson.length; i++) {
+    final m = inJson[i];
+    if (bigDecimal(m[1]!) != bigDecimal(fromXml[i])) {
+      throw StateError(
+        'decimal ${m[1]} in the JSON is ${fromXml[i]} in the XML',
+      );
+    }
+    out
+      ..write(json.substring(last, m.start))
+      ..write('"${fromXml[i]}"');
+    last = m.end;
+  }
+  out.write(json.substring(last));
+  return out.toString();
+}
 
 /// [json] with each number that has a fraction or an exponent written as
 /// a JSON string of the same text. HL7's runner reads a decimal into a
@@ -225,27 +275,47 @@ Future<Hl7FpResult> runTest(Hl7FpTest t) async {
     }
   }
 
-  // 2) Check types against the input's resource type.
-  if (input == null || t.contextType != null) {
-    notes.add('not type-checked');
-  } else {
-    final rt = input.fhirType;
-    try {
+  // 2) Check types, as HL7's runner does: on the contextType's types
+  // (Java checkOnTypes), else against the input's resource type and the
+  // test's context, else with no resource (Java check(null, null, node)).
+  try {
+    final rt = input?.fhirType;
+    if (t.contextType != null) {
+      final types = TypeDetails(CollectionStatus.singleton);
+      for (final name in t.contextType!.split('|')) {
+        types.addType('http://hl7.org/fhir/StructureDefinition/$name');
+      }
+      await engine.executeType(
+        ExecutionTypeContext(Object(), rt, types, types),
+        types,
+        node,
+        true,
+      );
+    } else if (rt != null) {
       await engine.check(
         Object(),
         resourceType: rt,
         context: t.context ?? rt,
         expressionNode: node,
       );
-    } catch (e) {
-      return t.invalid == 'semantic' ? pass() : fail('check: ${_oneLine(e)}');
+    } else {
+      await engine.executeType(
+        ExecutionTypeContext(Object(), null, null, null),
+        null,
+        node,
+        true,
+      );
     }
+  } catch (e) {
+    return t.invalid == 'semantic' ? pass() : fail('check: ${_oneLine(e)}');
   }
   if (t.invalid == 'semantic') {
     return fail('no semantic error');
   }
 
-  // 3) Evaluate.
+  // 3) Evaluate. HL7's runner enforces the singleton rule of `as` here
+  // (FHIRPathTests.java: setDoNotEnforceAsSingletonRule(false)).
+  engine.fpContext.doNotEnforceAsSingletonRule = false;
   List<FhirNode> outcome;
   try {
     if (t.context == null) {
@@ -388,11 +458,11 @@ String? _quantityMismatch(String text, FhirNode n) {
   } else {
     return 'expected quantity $text does not read';
   }
-  final want = _bigDecimal(v);
+  final want = bigDecimal(v);
   if (want == null) return 'expected quantity $text does not read';
   final value = n.getChildByName('value')?.primitiveValue;
   final got = (
-    value: value == null ? null : _bigDecimal(value),
+    value: value == null ? null : bigDecimal(value),
     unit: n.getChildByName('unit')?.primitiveValue,
     system: n.getChildByName('system')?.primitiveValue,
     code: n.getChildByName('code')?.primitiveValue,
@@ -410,7 +480,7 @@ String? _quantityMismatch(String text, FhirNode n) {
 /// A decimal as Java's BigDecimal holds it: unscaled digits and scale, so
 /// that 3.0 and 3 differ and 1.5e2 and 150 differ, as BigDecimal.equals
 /// has them. Null if [s] is not a decimal.
-(BigInt, int)? _bigDecimal(String s) {
+(BigInt, int)? bigDecimal(String s) {
   final m = RegExp(r'^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$')
       .firstMatch(s.trim());
   if (m == null || ((m[2] ?? '') + (m[3] ?? '')).isEmpty) return null;
