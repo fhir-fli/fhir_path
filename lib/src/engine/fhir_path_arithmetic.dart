@@ -354,6 +354,27 @@ class FhirPathArithmetic {
     return service.handlers.get(code)?.hasOffset() ?? false;
   }
 
+  /// Whether either quantity has a UCUM special unit (UCUM §21 ■1: Cel,
+  /// [degF], [pH], ...). FHIRPath 3.0.0 (hl7.org/fhirpath/STU3, Math,
+  /// read 2026-12-17), verbatim: "UCUM does not support math operations
+  /// with "special" units on non-ratio scales in UCUM (e.g. Fahrenheit
+  /// (degF) or Celsius (Cel)) where a function is required to transform the
+  /// value. Attempting to operate on quantities with invalid or "special"
+  /// units will result in empty ({ })." That covers the same unit on both
+  /// sides (37 'Cel' + 1 'Cel') and a plain number (2 'Cel' * 2). Not
+  /// Java's: validator_cli 7.0.10 gives 38 'Cel' and 4 'Cel'.
+  bool _anySpecial(ArithmeticQuantity a, ArithmeticQuantity b) =>
+      _isSpecial(a) || _isSpecial(b);
+
+  bool _isSpecial(ArithmeticQuantity q) {
+    if (q.system != ucum || !q.hasCode) return false;
+    try {
+      return fpContext.worker.ucumService.isSpecialUnit(q.code!);
+    } on UcumException {
+      return false; // not a valid unit: the operation's own checks decide
+    }
+  }
+
   /// scaleQuantity: q x n or q / n, in q's own unit; null for a divisor of
   /// 0.
   FhirNode? scaleQuantity(
@@ -489,7 +510,7 @@ class FhirPathArithmetic {
     if (isQuantityArithmetic(l, r)) {
       final lq = asArithmeticQuantity(l);
       final rq = asArithmeticQuantity(r);
-      if (lq != null && rq != null) {
+      if (lq != null && rq != null && !_anySpecial(lq, rq)) {
         final q = addQuantities(lq, rq, false);
         if (q != null) result.add(q);
       }
@@ -544,7 +565,7 @@ class FhirPathArithmetic {
     if (isQuantityArithmetic(l, r)) {
       final lq = asArithmeticQuantity(l);
       final rq = asArithmeticQuantity(r);
-      if (lq != null && rq != null) {
+      if (lq != null && rq != null && !_anySpecial(lq, rq)) {
         final q = addQuantities(lq, rq, true);
         if (q != null) result.add(q);
       }
@@ -612,7 +633,9 @@ class FhirPathArithmetic {
         asArithmeticQuantity(r) != null) {
       final lq = asArithmeticQuantity(l)!;
       final rq = asArithmeticQuantity(r)!;
-      if (!isNormalSizeDecimal(lq.value) || !isNormalSizeDecimal(rq.value)) {
+      if (!isNormalSizeDecimal(lq.value) ||
+          !isNormalSizeDecimal(rq.value) ||
+          _anySpecial(lq, rq)) {
         return result;
       }
       if (isPlastic(lq) || isPlastic(rq)) {
@@ -688,7 +711,9 @@ class FhirPathArithmetic {
         asArithmeticQuantity(r) != null) {
       final lq = asArithmeticQuantity(l)!;
       final rq = asArithmeticQuantity(r)!;
-      if (!isNormalSizeDecimal(lq.value) || !isNormalSizeDecimal(rq.value)) {
+      if (!isNormalSizeDecimal(lq.value) ||
+          !isNormalSizeDecimal(rq.value) ||
+          _anySpecial(lq, rq)) {
         return result;
       }
       if (isPlastic(rq)) {

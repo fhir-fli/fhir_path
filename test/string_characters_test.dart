@@ -1,0 +1,82 @@
+// FHIRPath strings are sequences of Unicode scalar values, and the string
+// functions count those, not UTF-16 code units. FHIRPath 3.0.0
+// (hl7.org/fhirpath/STU3/en, String and Unicode and String Operations, read
+// 2026-12-17), verbatim: "After processing escapes, a FHIRPath string is
+// defined as a sequence of Unicode scalar values, which are referred to
+// elsewhere in this specification as characters" and "String functions
+// such as length(), indexOf(), substring(), and toChars() operate on
+// characters (Unicode scalar values), not on visual characters (grapheme
+// clusters)." Every expected value below is one of that page's examples,
+// or follows from them as noted. Not Java's: validator_cli 7.0.10 counts
+// UTF-16 code units ('\uD83D\uDE00'.length() is 2 there).
+
+import 'package:fhir_path/fhir_path.dart';
+import 'package:fhir_r4/fhir_r4.dart';
+import 'package:fhir_r4_path/fhir_r4_path.dart' show WorkerContext;
+import 'package:test/test.dart';
+
+void main() {
+  late FHIRPathEngine engine;
+  late Resource patient;
+
+  setUpAll(() async {
+    engine = await FHIRPathEngine.create(WorkerContext());
+    patient = Resource.fromJson(const {'resourceType': 'Patient', 'id': 'p'});
+  });
+
+  Future<List<String?>> run(String expression) async {
+    final result = await engine.evaluate(patient, engine.parse(expression));
+    return [for (final x in result) (x as FhirBase).primitiveValue];
+  }
+
+  group("the specification's examples", () {
+    for (final (expression, expected) in const [
+      // length()
+      ("'abc'.length()", ['3']),
+      ("''.length()", ['0']),
+      (r"'\u0065\u0301'.length()", ['2']),
+      (r"'\uD83D\uDD25'.length()", ['1']),
+      ("'🔥'.length()", ['1']),
+      (r"'\u00E9'.length()", ['1']),
+      // indexOf()
+      ("'abcdefg'.indexOf('bc')", ['1']),
+      ("'abcdefg'.indexOf('x')", ['-1']),
+      ("'abcdefg'.indexOf('abcdefg')", ['0']),
+      ("'a🔥b'.indexOf('🔥')", ['1']),
+      ("'a🔥b'.indexOf('b')", ['2']),
+      (r"'a\uD83D\uDD25b'.indexOf('b')", ['2']),
+      // replace() with an empty pattern
+      ("'abc'.replace('', 'x')", ['xaxbxcx']),
+      (r"'a\uD83D\uDD25c'.replace('', 'x')", ['xax🔥xcx']),
+      ("'a🔥c'.replace('', 'x')", ['xax🔥xcx']),
+      // toChars()
+      ("'abc'.toChars()", ['a', 'b', 'c']),
+      (r"'\u0065\u0301'.toChars()", ['e', '́']),
+      (r"'a\uD83D\uDD25b'.toChars()", ['a', '🔥', 'b']),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), expected);
+      });
+    }
+  });
+
+  group('substring() counts characters', () {
+    // 3.0.0, substring(): "Both start and length are measured in
+    // characters (Unicode scalar values). If start lies outside, or equal
+    // to, the length of the string, the function returns empty."
+    for (final (expression, expected) in const [
+      ("'a🔥b'.substring(1)", ['🔥b']),
+      ("'a🔥b'.substring(1, 1)", ['🔥']),
+      ("'a🔥b'.substring(2)", ['b']),
+      ("'a🔥b'.substring(2, 5)", ['b']),
+      ("'a🔥b'.substring(3)", <String>[]),
+      ("'🔥🔥🔥'.substring(1, 1)", ['🔥']),
+      ("'abcdefg'.substring(3)", ['defg']),
+      ("'abcdefg'.substring(1, 2)", ['bc']),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), expected);
+      });
+    }
+  });
+}

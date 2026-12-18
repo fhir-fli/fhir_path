@@ -1,3 +1,22 @@
+## 0.15.20
+
+Two fixes to match the released FHIRPath 3.0.0 (hl7.org/fhirpath/STU3).
+Neither is Java's: validator_cli 7.0.10 does both the old way.
+
+- **No maths on UCUM special units.** `+ - * /` with Cel, [degF], [pH], B
+  and the other special units give empty, as the Math section says
+  ("Attempting to operate on quantities with invalid or "special" units will
+  result in empty"). `37 'Cel' + 1 'Cel'` was 38 'Cel', `2 'Cel' * 2` was
+  4 'Cel', and `2 'Cel' * 2 'm'` threw. Comparing still works:
+  `23 'Cel' = 73.4 '[degF]'` is true. Requires ucum 0.10.1 for
+  `UcumService.isSpecialUnit`.
+- **Strings are counted in characters (Unicode scalar values), not UTF-16
+  halves.** `length()`, `indexOf()`, `substring()`, `toChars()` and
+  `replace('', ...)` treat an emoji or other character outside the Basic
+  Multilingual Plane as one character: `'🔥'.length()` is 1 (was 2),
+  `'a🔥b'.indexOf('b')` is 2 (was 3), and `'a🔥b'.toChars()` no longer
+  splits the emoji in two.
+
 ## 0.15.19
 
 - Requires ucum 0.10.0, its port of Ucum-java 1.0.11 and 1.0.12. Quantity

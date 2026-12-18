@@ -1277,8 +1277,11 @@ class FhirPathFunctions {
         (focus.first.hasType(fpContext.FHIR_TYPES_STRING) ||
             fpContext.doImplicitStringConversion)) {
       final s = utilities.convertToString(focus.first);
-      for (final c in s.split('')) {
-        result.add(fpContext.factory.string(c));
+      // One item per character (Unicode scalar value): FHIRPath 3.0.0,
+      // toChars(), "don't split the surrogate pairs as separate
+      // characters".
+      for (final c in s.runes) {
+        result.add(fpContext.factory.string(String.fromCharCode(c)));
       }
     }
     return result;
@@ -1306,7 +1309,13 @@ class FhirPathFunctions {
     } else if (focus.first.hasType(fpContext.FHIR_TYPES_STRING) ||
         fpContext.doImplicitStringConversion) {
       final s = utilities.convertToString(focus.first);
-      result.add(fpContext.factory.integer(s.indexOf(sw)));
+      // FHIRPath 3.0.0, indexOf(): "The returned index is measured in
+      // characters (Unicode scalar values)".
+      final at = s.indexOf(sw);
+      result.add(
+        fpContext.factory
+            .integer(at < 0 ? -1 : s.substring(0, at).runes.length),
+      );
     }
     return result;
   }
@@ -1349,14 +1358,18 @@ class FhirPathFunctions {
     if (focus.length == 1 &&
         (focus.first.hasType(fpContext.FHIR_TYPES_STRING) ||
             fpContext.doImplicitStringConversion)) {
-      final sw = utilities.convertToString(focus.first);
-      if (i1 < 0 || i1 >= sw.length) {
+      // FHIRPath 3.0.0, substring(): "Both start and length are measured
+      // in characters (Unicode scalar values)."
+      final chars = utilities.convertToString(focus.first).runes.toList();
+      if (i1 < 0 || i1 >= chars.length) {
         return [];
       }
 
-      final s = (exp.parameterCount == 2)
-          ? sw.substring(i1, (i1 + i2).clamp(i1, sw.length))
-          : sw.substring(i1);
+      final s = String.fromCharCodes(
+        (exp.parameterCount == 2)
+            ? chars.sublist(i1, (i1 + i2).clamp(i1, chars.length))
+            : chars.sublist(i1),
+      );
 
       if (s.isNotEmpty) {
         result.add(fpContext.factory.string(s));
@@ -1583,7 +1596,16 @@ class FhirPathFunctions {
       if (f.isEmpty) {
         result.add(fpContext.factory.string(''));
       } else {
-        result.add(fpContext.factory.string(f.replaceAll(t, r)));
+        // An empty pattern matches between characters (Unicode scalar
+        // values), never inside a surrogate pair: FHIRPath 3.0.0,
+        // replace(), "'a\uD83D\uDD25c'.replace('', 'x') // 'xax🔥xcx'".
+        result.add(
+          fpContext.factory.string(
+            t.isEmpty
+                ? '$r${f.runes.map(String.fromCharCode).join(r)}$r'
+                : f.replaceAll(t, r),
+          ),
+        );
       }
     } else {
       throw fpContext.makeException(
@@ -1605,7 +1627,9 @@ class FhirPathFunctions {
         (focus.first.hasType(fpContext.FHIR_TYPES_STRING) ||
             fpContext.doImplicitStringConversion)) {
       final s = utilities.convertToString(focus.first);
-      result.add(fpContext.factory.integer(s.length));
+      // FHIRPath 3.0.0, length(): "Returns the number of characters
+      // (Unicode scalar values) in the input string."
+      result.add(fpContext.factory.integer(s.runes.length));
     }
     return result;
   }
