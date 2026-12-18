@@ -457,11 +457,8 @@ extension PathStringExtensions on String {
     if (buffer.length == 4) buffer.write('-01');
     if (buffer.length == 7) buffer.write('-01');
     if (buffer.length == 10) buffer.write('T00:00');
-    // An hour-only value (2014-01-01T08) never reaches the Java reference's
-    // length chain: HAPI's DateTimeType parse normalises it to minute
-    // precision (T08:00) first. Mirror that normalisation here (this is what
-    // makes @2014-01-01T08.highBoundary(17) end 08:00:59.999, per the
-    // official suite, rather than 08:59:59.999).
+    // An hour-only value (2014-01-01T08) is a legal FHIRPath DateTime; its
+    // lowest minute is :00.
     if (buffer.length == 13) buffer.write(':00');
     if (buffer.length == 16) buffer.write(':00');
     if (buffer.length == 19) buffer.write('.000');
@@ -488,9 +485,15 @@ extension PathStringExtensions on String {
     if (buffer.length == 10) {
       buffer.write('T23:59');
     }
-    // Hour-only normalisation — see lowBoundaryForDate.
+    // An hour-only value (2014-01-01T08) ends at minute :59. FHIRPath 3.0.0
+    // (hl7.org/fhirpath/STU3/en, read 2026-12-18), highBoundary, verbatim:
+    // "@2014-01-01T08.highBoundary(17) // @2014-01-01T08:59:59.999";
+    // Firely SDK 5.13.4 and fhirpath.js 6.0.0 agree (run 2026-12-18).
+    // HL7's tests-fhir-r4b.xml and HL7 Java give 08:00:59.999, reading T08
+    // as T08:00 "because T08 is not legal in FHIR"; this engine follows the
+    // FHIRPath specification (Grey, 2026-12-18).
     if (buffer.length == 13) {
-      buffer.write(':00');
+      buffer.write(':59');
     }
     if (buffer.length == 16) {
       buffer.write(':59');
