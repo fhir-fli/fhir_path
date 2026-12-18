@@ -1718,10 +1718,16 @@ Future<void> testOfficialGaps() async {
       );
     });
 
+    // HL7's tests-fhir-r4b.xml expects 08:00:59.999 ("because T08 is not
+    // legal in FHIR"). FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read
+    // 2026-12-18), highBoundary, verbatim: "@2014-01-01T08.highBoundary(17)
+    // // @2014-01-01T08:59:59.999"; Firely and fhirpath.js agree. The
+    // specification wins (Grey, 2026-12-18); the HL7 copy is a known
+    // failure.
     test('HighBoundaryDateTimeMillisecond1', () async {
       expect(
         await eval(patient1, '@2014-01-01T08.highBoundary(17)'),
-        ['2014-01-01T08:00:59.999-12:00'],
+        ['2014-01-01T08:59:59.999-12:00'],
       );
     });
 
@@ -1732,10 +1738,16 @@ Future<void> testOfficialGaps() async {
       );
     });
 
+    // HL7's tests-fhir-r4b.xml expects 08:00:59.999 ("because T08 is not
+    // legal in FHIR"). FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read
+    // 2026-12-18), highBoundary, verbatim: "@2014-01-01T08.highBoundary(17)
+    // // @2014-01-01T08:59:59.999"; Firely and fhirpath.js agree. The
+    // specification wins (Grey, 2026-12-18); the HL7 copy is a known
+    // failure.
     test('HighBoundaryDateTimeMillisecond3', () async {
       expect(
         await eval(patient1, '@2014-01-01T08.highBoundary(17)'),
-        ['2014-01-01T08:00:59.999-12:00'],
+        ['2014-01-01T08:59:59.999-12:00'],
       );
     });
 

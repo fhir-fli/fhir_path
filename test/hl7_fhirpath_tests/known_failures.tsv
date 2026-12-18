@@ -53,6 +53,8 @@ HighBoundary/HighBoundaryDecimalExponent2[24]	item 0: expected 955.00000000, got
 HighBoundary/HighBoundaryDecimalExponent3[25]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 1.55000000-3
 HighBoundary/HighBoundaryDecimalExponent4[26]	item 0: expected -945, got -92
 HighBoundary/HighBoundaryDecimalExponent5[27]	item 0: expected 155.0, got 1.6
+HighBoundary/HighBoundaryDateTimeMillisecond1[30]	item 0: expected @2014-01-01T08:00:59.999-12:00, got @2014-01-01T08:59:59.999-12:00
+HighBoundary/HighBoundaryDateTimeMillisecond3[32]	item 0: expected @2014-01-01T08:00:59.999-12:00, got @2014-01-01T08:59:59.999-12:00
 Comparable/Comparable1[1]	item 0: expected true, got false
 miscEngineTests/testContainedId[1]	item 0: type string, expected id
 documentFunctions/testSection1[2]	parse: FHIRLexerException: Error @1, 16: The name section is not a known function name

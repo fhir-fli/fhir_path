@@ -1,3 +1,13 @@
+## 0.15.25
+
+- **`highBoundary()` on an hour-only DateTime ends at minute 59**, as the
+  FHIRPath 3.0.0 example says: `@2014-01-01T08.highBoundary(17)` is
+  `@2014-01-01T08:59:59.999` (with the widest timezone, -12:00, when none
+  is given). It was `08:00:59.999`, which HL7's FHIR test file and HL7 Java
+  give because "T08 is not legal in FHIR"; Firely SDK 5.13.4 and
+  fhirpath.js 6.0.0 follow the specification. The two HL7 tests that
+  expect 08:00 are now known failures.
+
 ## 0.15.24
 
 Three FHIRPath 3.0.0 rules the engine did not follow.
