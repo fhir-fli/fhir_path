@@ -1,3 +1,24 @@
+## 0.15.21
+
+`matchesFull()` follows the released FHIRPath 3.0.0 (hl7.org/fhirpath/STU3,
+matchesFull). Not Java's: validator_cli 7.0.10 does the last four the old
+way.
+
+- **The whole value must match.** It checked only the start, so
+  `'N8000123123'.matchesFull('N[0-9]{8}')` was true (the page's own example
+  says false) and `'bad id!'` passed FHIR's id pattern. The pattern is now
+  tested with `^` and `$` around it, as the page defines it.
+- **The optional flags parameter**: `i` (ignore case) and `m` (`^` and `$`
+  also match at line breaks). Because `^` and `$` surround the pattern,
+  with `m` one whole line is a complete match:
+  `'first line\nsecond line'.matchesFull('second line', 'm')` is true. Any
+  other flag is an error.
+- **An empty input or an empty regex gives empty**; both were false.
+- **Several input items are an error**; it was false.
+- **The empty string is matched like any other value**:
+  `''.matchesFull('.*')` is true (was false). An empty regex (`{}`) gives
+  empty; the empty string as a regex (`''`) matches only `''`.
+
 ## 0.15.20
 
 Fixes to match the released FHIRPath 3.0.0 (hl7.org/fhirpath/STU3). The

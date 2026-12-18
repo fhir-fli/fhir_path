@@ -1904,6 +1904,23 @@ void main() {
     engine.fpContext.allowPolymorphicNames = false;
   });
 
+  // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en): matchesFull(regex : String,
+  // [flags : String]) : Boolean.
+  test('matchesFull takes an optional flags parameter', () async {
+    for (final expression in [
+      "id.matchesFull('p')",
+      "id.matchesFull('p', 'i')",
+    ]) {
+      final t = await engine.check(
+        Object(),
+        resourceType: 'Patient',
+        context: 'Patient',
+        expressionString: expression,
+      );
+      expect(t.toString(), contains('http://hl7.org/fhirpath/System.Boolean'));
+    }
+  });
+
   // The types a Reference may point to (Java copyTargetProfiles), read
   // from Java's check() the same way (tool/check_types Ck4, printing
   // getTargets()). Java's list carries `|4.3.0` on each, which its R4B

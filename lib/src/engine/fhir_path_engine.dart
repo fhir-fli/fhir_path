@@ -839,8 +839,11 @@ class FHIRPathEngine {
         await params([single(TypeDetails.FP_String)]);
         return boolean();
       case FpFunction.MatchesFull:
-        await checkContextString(focus, 'matches', exp, true);
-        await params([single(TypeDetails.FP_String)]);
+        await checkContextString(focus, 'matchesFull', exp, true);
+        await params([
+          single(TypeDetails.FP_String),
+          single(TypeDetails.FP_String),
+        ]);
         return boolean();
       case FpFunction.ReplaceMatches:
       case FpFunction.Replace:
@@ -2127,7 +2130,8 @@ class FHIRPathEngine {
       case FpFunction.Matches:
         return checkParamCount(lexer, location, exp, 1);
       case FpFunction.MatchesFull:
-        return checkParamCount(lexer, location, exp, 1);
+        // FHIRPath 3.0.0: matchesFull(regex : String, [flags : String]).
+        return checkParamCountBoundary(lexer, location, exp, 1, 2);
       case FpFunction.ReplaceMatches:
         return checkParamCount(lexer, location, exp, 2);
       case FpFunction.Contains:
