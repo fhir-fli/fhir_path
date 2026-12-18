@@ -2724,7 +2724,11 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    for (final item in focus) {
+    // An item with no value adds nothing and has no value to be the wrong
+    // type; HL7's fhirpath.js (joinFn) skips it before its type check. The
+    // spec says nothing on such items.
+    final strings = [...focus.where((n) => !utilities.hasNoValue(n))];
+    for (final item in strings) {
       if (!item.hasType(fpContext.FHIR_TYPES_STRING) &&
           !fpContext.doImplicitStringConversion) {
         throw fpContext.makeException(exp, 'FHIRPATH_WRONG_PARAM_TYPE', [
@@ -2735,9 +2739,6 @@ class FhirPathFunctions {
         ]);
       }
     }
-    // An item with no value adds nothing; HL7's fhirpath.js (joinFn) skips
-    // it too. The spec says nothing on such items.
-    final strings = [...focus.where((n) => !utilities.hasNoValue(n))];
     if (strings.isEmpty) return <FhirNode>[];
     final separator = exp.parameters.isEmpty
         ? ''

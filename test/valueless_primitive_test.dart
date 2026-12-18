@@ -117,7 +117,9 @@ void main() {
       // substring: "If an empty length is provided, the behavior is the
       // same as if length had not been provided."
       ("'abcdef'.substring(2, Patient.multipleBirth)", ['cdef']),
-      // matchesFull: the flags parameter is optional; empty sets none.
+      // matchesFull: the flags parameter is optional, and the section does
+      // not say an empty one empties the result; HL7's fhirpath.js
+      // (resolveRegexFlags) reads an empty flags argument as no flags.
       ("'abc'.matchesFull('abc', $f)", ['true']),
     ]) {
       test(expression, () async {
@@ -187,6 +189,8 @@ void main() {
       ("Patient.name.family.join(',')", ['b,c']),
       ("Patient.name.take(1).family.join(',')", <String>[]),
       ('Patient.name.take(1).family.join()', <String>[]),
+      // A value-less boolean among strings adds nothing either.
+      ("(Patient.active | Patient.name.family).join(',')", ['b,c']),
     ]) {
       test(expression, () async {
         expect(await run(expression), expected);
