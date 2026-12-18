@@ -1,0 +1,121 @@
+// FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18) rules for
+// conversions on several items, sum() of Quantities, and log() of a zero or
+// negative number; each quoted where it is tested.
+
+import 'package:fhir_path/fhir_path.dart';
+import 'package:fhir_r4/fhir_r4.dart';
+import 'package:fhir_r4_path/fhir_r4_path.dart' show WorkerContext;
+import 'package:test/test.dart';
+
+void main() {
+  late FHIRPathEngine engine;
+  late Resource patient;
+
+  setUpAll(() async {
+    engine = await FHIRPathEngine.create(WorkerContext());
+    patient = Resource.fromJson(const {'resourceType': 'Patient', 'id': 'p'});
+  });
+
+  Future<List<FhirBase>> run(String expression) async => [
+        for (final x
+            in await engine.evaluate(patient, engine.parse(expression)))
+          x as FhirBase,
+      ];
+
+  // Conversion: "If the input collection contains multiple items, the
+  // evaluation of the expression will end and signal an error to the
+  // calling environment." toBoolean() by Singleton Evaluation of
+  // Collections.
+  group('a conversion on several items is an error', () {
+    for (final expression in const [
+      "('1' | '2').toInteger()",
+      '(1 | 2).toDecimal()',
+      '(1 | 2).toString()',
+      "('true' | 'false').toBoolean()",
+      "('1 mg' | '2 mg').toQuantity()",
+      "('2020' | '2021').toDate()",
+      "('2020' | '2021').toDateTime()",
+      "('10:00' | '11:00').toTime()",
+      "('1' | '2').convertsToInteger()",
+      '(1 | 2).convertsToDecimal()',
+      '(1 | 2).convertsToString()',
+      "('true' | 'false').convertsToBoolean()",
+      "('1 mg' | '2 mg').convertsToQuantity()",
+      "('2020' | '2021').convertsToDate()",
+      "('2020' | '2021').convertsToDateTime()",
+      "('10:00' | '11:00').convertsToTime()",
+    ]) {
+      test('$expression is an error', () {
+        expect(() => run(expression), throwsA(isA<PathEngineException>()));
+      });
+    }
+
+    test('one item still converts', () async {
+      expect((await run("'1'.toInteger()")).single.primitiveValue, '1');
+      expect(
+        (await run("'1'.convertsToInteger()")).single.primitiveValue,
+        'true',
+      );
+    });
+  });
+
+  // sum(): "Accepts input collections with items of type: Integer, Long,
+  // Decimal or Quantity." Example: "( 1.0 'mg' | 2.0 'mg' | 3.0 'mg' |
+  // 4.0 'mg' | 5.0 'mg' ).sum() // 15.0 'mg'".
+  group('sum() of Quantities', () {
+    String show(FhirBase q) => '${q.getChildByName('value')?.primitiveValue} '
+        '${q.getChildByName('code')?.primitiveValue}';
+
+    for (final (expression, expected) in const [
+      (
+        "( 1.0 'mg' | 2.0 'mg' | 3.0 'mg' | 4.0 'mg' | 5.0 'mg' ).sum()",
+        '15.0 mg'
+      ),
+      ("(1 'mg' | 2 'mg').sum()", '3 mg'),
+      // Units convert as they do for +: fhirpath.js gives 1500 'mg'.
+      ("(1 'g' | 500 'mg').sum()", '1500 mg'),
+    ]) {
+      test(expression, () async {
+        final result = await run(expression);
+        expect(result, hasLength(1));
+        expect(show(result.single), expected);
+      });
+    }
+
+    test('one Quantity is itself', () async {
+      expect(show((await run("(4 'mg').sum()")).single), '4 mg');
+    });
+
+    // "All items in the input collection SHALL be the same type, otherwise
+    // an exception is thrown."
+    test("(1 'mg' | 2).sum() is an error", () {
+      expect(
+        () => run("(1 'mg' | 2).sum()"),
+        throwsA(isA<PathEngineException>()),
+      );
+    });
+  });
+
+  // log(): "If the input is 0 or negative, the evaluation will end and
+  // signal an error to the calling environment. If the base argument is 0
+  // or negative, the evaluation will end and signal an error to the calling
+  // environment."
+  group('log()', () {
+    for (final expression in const [
+      '16.log(0)',
+      '16.log(-2)',
+      '0.log(10)',
+      '(-1).log(10)',
+      '0.0.log(2)',
+    ]) {
+      test('$expression is an error', () {
+        expect(() => run(expression), throwsA(isA<PathEngineException>()));
+      });
+    }
+
+    test('the specification examples are unchanged', () async {
+      expect((await run('16.log(2)')).single.primitiveValue, '4.0');
+      expect((await run('100.0.log(10.0)')).single.primitiveValue, '2.0');
+    });
+  });
+}

@@ -80,6 +80,18 @@ class FhirPathFunctions {
     FpFunction.ToTime,
   };
 
+  /// FHIRPath 3.0.0 Conversion: the to... functions.
+  static const Set<FpFunction> _toFunctions = {
+    FpFunction.ToBoolean,
+    FpFunction.ToInteger,
+    FpFunction.ToDecimal,
+    FpFunction.ToString,
+    FpFunction.ToQuantity,
+    FpFunction.ToDateTime,
+    FpFunction.ToDate,
+    FpFunction.ToTime,
+  };
+
   /// FHIRPath 3.0.0 Conversion: the convertsTo... functions.
   static const Set<FpFunction> _convertsToFunctions = {
     FpFunction.ConvertsToBoolean,
@@ -115,6 +127,22 @@ class FhirPathFunctions {
             _valueFunctions.contains(exp.function)
         ? utilities.valued(input)
         : input;
+    if (input.length > 1 &&
+        (_toFunctions.contains(exp.function) ||
+            _convertsToFunctions.contains(exp.function))) {
+      // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), Conversion: every
+      // to... and convertsTo... function but toBoolean() says, verbatim,
+      // "If the input collection contains multiple items, the evaluation
+      // of the expression will end and signal an error to the calling
+      // environment."; toBoolean() takes one item, and Singleton Evaluation
+      // of Collections ends the same way ("ELSE The evaluation will end and
+      // signal an error to the calling environment"). Firely SDK 5.13.4
+      // raises the error for each (run 2026-12-18).
+      throw fpContext.makeException(exp, 'FHIRPATH_NO_COLLECTION', [
+        exp.name ?? '',
+        input.length,
+      ]);
+    }
     if (_convertsToFunctions.contains(exp.function)) {
       // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
       // Conversion, each convertsTo..., verbatim: "If the input
@@ -3884,6 +3912,25 @@ class FhirPathFunctions {
     // with no value is unknown: empty, as in fhirpath.js 6.0.0 and
     // fhirpathpy 3.0.3 (run 2026-12-18).
     final unknown = focus.any(utilities.hasNoValue);
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), sum(), verbatim:
+    // "Accepts input collections with items of type: Integer, Long, Decimal
+    // or Quantity." and "( 1.0 'mg' | 2.0 'mg' | 3.0 'mg' | 4.0 'mg' |
+    // 5.0 'mg' ).sum() // 15.0 'mg'". Quantities add by the + operator,
+    // which converts units (fhirpath.js 6.0.0 gives the same, run
+    // 2026-12-18: (1 'g' | 500 'mg').sum() is 1500 'mg').
+    if (focus.isNotEmpty && focus.every((i) => i.hasType(['Quantity']))) {
+      if (unknown) {
+        return [];
+      }
+      var total = <FhirNode>[focus.first];
+      for (final item in focus.skip(1)) {
+        total = operations.opPlus(total, [item], expr);
+        if (total.isEmpty) {
+          return [];
+        }
+      }
+      return total;
+    }
     for (final item in focus) {
       if (utilities.isNumericNode(item)) {
         if (unknown) {
@@ -3990,7 +4037,21 @@ class FhirPathFunctions {
       final d = int.tryParse(base.primitiveValue ?? '') ??
           double.tryParse(base.primitiveValue ?? '');
       if (e != null && d != null) {
-        // log of zero, a negative, or to base 1 is not a decimal: empty.
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), log(), verbatim: "If
+        // the input is 0 or negative, the evaluation will end and signal an
+        // error to the calling environment. If the base argument is 0 or
+        // negative, the evaluation will end and signal an error to the
+        // calling environment." Firely SDK 5.13.4 raises an error for each
+        // (run 2026-12-18).
+        if (d <= 0 || e <= 0) {
+          throw PathEngineException(
+            'log: the ${d <= 0 ? 'input' : 'base'} must be greater than 0',
+            location: expr.start,
+            expression: expr.toString(),
+          );
+        }
+        // Base 1 is not covered by the specification; the result is not a
+        // decimal: empty.
         final val = log(d) / log(e);
         if (val.isFinite) {
           result.add(fpContext.factory.decimal(val));
