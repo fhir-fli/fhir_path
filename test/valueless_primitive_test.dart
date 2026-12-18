@@ -362,6 +362,9 @@ void main() {
       "'6162'.decode({})",
       "'a&b'.escape({})",
       "'a&amp;b'.unescape({})",
+      "'6162'.decode(%resource.name[0].family)",
+      "'a&b'.escape(%resource.name[0].family)",
+      "'a&amp;b'.unescape(%resource.name[0].family)",
     ]) {
       test(expression, () async {
         expect(await run(expression), <String?>[]);
@@ -379,6 +382,9 @@ void main() {
       'Patient.name.family.sum()',
       "('a' | 'b').sum()",
       '(1.5 | 2.25).precision()',
+      "'abc'.lowBoundary({})",
+      "'abc'.highBoundary({})",
+      'true.lowBoundary(%resource.multipleBirth)',
     ]) {
       test('$expression is an error', () async {
         expect(() => run(expression), throwsA(isA<PathEngineException>()));

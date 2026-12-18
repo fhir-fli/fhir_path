@@ -26,8 +26,9 @@ run side by side on 2026-12-18.
 - **An empty or value-less argument gives empty** for `round()`,
   `lowBoundary()`, `highBoundary()`, `split()`, `encode()`, `decode()`,
   `escape()` and `unescape()`, as FHIRPath 3.0.0 says for an empty
-  argument. `round({})` and the boundaries threw, and the five string
-  functions crashed with a Dart StateError.
+  argument. With `{}` these threw (the five string functions with a Dart
+  StateError); with a value-less argument `round()` threw and the
+  boundaries ignored it.
 - **Unchanged:** `=`, `!=` and `~` (every engine above agrees: `= 3` is
   false, `!= 3` true), and `and`, `or`, `not`, which read it as true by
   FHIRPath 3.0.0 Singleton Evaluation, as Firely does.

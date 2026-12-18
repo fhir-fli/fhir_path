@@ -4079,6 +4079,23 @@ class FhirPathFunctions {
       );
     }
 
+    // The input type is checked before the argument, so an empty
+    // argument does not hide a wrong input (round() does the same).
+    if (!focus.first.hasType(const [
+      'decimal',
+      'integer',
+      'date',
+      'dateTime',
+      'time',
+      'Quantity',
+    ])) {
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_WRONG_PARAM_TYPE',
+        ['lowBoundary', '(focus)', focus.first.fhirType, 'decimal or date'],
+      );
+    }
+
     int? precision;
     if (expr.parameters.isNotEmpty) {
       // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
@@ -4174,6 +4191,23 @@ class FhirPathFunctions {
         expr,
         'FHIRPATH_FOCUS',
         ['highBoundary', focus.length],
+      );
+    }
+
+    // The input type is checked before the argument, so an empty
+    // argument does not hide a wrong input (round() does the same).
+    if (!focus.first.hasType(const [
+      'decimal',
+      'integer',
+      'date',
+      'dateTime',
+      'time',
+      'Quantity',
+    ])) {
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_WRONG_PARAM_TYPE',
+        ['highBoundary', '(focus)', focus.first.fhirType, 'decimal or date'],
       );
     }
 
