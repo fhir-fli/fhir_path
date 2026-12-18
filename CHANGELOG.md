@@ -13,12 +13,21 @@ run side by side on 2026-12-18.
   `toQuantity()` and `toBoolean()` gave an item with no value.
 - **`sum()` gives empty when any item has no value** (it gave a number with
   no value, or crashed with a null-check error), as fhirpath.js and
-  fhirpathpy do.
-- **`<`, `>`, `<=` and `>=` with it give empty**; they gave false.
-- **`convertsTo...()` on it is false**; it was true for most types.
+  fhirpathpy do. Every item is still type-checked first, so a string in
+  the list is an error as before.
+- **`<`, `>`, `<=` and `>=` with it give empty**; for numbers and strings
+  they gave false (dates already gave empty).
+- **`convertsTo...()` on it is false**; it was true for most types. No
+  spec sentence covers this; false is what Firely, fhirpath.js and
+  fhirpathpy return (HL7 Java says true).
 - **On a missing element, `convertsTo...()` and `precision()` give empty**,
   as FHIRPath 3.0.0 says; `convertsTo...()` gave false and `precision()`
   threw. `precision()`'s error for several items now names `precision`.
+- **An empty or value-less argument gives empty** for `round()`,
+  `lowBoundary()`, `highBoundary()`, `split()`, `encode()`, `decode()`,
+  `escape()` and `unescape()`, as FHIRPath 3.0.0 says for an empty
+  argument. `round({})` and the boundaries threw, and the five string
+  functions crashed with a Dart StateError.
 - **Unchanged:** `=`, `!=` and `~` (every engine above agrees: `= 3` is
   false, `!= 3` true), and `and`, `or`, `not`, which read it as true by
   FHIRPath 3.0.0 Singleton Evaluation, as Firely does.

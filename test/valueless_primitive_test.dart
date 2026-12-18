@@ -341,4 +341,52 @@ void main() {
       throwsA(isA<PathEngineException>()),
     );
   });
+
+  // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), verbatim:
+  // "If a single-input operator or function is passed an empty collection
+  // as an argument, the result is an empty collection". Inside a
+  // function's argument a bare path starts from the function's input, so
+  // the value-less element is reached through %resource.
+  group('as a math, boundary or string argument it is empty', () {
+    for (final expression in const [
+      '1.5.round(%resource.multipleBirth)',
+      '1.5.round({})',
+      '1.587.lowBoundary(%resource.multipleBirth)',
+      '1.587.lowBoundary({})',
+      '1.587.highBoundary(%resource.multipleBirth)',
+      '1.587.highBoundary({})',
+      "'a,b'.split(%resource.name[0].family)",
+      "'a,b'.split({})",
+      "'ab'.encode(%resource.name[0].family)",
+      "'ab'.encode({})",
+      "'6162'.decode({})",
+      "'a&b'.escape({})",
+      "'a&amp;b'.unescape({})",
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), <String?>[]);
+      });
+    }
+  });
+
+  // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), sum(),
+  // verbatim: "All items in the input collection SHALL be the same type,
+  // otherwise an exception is thrown." A value-less item does not hide
+  // that; precision() on several items is an error.
+  group('still errors', () {
+    for (final expression in const [
+      "($m | 'a').sum()",
+      'Patient.name.family.sum()',
+      "('a' | 'b').sum()",
+      '(1.5 | 2.25).precision()',
+    ]) {
+      test('$expression is an error', () async {
+        expect(() => run(expression), throwsA(isA<PathEngineException>()));
+      });
+    }
+  });
+
+  test('sum() of valued numbers is unchanged', () async {
+    expect(await run('(1 | 2 | 3).sum()'), ['6']);
+  });
 }
