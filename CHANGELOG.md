@@ -1,3 +1,37 @@
+## 0.15.22
+
+One rule for a FHIR primitive that has extensions but no value (JSON
+`"_family": {"extension": [...]}` with no `"family"`). It has no FHIRPath
+value (FHIR R5 fhirpath.html, getValue(): "Otherwise the return value is
+empty"), so wherever its value is read it is an empty collection, and the
+FHIRPath 3.0.0 rule for an empty one applies. The element itself is still
+there: `exists()` is true and `count()` counts it.
+
+- **String functions on it give empty.** Before, each did its own thing:
+  `length()` was 0, `startsWith('')`, `endsWith('')` and `contains('')`
+  true, `indexOf('')` 0, `matches('.*')` false, `replace('', 'x')` and
+  `replaceMatches('.*', 'x')` gave a string, `join(',')` gave `'null'`.
+  This covers every String Manipulation function the engine has.
+- **As a string function's argument it is empty too**: `'abc'.startsWith(x)`
+  with a value-less `x` was true and is empty.
+- **The math operators give empty**: `family + 'x'` was `'nullx'`, and
+  `multipleBirth + 1`, `- 1`, `* 2`, `div 2`, `mod 2` and
+  `-multipleBirth` crashed with a Dart null-check error, and
+  `birthDate + 1 'day'` was an error. Two or more items, even when one
+  has no value, are still the more-than-one-item error.
+- **`&` reads it as `''`**, as for any empty operand (unchanged).
+- **A value-less boolean or other non-string given to `matchesFull()` is
+  empty**, not the type error 0.15.21 gave: it has no value to be the
+  wrong type.
+- **`join()` follows its section**: `('A' | 'B' | 'C').join()` is `'ABC'`
+  (it would not parse: the separator was required), an empty input gives
+  empty (was `''`), an item with no value adds nothing, and an item that
+  is not a string is an error ("takes a collection of strings"; it was
+  turned into text: `(1 | 2).join(',')` was `'1,2'`).
+
+Not changed: `=`, `~`, `!=` and `<` with a value-less operand still compare
+it as before (`family = ''` is false).
+
 ## 0.15.21
 
 `matchesFull()` follows the released FHIRPath 3.0.0 (hl7.org/fhirpath/STU3,

@@ -2185,7 +2185,8 @@ class FHIRPathEngine {
       case FpFunction.Split:
         return checkParamCount(lexer, location, exp, 1);
       case FpFunction.Join:
-        return checkParamCount(lexer, location, exp, 1);
+        // FHIRPath 3.0.0: join([separator: String]).
+        return checkParamCountBoundary(lexer, location, exp, 0, 1);
       case FpFunction.HtmlChecks1:
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.HtmlChecks2:

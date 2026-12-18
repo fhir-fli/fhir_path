@@ -220,6 +220,21 @@ class FhirPathUtilities {
         : fpContext.factory.integer(value, disallowExtensions: false);
   }
 
+  /// Whether [node] is a FHIR primitive with no value (extensions only).
+  /// FHIR R5 fhirpath.html 2.1.9.1.5, getValue(): "Return the underlying
+  /// system value for the FHIR primitive if the input collection contains a
+  /// single value which is a FHIR primitive, and it has a primitive value
+  /// ... Otherwise the return value is empty." Where its value is read, it
+  /// counts as an empty collection.
+  bool hasNoValue(FhirNode node) =>
+      node.isPrimitive && node.primitiveValue == null;
+
+  /// [nodes] as an input or operand that must be one item: empty when it
+  /// is one item with no value ([hasNoValue]). A collection of several is
+  /// left as it is, so the caller's more-than-one-item error still fires.
+  List<FhirNode> valued(List<FhirNode> nodes) =>
+      nodes.length == 1 && hasNoValue(nodes.first) ? const [] : nodes;
+
   /// Whether [node] has any populated child — verbatim port of
   /// `FhirBase.hasValues`, expressed over the node contract.
   bool nodeHasValues(FhirNode node) {

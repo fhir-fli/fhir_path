@@ -48,6 +48,19 @@ class FhirPathOperations {
     ExpressionNode holder,
   ) async {
     switch (operation) {
+      case FpOperation.Plus:
+      case FpOperation.Times:
+      case FpOperation.Minus:
+      case FpOperation.Concatenate:
+      case FpOperation.DivideBy:
+      case FpOperation.Div:
+      case FpOperation.Mod:
+        return _math(
+          operation!,
+          utilities.valued(left),
+          utilities.valued(right),
+          holder,
+        );
       case FpOperation.Equals:
         return opEquals(left, right, holder);
       case FpOperation.Equivalent:
@@ -80,20 +93,6 @@ class FhirPathOperations {
         return opXor(left, right, holder);
       case FpOperation.Implies:
         return opImplies(left, right, holder);
-      case FpOperation.Plus:
-        return opPlus(left, right, holder);
-      case FpOperation.Times:
-        return opTimes(left, right, holder);
-      case FpOperation.Minus:
-        return opMinus(left, right, holder);
-      case FpOperation.Concatenate:
-        return opConcatenate(left, right, holder);
-      case FpOperation.DivideBy:
-        return opDivideBy(left, right, holder);
-      case FpOperation.Div:
-        return opDiv(left, right, holder);
-      case FpOperation.Mod:
-        return opMod(left, right, holder);
       case FpOperation.Is:
         return opIs(left, right, holder);
       case FpOperation.As:
@@ -102,6 +101,30 @@ class FhirPathOperations {
         throw UnimplementedError();
     }
   }
+
+  /// The math operators and &. An operand that is a FHIR primitive with no
+  /// value (extensions only) has no value to compute with, so the caller
+  /// passes it as empty (see FhirPathUtilities.hasNoValue). FHIRPath 3.0.0
+  /// (hl7.org/fhirpath/STU3/en, read 2026-12-18), Math section, verbatim:
+  /// "the math operators will return an empty collection if one or both of
+  /// the operands are empty". Same page, String concatenation section,
+  /// verbatim: "an empty operand is taken to be the empty string".
+  List<FhirNode> _math(
+    FpOperation operation,
+    List<FhirNode> left,
+    List<FhirNode> right,
+    ExpressionNode holder,
+  ) =>
+      switch (operation) {
+        FpOperation.Plus => opPlus(left, right, holder),
+        FpOperation.Times => opTimes(left, right, holder),
+        FpOperation.Minus => opMinus(left, right, holder),
+        FpOperation.Concatenate => opConcatenate(left, right, holder),
+        FpOperation.DivideBy => opDivideBy(left, right, holder),
+        FpOperation.Div => opDiv(left, right, holder),
+        FpOperation.Mod => opMod(left, right, holder),
+        _ => throw StateError('$operation is not a math operator'),
+      };
 
   List<FhirNode> opEquals(
     List<FhirNode> left,

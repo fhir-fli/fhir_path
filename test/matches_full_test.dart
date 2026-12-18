@@ -147,11 +147,11 @@ void main() {
     // String Manipulation: "If there is more than one item, or an item that
     // is not a String, the evaluation of the expression will end and signal
     // an error to the calling environment."
-    // A FHIR boolean is not a String whether or not it has a value.
+    // A FHIR boolean with no value is not here: it has no value to read, so
+    // it is an empty input (test/valueless_primitive_test.dart).
     for (final expression in const [
       "123.matchesFull('1.3')",
       "true.matchesFull('true')",
-      "Patient.active.matchesFull('x')",
     ]) {
       test('$expression is an error', () async {
         expect(
