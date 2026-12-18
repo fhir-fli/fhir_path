@@ -29,14 +29,46 @@ class FhirPathFunctions {
   final FhirPathOperations operations;
   final FHIRPathEngine engine;
 
+  /// The functions of FHIRPath 3.0.0 String Manipulation
+  /// (hl7.org/fhirpath/STU3/en) that this engine has.
+  static const Set<FpFunction> _stringFunctions = {
+    FpFunction.IndexOf,
+    FpFunction.Substring,
+    FpFunction.StartsWith,
+    FpFunction.EndsWith,
+    FpFunction.Contains,
+    FpFunction.Upper,
+    FpFunction.Lower,
+    FpFunction.Replace,
+    FpFunction.Matches,
+    FpFunction.MatchesFull,
+    FpFunction.ReplaceMatches,
+    FpFunction.Length,
+    FpFunction.ToChars,
+    FpFunction.Encode,
+    FpFunction.Decode,
+    FpFunction.Escape,
+    FpFunction.Unescape,
+    FpFunction.Trim,
+    FpFunction.Split,
+    FpFunction.Join,
+  };
+
   /// FUNCTIONS
   /// ***************************************
   ///
   Future<List<FhirNode>> evaluateFunction(
     ExecutionContext execContext,
-    List<FhirNode> focus,
+    List<FhirNode> input,
     ExpressionNode exp,
   ) async {
+    // A string function reads its input's value; a FHIR primitive with no
+    // value (extensions only) has none, so it is an empty input (see
+    // FhirPathUtilities.hasNoValue), and FHIRPath 3.0.0 String
+    // Manipulation gives each function's result for that.
+    final focus = _stringFunctions.contains(exp.function)
+        ? utilities.valued(input)
+        : input;
     switch (exp.function) {
       case FpFunction.Empty:
         return funcEmpty(execContext, focus, exp);
@@ -1293,11 +1325,13 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters[0],
-      true,
+    final swb = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[0],
+        true,
+      ),
     );
     final sw = utilities.convertListToString(swb);
 
@@ -1329,22 +1363,26 @@ class FhirPathFunctions {
     // HL7's funcSubstring: no input, nothing evaluated; no start, no
     // result; no length, the rest of the string
     if (focus.isEmpty) return result;
-    final n1 = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters[0],
-      true,
+    final n1 = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[0],
+        true,
+      ),
     );
     if (n1.isEmpty) return result;
     final i1 = int.parse(n1.first.primitiveValue ?? '0');
     var i2 = -1;
 
     if (exp.parameterCount == 2) {
-      final n2 = await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[1],
-        true,
+      final n2 = utilities.valued(
+        await engine.execute(
+          execContext,
+          _this(execContext),
+          exp.parameters[1],
+          true,
+        ),
       );
       if (n2.isEmpty) {
         i2 = 1 << 31;
@@ -1384,11 +1422,13 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters[0],
-      true,
+    final swb = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[0],
+        true,
+      ),
     );
     final sw = utilities.convertListToString(swb);
 
@@ -1412,11 +1452,13 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters[0],
-      true,
+    final swb = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[0],
+        true,
+      ),
     );
     final sw = utilities.convertListToString(swb);
 
@@ -1440,11 +1482,13 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters[0],
-      true,
+    final swb = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[0],
+        true,
+      ),
     );
     final sw = utilities.convertListToString(swb);
 
@@ -1487,11 +1531,13 @@ class FhirPathFunctions {
         ['matchesFull', focus.length],
       );
     }
-    final regexB = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters[0],
-      true,
+    final regexB = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[0],
+        true,
+      ),
     );
     if (focus.isEmpty || regexB.isEmpty) {
       return <FhirNode>[];
@@ -1505,23 +1551,17 @@ class FhirPathFunctions {
         'String',
       ]);
     }
-    // A FHIR primitive with extensions and no value has no System.String
-    // to match: FHIR R5 fhirpath.html 2.1.9.1.5, getValue() returns "the
-    // underlying system value for the FHIR primitive ... Otherwise the
-    // return value is empty", and hasValue() is false "as opposed to not
-    // having a value and just having extensions".
-    if (focus.first.isPrimitive && focus.first.primitiveValue == null) {
-      return <FhirNode>[];
-    }
     final flags = exp.parameters.length > 1
         ? _regexFlags(
             'matchesFull',
             exp,
-            await engine.execute(
-              execContext,
-              _this(execContext),
-              exp.parameters[1],
-              true,
+            utilities.valued(
+              await engine.execute(
+                execContext,
+                _this(execContext),
+                exp.parameters[1],
+                true,
+              ),
             ),
           )
         : (caseSensitive: true, multiLine: false);
@@ -1591,18 +1631,22 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final regexB = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters[0],
-      true,
+    final regexB = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[0],
+        true,
+      ),
     );
     final regex = utilities.convertListToString(regexB);
-    final replB = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters[1],
-      true,
+    final replB = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[1],
+        true,
+      ),
     );
     final repl = utilities.convertListToString(replB);
 
@@ -1634,11 +1678,13 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters[0],
-      true,
+    final swb = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[0],
+        true,
+      ),
     );
     final sw = utilities.convertListToString(swb);
 
@@ -1660,18 +1706,22 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final tB = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters[0],
-      true,
+    final tB = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[0],
+        true,
+      ),
     );
     final t = utilities.convertListToString(tB);
-    final rB = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters[1],
-      true,
+    final rB = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters[1],
+        true,
+      ),
     );
     final r = utilities.convertListToString(rB);
 
@@ -2662,21 +2712,28 @@ class FhirPathFunctions {
     return [];
   }
 
+  /// join([separator: String]) : String. FHIRPath 3.0.0
+  /// (hl7.org/fhirpath/STU3/en, join): "The join function takes a
+  /// collection of strings and joins them into a single string, optionally
+  /// using the given separator. If the input is empty, the result is empty.
+  /// If no separator is specified, the strings are directly concatenated."
   Future<List<FhirNode>> funcJoin(
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters.first,
-      true,
-    );
-    final delimiter = nl.first.primitiveValue;
-
-    final joined =
-        focus.map((item) => item.primitiveValue).join(delimiter ?? '');
+    if (focus.isEmpty) return <FhirNode>[];
+    final separator = exp.parameters.isEmpty
+        ? ''
+        : utilities.convertListToString(
+            await engine.execute(
+              execContext,
+              _this(execContext),
+              exp.parameters.first,
+              true,
+            ),
+          );
+    final joined = focus.map((item) => item.primitiveValue).join(separator);
     return [fpContext.factory.string(joined, disallowExtensions: false)];
   }
 
