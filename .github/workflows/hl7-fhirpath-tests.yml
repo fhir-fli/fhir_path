@@ -1,0 +1,43 @@
+name: HL7 FHIRPath tests, latest
+# The pinned copy of HL7's R4B FHIRPath test suite runs in CI with every
+# push (test/hl7_fhirpath_tests). This job runs the latest upstream suite
+# weekly, so a new or changed HL7 test shows up as a red run here; then
+# refresh the copy with tool/update_hl7_fhirpath_tests.sh and update
+# known_failures.tsv.
+on:
+  schedule:
+    - cron: '29 6 * * 1'
+  workflow_dispatch:
+
+jobs:
+  latest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: stable
+      # The update script converts the XML inputs with HL7's validator.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      # As in ci.yml: the R4 binding as it is on dev.
+      - name: Check out the R4 binding
+        uses: actions/checkout@v4
+        with:
+          repository: fhir-fli/fhir_r4
+          ref: dev
+          path: .fhir_r4
+      - name: Resolve the binding from that checkout
+        run: |
+          {
+            echo "dependency_overrides:"
+            echo "  fhir_r4:"
+            echo "    path: ${GITHUB_WORKSPACE}/.fhir_r4/packages/fhir_r4"
+            echo "  fhir_r4_path:"
+            echo "    path: ${GITHUB_WORKSPACE}/.fhir_r4/packages/fhir_r4_path"
+          } > pubspec_overrides.yaml
+      - run: dart pub get
+      - run: tool/update_hl7_fhirpath_tests.sh master
+      - run: dart test test/hl7_fhirpath_tests/hl7_fhirpath_tests_test.dart
