@@ -245,8 +245,11 @@ class FhirPathOperations {
       if (l.isPrimitive && r.isPrimitive) {
         if (fpContext.FHIR_TYPES_STRING.contains(l.fhirType) &&
             fpContext.FHIR_TYPES_STRING.contains(r.fhirType)) {
-          return utilities
-              .makeBoolean(l.toString().compareTo(r.toString()) < 0);
+          final c = FhirPathUtilities.compareByCharacter(
+            l.toString(),
+            r.toString(),
+          );
+          return utilities.makeBoolean(c < 0);
         } else if (utilities.isNumericNode(l) && utilities.isNumericNode(r)) {
           final ln = utilities.nodeNum(l);
           final rn = utilities.nodeNum(r);
@@ -313,8 +316,11 @@ class FhirPathOperations {
       if (l.isPrimitive && r.isPrimitive) {
         if (fpContext.FHIR_TYPES_STRING.contains(l.fhirType) &&
             fpContext.FHIR_TYPES_STRING.contains(r.fhirType)) {
-          return utilities
-              .makeBoolean(l.toString().compareTo(r.toString()) > 0);
+          final c = FhirPathUtilities.compareByCharacter(
+            l.toString(),
+            r.toString(),
+          );
+          return utilities.makeBoolean(c > 0);
         } else if (utilities.isNumericNode(l) && utilities.isNumericNode(r)) {
           final ln = utilities.nodeNum(l);
           final rn = utilities.nodeNum(r);
@@ -385,8 +391,11 @@ class FhirPathOperations {
       if (l.isPrimitive && r.isPrimitive) {
         if (fpContext.FHIR_TYPES_STRING.contains(l.fhirType) &&
             fpContext.FHIR_TYPES_STRING.contains(r.fhirType)) {
-          return utilities
-              .makeBoolean(l.toString().compareTo(r.toString()) <= 0);
+          final c = FhirPathUtilities.compareByCharacter(
+            l.toString(),
+            r.toString(),
+          );
+          return utilities.makeBoolean(c <= 0);
         } else if (utilities.isNumericNode(l) && utilities.isNumericNode(r)) {
           final ln = utilities.nodeNum(l);
           final rn = utilities.nodeNum(r);
@@ -459,8 +468,11 @@ class FhirPathOperations {
       if (l.isPrimitive && r.isPrimitive) {
         if (fpContext.FHIR_TYPES_STRING.contains(l.fhirType) &&
             fpContext.FHIR_TYPES_STRING.contains(r.fhirType)) {
-          return utilities
-              .makeBoolean(l.toString().compareTo(r.toString()) >= 0);
+          final c = FhirPathUtilities.compareByCharacter(
+            l.toString(),
+            r.toString(),
+          );
+          return utilities.makeBoolean(c >= 0);
         } else if (utilities.isNumericNode(l) && utilities.isNumericNode(r)) {
           final ln = utilities.nodeNum(l);
           final rn = utilities.nodeNum(r);

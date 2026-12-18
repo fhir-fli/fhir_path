@@ -363,26 +363,99 @@ void main() {
     }
   });
 
-  group('temperatures with an offset do not add across units', () {
-    // As Java: its ucum Converter refuses a unit with an offset from zero
-    // ("Not handled yet (special unit with offset from 0 at intersect)"),
-    // so validator_cli 7.0.10 gives [] for each mixed case and 2 'Cel' for
-    // the same unit.
+  group('no maths on UCUM special units', () {
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, Math, read 2026-12-17),
+    // verbatim: "UCUM does not support math operations with "special"
+    // units on non-ratio scales in UCUM (e.g. Fahrenheit (degF) or Celsius
+    // (Cel)) where a function is required to transform the value.
+    // Attempting to operate on quantities with invalid or "special" units
+    // will result in empty ({ })." No exception for the same unit or a
+    // plain number. Not Java's for the same unit: validator_cli 7.0.10
+    // gives 2 'Cel' for 1 'Cel' + 1 'Cel', 4 'Cel' for 2 'Cel' * 2, and
+    // throws for 2 'Cel' * 2 'm'. It agrees on the mixed sums ([]).
+    for (final expression in const [
+      "1 'Cel' + 1 'K'",
+      "1 'K' + 1 'Cel'",
+      "1 '[degF]' + 1 'Cel'",
+      "1 'Cel' - 1 'K'",
+      "1 'mCel' + 1 'K'",
+      "1 'Cel' + 1 'Cel'",
+      "37 'Cel' - 1 'Cel'",
+      "4 '[degF]' + 1 '[degF]'",
+      "2 '[pH]' + 1 '[pH]'",
+      "10 'B' - 1 'B'",
+      "2 'Cel' * 2",
+      "2 * 2 'Cel'",
+      "2 'Cel' * 2 'm'",
+      "2 'Cel' * 2 'Cel'",
+      "4 'Cel' / 2",
+      "4 'Cel' / 2 'Cel'",
+      "4 'm' / 2 'Cel'",
+      "1 'Cel/h' + 1 'Cel/h'",
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), '[]');
+      });
+    }
+    // Invalid units: the same sentence, and Addition repeats it,
+    // "Attempting to operate on quantities with invalid units will result
+    // in empty ({ })." Java gives 4 'foo' for the first three and throws
+    // for the fourth.
+    for (final expression in const [
+      "2 'foo' + 2 'foo'",
+      "2 'foo' * 2",
+      "4 'foo' / 2",
+      "2 'foo' * 2 'foo'",
+      "2 'foo' - 1 'foo'",
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), '[]');
+      });
+    }
+    // A sign is not maths: 3.0.0, Unary operators, "The - operator will
+    // negate the numeric value. If the value is a Quantity, the unit
+    // remains unchanged." A written 0 - x is maths (above).
     for (final (expression, expected) in const [
-      ("1 'Cel' + 1 'K'", '[]'),
-      ("1 'K' + 1 'Cel'", '[]'),
-      ("1 '[degF]' + 1 'Cel'", '[]'),
-      ("1 'Cel' - 1 'K'", '[]'),
-      ("1 'mCel' + 1 'K'", '[]'),
       (
-        "1 'Cel' + 1 'Cel'",
-        '[S.Quantity:2 u=Cel c=Cel s=http://unitsofmeasure.org, ]',
+        "-40 'Cel'",
+        '[S.Quantity:-40 u=Cel c=Cel s=http://unitsofmeasure.org, ]',
       ),
+      (
+        "-40 '[degF]'",
+        '[S.Quantity:-40 u=[degF] c=[degF] s=http://unitsofmeasure.org, ]',
+      ),
+      (
+        "+37 'Cel'",
+        '[S.Quantity:37 u=Cel c=Cel s=http://unitsofmeasure.org, ]',
+      ),
+      ("-40 'Cel' < 0 'Cel'", '[S.boolean:true, ]'),
+      ("0 - 40 'Cel'", '[]'),
     ]) {
       test(expression, () async {
         expect(await run(expression), expected);
       });
     }
+    // The rule covers UCUM quantities: a FHIR Quantity maps to a
+    // System.Quantity "only ... if the FHIR Quantity has a UCUM code - i.e.
+    // a system of http://unitsofmeasure.org, and a code is present" (FHIR
+    // R5 fhirpath.html, read 2026-12-17). A code with no system is not
+    // refused as a special unit.
+    test('a special-unit code with no system is not refused', () async {
+      final obs = Resource.fromJson(const {
+        'resourceType': 'Observation',
+        'status': 'final',
+        'code': {'text': 'x'},
+        'valueQuantity': {'value': 37, 'unit': 'Cel', 'code': 'Cel'},
+      });
+      final r =
+          await engine.evaluate(obs, engine.parse('Observation.value * 2'));
+      expect(r, hasLength(1));
+    });
+    // Comparison is not maths: 3.0.0's own example, "23 'Cel' = 73.4
+    // '[degF]' // true".
+    test("23 'Cel' = 73.4 '[degF]'", () async {
+      expect(await run("23 'Cel' = 73.4 '[degF]'"), '[S.boolean:true, ]');
+    });
   });
 
   group('quoted strings and names read their escapes', () {

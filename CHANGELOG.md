@@ -1,3 +1,49 @@
+## 0.15.20
+
+Fixes to match the released FHIRPath 3.0.0 (hl7.org/fhirpath/STU3). The
+first two are not Java's: validator_cli 7.0.10 does both the old way.
+
+- **No maths on UCUM special units.** `+ - * /` with Cel, [degF], [pH], B
+  and the other special units give empty, as the Math section says
+  ("Attempting to operate on quantities with invalid or "special" units will
+  result in empty"). `37 'Cel' + 1 'Cel'` was 38 'Cel', `2 'Cel' * 2` was
+  4 'Cel', and `2 'Cel' * 2 'm'` threw. Comparing still works:
+  `23 'Cel' = 73.4 '[degF]'` is true. Requires ucum 0.10.1 for
+  `UcumService.isSpecialUnit`.
+- **Strings are counted in characters (Unicode scalar values), not UTF-16
+  halves.** `length()`, `indexOf()`, `substring()`, `toChars()` and
+  `replace('', ...)` treat an emoji or other character outside the Basic
+  Multilingual Plane as one character: `'🔥'.length()` is 1 (was 2),
+  `'a🔥b'.indexOf('b')` is 2 (was 3), and `'a🔥b'.toChars()` no longer
+  splits the emoji in two. The same holds for string comparison and
+  `sort()` ("based on the Unicode value of the individual characters": an
+  emoji sorts after U+FFFF), `matches()`, `matchesFull()` and
+  `replaceMatches()` (`.` matches a whole emoji), and `split('')`.
+- **Invalid units are refused like special units**, by the same sentence:
+  `2 'foo' + 2 'foo'` was 4 'foo' and is empty.
+- **A sign is not maths.** `-40 'Cel'` is still -40 'Cel' (Unary operators:
+  "If the value is a Quantity, the unit remains unchanged"); a written
+  `0 - 40 'Cel'` is empty.
+- **`substring()` with a zero or negative length is `''`**, the page's
+  example (`'abcdefg'.substring(3, 0) // ''`); it was empty.
+- **`encode()` and `decode()` use the string's UTF-8 bytes** (a string "is
+  UTF-8 encoded"): `'é'.encode('hex')` is `c3a9` (was `E9`), hex is in
+  lowercase as the page says, `'🔥'.encode('base64')` works (it threw),
+  and `encode('ascii')`, which gave nothing, replaces each character above
+  127 with `?`.
+- **`decode()` of content that is not valid UTF-8, or of bad hex or base64,
+  is empty** ("If the content being decoded is not a valid UTF-8 value, the
+  result will be empty"). `'ff'.decode('hex')` was 'ÿ'. Malformed hex or
+  base64 (`'gg'`, `'/w=='`), which threw, is also empty: no sentence covers
+  it, and empty follows the UTF-8 rule.
+- **Patterns written for Java or PCRE keep matching by character.** FHIR
+  patterns use identity escapes and stray brackets (`\@` in sliceName,
+  `\'`, a lone `]`, `[\d\w-.]`) that Dart's Unicode mode refuses; they are
+  rewritten to the same meaning first. `\p{L}` (Java and PCRE) and
+  `\u{1F525}` (Unicode-mode only; Java and PCRE refuse it) are kept whole, so all 26 patterns in the R4, R5
+  and cached IG definitions run in Unicode mode with unchanged results on
+  936 sample strings.
+
 ## 0.15.19
 
 - Requires ucum 0.10.0, its port of Ucum-java 1.0.11 and 1.0.12. Quantity
