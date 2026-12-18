@@ -1471,18 +1471,31 @@ class FhirPathFunctions {
   /// start/end of line markers ^, $ are always surrounding the regex
   /// expression provided)", in 'single line' mode; an empty input or regex
   /// gives empty; several items, or a flag other than `i` or `m`, are an
-  /// error.
+  /// error. String Manipulation: "If there is more than one item, or an item
+  /// that is not a String, the evaluation of the expression will end and
+  /// signal an error". The spec orders none of these; an empty input is
+  /// checked before the flags, as HL7's fhirpath.js does.
   Future<List<FhirNode>> funcMatchesFull(
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
+    if (focus.length > 1) {
+      throw fpContext.makeException(
+        exp,
+        'FHIRPATH_NO_COLLECTION',
+        ['matchesFull', focus.length],
+      );
+    }
     final regexB = await engine.execute(
       execContext,
       _this(execContext),
       exp.parameters[0],
       true,
     );
+    if (focus.isEmpty || regexB.isEmpty) {
+      return <FhirNode>[];
+    }
     final flags = exp.parameters.length > 1
         ? _regexFlags(
             'matchesFull',
@@ -1495,26 +1508,36 @@ class FhirPathFunctions {
             ),
           )
         : (caseSensitive: true, multiLine: false);
-    if (focus.length > 1) {
-      throw fpContext.makeException(
-        exp,
-        'FHIRPATH_NO_COLLECTION',
-        ['matchesFull', focus.length],
-      );
-    }
-    if (focus.isEmpty || regexB.isEmpty) {
-      return <FhirNode>[];
+    if (!focus.first.hasType(fpContext.FHIR_TYPES_STRING) &&
+        !fpContext.doImplicitStringConversion) {
+      throw fpContext.makeException(exp, 'FHIRPATH_WRONG_PARAM_TYPE', [
+        'matchesFull',
+        '(focus)',
+        focus.first.fhirType,
+        'String',
+      ]);
     }
     final regex = utilities.convertListToString(regexB);
-    // The pattern is compiled on its own first, so one that is not valid
-    // alone (an unbalanced ')') cannot become valid inside the markers.
-    _characterRegExp(regex, dotAll: true);
-    final whole = _characterRegExp(
-      '^(?:$regex)\$',
-      dotAll: true,
-      caseSensitive: flags.caseSensitive,
-      multiLine: flags.multiLine,
-    );
+    final RegExp whole;
+    try {
+      // The pattern is compiled on its own first, so one that is not valid
+      // alone (an unbalanced ')') cannot become valid inside the markers.
+      _characterRegExp(regex, dotAll: true);
+      whole = _characterRegExp(
+        '^(?:$regex)\$',
+        dotAll: true,
+        caseSensitive: flags.caseSensitive,
+        multiLine: flags.multiLine,
+      );
+    } on FormatException catch (e) {
+      throw PathEngineException(
+        "matchesFull: '$regex' is not a valid regular expression: "
+        '${e.message}',
+        location: exp.start,
+        expression: exp.toString(),
+        cause: e,
+      );
+    }
     return [
       fpContext.factory.boolean(
         whole.hasMatch(utilities.convertToString(focus.first)),
@@ -1522,12 +1545,8 @@ class FhirPathFunctions {
     ];
   }
 
-  /// The flags parameter of matches, matchesFull and replaceMatches.
-  /// FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, matchesFull): "i to perform a
-  /// case-insensitive search (otherwise is case-sensitive)", "m - Matches the
-  /// start and end of each line using ^ and $ (multi-line)", and a flags
-  /// parameter that "contains invalid values" is an error. An empty flags
-  /// collection, or '', sets neither.
+  /// The flags parameter of matchesFull (matches and replaceMatches do not
+  /// take one yet).
   ({bool caseSensitive, bool multiLine}) _regexFlags(
     String function,
     ExpressionNode exp,

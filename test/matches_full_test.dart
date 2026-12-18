@@ -77,6 +77,9 @@ void main() {
       // answer: 'ab' is completely matched by the second alternative.
       ("'ab'.matchesFull('a|ab')", ['true']),
       ("'ab'.matchesFull('ab|a')", ['true']),
+      // The alternatives are grouped before the markers go round them:
+      // ^b|a$ would match 'ba'.
+      ("'ba'.matchesFull('b|a')", ['false']),
       // Markers the pattern already has change nothing.
       (r"'abc'.matchesFull('^abc$')", ['true']),
       // 'single line' mode: . matches a line break.
@@ -124,10 +127,58 @@ void main() {
     });
   });
 
+  group('errors', () {
+    // String Manipulation: "If there is more than one item, or an item that
+    // is not a String, the evaluation of the expression will end and signal
+    // an error to the calling environment."
+    for (final expression in const [
+      "123.matchesFull('1.3')",
+      "true.matchesFull('true')",
+    ]) {
+      test('$expression is an error', () async {
+        expect(
+          () => run(expression),
+          throwsA(
+            isA<PathEngineException>()
+                .having((e) => e.message, 'message', contains('matchesFull')),
+          ),
+        );
+      });
+    }
+
+    test('a FHIR string type is a String', () async {
+      expect(await run("Patient.id.matchesFull('p')"), ['true']);
+    });
+
+    // A pattern that is not valid on its own stays an error: wrapped as
+    // ^(?:a)|(b)$ it would compile and match 'xb'.
+    for (final expression in const [
+      "'xb'.matchesFull('a)|(b')",
+      "'a'.matchesFull('(')",
+    ]) {
+      test('$expression is an error', () async {
+        expect(
+          () => run(expression),
+          throwsA(
+            isA<PathEngineException>().having(
+              (e) => e.message,
+              'message',
+              contains('not a valid regular expression'),
+            ),
+          ),
+        );
+      });
+    }
+  });
+
   group('empty and several items', () {
     test('an empty input gives empty', () async {
       expect(await run("{}.matchesFull('a')"), <String?>[]);
       expect(await run("Patient.gender.matchesFull('a')"), <String?>[]);
+    });
+
+    test('an empty input gives empty whatever the flags', () async {
+      expect(await run("{}.matchesFull('a', 'x')"), <String?>[]);
     });
 
     test('an empty regex gives empty', () async {

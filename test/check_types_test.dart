@@ -1919,6 +1919,21 @@ void main() {
       );
       expect(t.toString(), contains('http://hl7.org/fhirpath/System.Boolean'));
     }
+    for (final expression in [
+      "id.matchesFull('p', 1)",
+      'id.matchesFull(1)',
+    ]) {
+      await expectLater(
+        engine.check(
+          Object(),
+          resourceType: 'Patient',
+          context: 'Patient',
+          expressionString: expression,
+        ),
+        throwsA(isA<PathEngineException>()),
+        reason: expression,
+      );
+    }
   });
 
   // The types a Reference may point to (Java copyTargetProfiles), read

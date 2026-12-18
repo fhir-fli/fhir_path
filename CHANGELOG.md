@@ -14,7 +14,16 @@ way.
   `'first line\nsecond line'.matchesFull('second line', 'm')` is true. Any
   other flag is an error.
 - **An empty input or an empty regex gives empty**; both were false.
-- **Several input items are an error**; it was false.
+- **Several input items, or an input that is not a string, are an
+  error** (String Manipulation: "If there is more than one item, or an item
+  that is not a String, the evaluation of the expression will end and
+  signal an error"). Both were false or matched as text:
+  `123.matchesFull('1.3')` was true.
+- **An invalid pattern is a FHIRPath error**, not a raw Dart
+  `FormatException`. A pattern that is invalid on its own, such as
+  `'a)|(b'`, stays invalid inside the markers.
+- **An empty input gives empty before the flags are read**, as HL7's
+  fhirpath.js does; the spec orders neither rule.
 - **The empty string is matched like any other value**:
   `''.matchesFull('.*')` is true (was false). An empty regex (`{}`) gives
   empty; the empty string as a regex (`''`) matches only `''`.
