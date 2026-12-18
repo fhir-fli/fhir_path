@@ -435,6 +435,22 @@ void main() {
         expect(await run(expression), expected);
       });
     }
+    // The rule covers UCUM quantities: a FHIR Quantity maps to a
+    // System.Quantity "only ... if the FHIR Quantity has a UCUM code - i.e.
+    // a system of http://unitsofmeasure.org, and a code is present" (FHIR
+    // R5 fhirpath.html, read 2026-12-17). A code with no system is not
+    // refused as a special unit.
+    test('a special-unit code with no system is not refused', () async {
+      final obs = Resource.fromJson(const {
+        'resourceType': 'Observation',
+        'status': 'final',
+        'code': {'text': 'x'},
+        'valueQuantity': {'value': 37, 'unit': 'Cel', 'code': 'Cel'},
+      });
+      final r =
+          await engine.evaluate(obs, engine.parse('Observation.value * 2'));
+      expect(r, hasLength(1));
+    });
     // Comparison is not maths: 3.0.0's own example, "23 'Cel' = 73.4
     // '[degF]' // true".
     test("23 'Cel' = 73.4 '[degF]'", () async {

@@ -39,7 +39,8 @@ first two are not Java's: validator_cli 7.0.10 does both the old way.
 - **Patterns written for Java or PCRE keep matching by character.** FHIR
   patterns use identity escapes and stray brackets (`\@` in sliceName,
   `\'`, a lone `]`, `[\d\w-.]`) that Dart's Unicode mode refuses; they are
-  rewritten to the same meaning first (`\p{L}` and `\u{1F525}` are kept), so all 26 patterns in the R4, R5
+  rewritten to the same meaning first. `\p{L}` (Java and PCRE) and
+  `\u{1F525}` (Unicode-mode only; Java and PCRE refuse it) are kept whole, so all 26 patterns in the R4, R5
   and cached IG definitions run in Unicode mode with unchanged results on
   936 sample strings.
 
