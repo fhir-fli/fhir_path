@@ -1493,14 +1493,24 @@ class FhirPathFunctions {
       exp.parameters[0],
       true,
     );
+    if (focus.isEmpty || regexB.isEmpty) {
+      return <FhirNode>[];
+    }
+    if (!focus.first.hasType(fpContext.FHIR_TYPES_STRING) &&
+        !fpContext.doImplicitStringConversion) {
+      throw fpContext.makeException(exp, 'FHIRPATH_WRONG_PARAM_TYPE', [
+        'matchesFull',
+        '(focus)',
+        focus.first.fhirType,
+        'String',
+      ]);
+    }
     // A FHIR primitive with extensions and no value has no System.String
     // to match: FHIR R5 fhirpath.html 2.1.9.1.5, getValue() returns "the
     // underlying system value for the FHIR primitive ... Otherwise the
     // return value is empty", and hasValue() is false "as opposed to not
     // having a value and just having extensions".
-    if (focus.isEmpty ||
-        regexB.isEmpty ||
-        (focus.first.isPrimitive && focus.first.primitiveValue == null)) {
+    if (focus.first.isPrimitive && focus.first.primitiveValue == null) {
       return <FhirNode>[];
     }
     final flags = exp.parameters.length > 1
@@ -1515,15 +1525,6 @@ class FhirPathFunctions {
             ),
           )
         : (caseSensitive: true, multiLine: false);
-    if (!focus.first.hasType(fpContext.FHIR_TYPES_STRING) &&
-        !fpContext.doImplicitStringConversion) {
-      throw fpContext.makeException(exp, 'FHIRPATH_WRONG_PARAM_TYPE', [
-        'matchesFull',
-        '(focus)',
-        focus.first.fhirType,
-        'String',
-      ]);
-    }
     final regex = utilities.convertListToString(regexB);
     final RegExp whole;
     try {

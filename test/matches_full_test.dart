@@ -36,6 +36,11 @@ void main() {
     patient = Resource.fromJson(const {
       'resourceType': 'Patient',
       'id': 'p',
+      '_active': {
+        'extension': [
+          {'url': 'http://example.org/x', 'valueBoolean': true},
+        ],
+      },
       'text': {
         'status': 'generated',
         'div': '<div xmlns="http://www.w3.org/1999/xhtml">hi</div>',
@@ -142,9 +147,11 @@ void main() {
     // String Manipulation: "If there is more than one item, or an item that
     // is not a String, the evaluation of the expression will end and signal
     // an error to the calling environment."
+    // A FHIR boolean is not a String whether or not it has a value.
     for (final expression in const [
       "123.matchesFull('1.3')",
       "true.matchesFull('true')",
+      "Patient.active.matchesFull('x')",
     ]) {
       test('$expression is an error', () async {
         expect(
@@ -167,6 +174,26 @@ void main() {
       expect(await run("Patient.text.div.matchesFull('.*hi.*')"), ['true']);
       expect(await run("Patient.text.div.startsWith('<div')"), ['true']);
     });
+
+    // The same list decides the other string functions and the string
+    // forms of + & and <. Each expected value is read off the div text,
+    // '<div xmlns="http://www.w3.org/1999/xhtml">hi</div>' (50 characters,
+    // 'hi' at 42).
+    for (final (expression, expected) in const [
+      ('Patient.text.div.length()', ['50']),
+      ('Patient.text.div.substring(0, 4)', ['<div']),
+      ("Patient.text.div.indexOf('hi')", ['42']),
+      ("Patient.text.div.contains('hi')", ['true']),
+      ("Patient.text.div.endsWith('</div>')", ['true']),
+      ("(Patient.text.div + 'x').endsWith('</div>x')", ['true']),
+      ("(Patient.text.div & 'x').endsWith('</div>x')", ['true']),
+      // '<' (U+003C) sorts before 'x' (U+0078).
+      ("Patient.text.div < 'x'", ['true']),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), expected);
+      });
+    }
 
     // A pattern that is not valid on its own stays an error: wrapped as
     // ^(?:a)|(b)$ it would compile and match 'xb'.

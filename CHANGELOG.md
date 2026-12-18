@@ -19,13 +19,17 @@ way.
   that is not a String, the evaluation of the expression will end and
   signal an error"). Both were false or matched as text:
   `123.matchesFull('1.3')` was true.
-- **A primitive with extensions but no value gives empty**: it has no
-  String to match (FHIR R5 fhirpath.html, getValue() and hasValue()). It
-  was false.
+- **A string primitive with extensions but no value gives empty**: it has
+  no String to match (FHIR R5 fhirpath.html, getValue() and hasValue()). It
+  was false. A non-string one, such as a valueless `active`, is still an
+  error.
 - **xhtml counts as a String**, as in Java's list and the core xhtml
   definition (its value is `System.String`). So `Narrative.div` works with
-  matchesFull and with the other string functions that check the type:
-  `div.startsWith('<div')` was empty and is now true.
+  matchesFull and with the other string functions that check the type
+  (`length()`, `substring()`, `indexOf()`, `contains()`, `startsWith()`,
+  `endsWith()`, `upper()`, `lower()`, `replace()`, `replaceMatches()`,
+  `toChars()`), with `+` and `&`, and with `<` `>` `<=` `>=`; these were
+  empty or an error. Java gives the same results.
 - **An invalid pattern is a FHIRPath error**, not a raw Dart
   `FormatException`. A pattern that is invalid on its own, such as
   `'a)|(b'`, stays invalid inside the markers.
