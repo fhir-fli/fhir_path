@@ -178,4 +178,69 @@ void main() {
       expect((await run('100.0.log(10.0)')).single.primitiveValue, '2.0');
     });
   });
+
+  // FHIR's Quantity kinds (Age, Duration, ...) are Quantities for + and -:
+  // Math, - (subtraction) "is the same as adding with a negative value",
+  // and Date/Time Arithmetic takes "a Quantity with a time-valued unit".
+  group('FHIR Quantity kinds in + and -', () {
+    late Resource bundle;
+    setUpAll(() {
+      Map<String, Object> condition(String id, int years) => {
+            'resourceType': 'Condition',
+            'id': id,
+            'subject': {'reference': 'Patient/p'},
+            'onsetAge': {
+              'value': years,
+              'unit': 'a',
+              'system': 'http://unitsofmeasure.org',
+              'code': 'a',
+            },
+          };
+      bundle = Resource.fromJson({
+        'resourceType': 'Bundle',
+        'type': 'collection',
+        'entry': [
+          {'resource': condition('c1', 3)},
+          {'resource': condition('c2', 4)},
+          {
+            'resource': {
+              'resourceType': 'MedicationRequest',
+              'id': 'm',
+              'status': 'active',
+              'intent': 'order',
+              'subject': {'reference': 'Patient/p'},
+              'medicationCodeableConcept': {'text': 'x'},
+              'dispenseRequest': {
+                'expectedSupplyDuration': {
+                  'value': 7,
+                  'unit': 'd',
+                  'system': 'http://unitsofmeasure.org',
+                  'code': 'd',
+                },
+              },
+            },
+          },
+        ],
+      });
+    });
+    const a = 'Bundle.entry[0].resource.onset';
+    const b = 'Bundle.entry[1].resource.onset';
+    const d = 'Bundle.entry[2].resource.dispenseRequest.expectedSupplyDuration';
+    for (final (expression, expected) in const [
+      ('$b - $a', '1'),
+      ("$a - 1 'a'", '2'),
+      ("5 'a' - $a", '2'),
+      ('@2020-01-01 + $d', '2020-01-08'),
+      ('@2020-01-08 - $d', '2020-01-01'),
+    ]) {
+      test(expression, () async {
+        final r = await engine.evaluate(bundle, engine.parse(expression));
+        final x = r.single as FhirBase;
+        expect(
+          x.getChildByName('value')?.primitiveValue ?? x.primitiveValue,
+          expected,
+        );
+      });
+    }
+  });
 }

@@ -12,8 +12,8 @@ Three FHIRPath 3.0.0 rules the engine did not follow.
   Units convert as they do for `+`: `(1 'g' | 500 'mg').sum()` is
   `1500 'mg'`, as in fhirpath.js 6.0.0. FHIR's Quantity kinds (Age,
   Duration, Distance, Count, SimpleQuantity, MoneyQuantity) count as
-  Quantities, so two Ages sum, and `+` now adds them too (it refused the
-  right-hand one). A Quantity with no value makes the total empty. A
+  Quantities, so two Ages sum, and `+` and `-` now take them on either
+  side (they refused them), including a date plus or minus a Duration. A Quantity with no value makes the total empty. A
   Quantity mixed with a number is still an error.
 - **`log()` of a zero or negative number, or to a zero or negative base, is
   an error**, as the spec says; `16.log(0)` gave `-0.0` and the others gave
