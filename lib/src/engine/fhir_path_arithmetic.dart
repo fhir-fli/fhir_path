@@ -490,8 +490,8 @@ class FhirPathArithmetic {
         !((_isDateTime(l) ||
                 hasType(l, const ['date', 'dateTime', 'instant', 'time']) ||
                 hasType(l, const ['integer', 'decimal']) ||
-                hasType(l, const ['Quantity'])) &&
-            hasType(r, const ['Quantity']))) {
+                isQuantityValue(l)) &&
+            isQuantityValue(r))) {
       _wrongType(expr, op, r, false);
     }
   }
@@ -550,11 +550,11 @@ class FhirPathArithmetic {
     } else if ((hasType(l, const ['date']) ||
             _isDateTime(l) ||
             hasType(l, const ['dateTime', 'instant'])) &&
-        hasType(r, const ['Quantity'])) {
+        isQuantityValue(r)) {
       if (isNormalSizeDecimal(makeQuantity(r)?.value)) {
         result.add(utilities.dateAdd(l, r, false, expr));
       }
-    } else if (hasType(l, const ['time']) && hasType(r, const ['Quantity'])) {
+    } else if (hasType(l, const ['time']) && isQuantityValue(r)) {
       final t = timeAdd(l, makeQuantity(r)!, false, expr);
       if (t != null) result.add(t);
     } else {
@@ -571,7 +571,7 @@ class FhirPathArithmetic {
   ) {
     if (left.isEmpty || right.isEmpty) return [];
     _checkSingle(left, expr, '-', true);
-    if (!left.first.isPrimitive && !hasType(left.first, const ['Quantity'])) {
+    if (!left.first.isPrimitive && !isQuantityValue(left.first)) {
       _wrongType(expr, '-', left.first, true);
     }
     _checkSingle(right, expr, '-', false);
@@ -602,11 +602,11 @@ class FhirPathArithmetic {
     } else if ((hasType(l, const ['date']) ||
             _isDateTime(l) ||
             hasType(l, const ['dateTime', 'instant'])) &&
-        hasType(r, const ['Quantity'])) {
+        isQuantityValue(r)) {
       if (isNormalSizeDecimal(makeQuantity(r)?.value)) {
         result.add(utilities.dateAdd(l, r, true, expr));
       }
-    } else if (hasType(l, const ['time']) && hasType(r, const ['Quantity'])) {
+    } else if (hasType(l, const ['time']) && isQuantityValue(r)) {
       final t = timeAdd(l, makeQuantity(r)!, true, expr);
       if (t != null) result.add(t);
     } else {

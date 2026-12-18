@@ -1,3 +1,25 @@
+## 0.15.24
+
+Three FHIRPath 3.0.0 rules the engine did not follow.
+
+- **A conversion on several items is an error.** `('1' | '2').toInteger()`
+  gave empty and `('1' | '2').convertsToInteger()` gave false; every
+  `to...()` and `convertsTo...()` function now ends with an error, as the
+  Conversion section says (`toString()` already did). Firely SDK 5.13.4
+  does the same.
+- **`sum()` adds Quantities**, as the spec's example
+  `( 1.0 'mg' | ... | 5.0 'mg' ).sum() // 15.0 'mg'` shows; it threw.
+  Units convert as they do for `+`: `(1 'g' | 500 'mg').sum()` is
+  `1500 'mg'`, as in fhirpath.js 6.0.0. FHIR's Quantity kinds (Age,
+  Duration, Distance, Count, SimpleQuantity, MoneyQuantity) count as
+  Quantities, so two Ages sum, and `+` and `-` now take them on either
+  side (they refused them), including a date plus or minus a Duration. A Quantity with no value makes the total empty. A
+  Quantity mixed with a number is still an error.
+- **`log()` of a zero or negative number, or to a zero or negative base, is
+  an error**, as the spec says; `16.log(0)` gave `-0.0` and the others gave
+  empty. Firely SDK 5.13.4 raises an error for each. Base 1, which the spec
+  does not cover, still gives empty.
+
 ## 0.15.23
 
 The 0.15.22 rule for a FHIR primitive with extensions but no value, carried
