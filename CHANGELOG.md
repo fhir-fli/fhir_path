@@ -1,3 +1,44 @@
+## 0.15.21
+
+`matchesFull()` follows the released FHIRPath 3.0.0 (hl7.org/fhirpath/STU3,
+matchesFull). Not Java's: validator_cli 7.0.10 does the last four the old
+way.
+
+- **The whole value must match.** It checked only the start, so
+  `'N8000123123'.matchesFull('N[0-9]{8}')` was true (the page's own example
+  says false) and `'bad id!'` passed FHIR's id pattern. The pattern is now
+  tested with `^` and `$` around it, as the page defines it.
+- **The optional flags parameter**: `i` (ignore case) and `m` (`^` and `$`
+  also match at line breaks). Because `^` and `$` surround the pattern,
+  with `m` one whole line is a complete match:
+  `'first line\nsecond line'.matchesFull('second line', 'm')` is true. Any
+  other flag is an error.
+- **An empty input or an empty regex gives empty**; both were false.
+- **Several input items, or an input that is not a string, are an
+  error** (String Manipulation: "If there is more than one item, or an item
+  that is not a String, the evaluation of the expression will end and
+  signal an error"). Both were false or matched as text:
+  `123.matchesFull('1.3')` was true.
+- **A string primitive with extensions but no value gives empty**: it has
+  no String to match (FHIR R5 fhirpath.html, getValue() and hasValue()). It
+  was false. A non-string one, such as a valueless `active`, is still an
+  error.
+- **xhtml counts as a String**, as in Java's list and the core xhtml
+  definition (its value is `System.String`). So `Narrative.div` works with
+  matchesFull and with the other string functions that check the type
+  (`length()`, `substring()`, `indexOf()`, `contains()`, `startsWith()`,
+  `endsWith()`, `upper()`, `lower()`, `replace()`, `replaceMatches()`,
+  `toChars()`), with `+` and `&`, and with `<` `>` `<=` `>=`; these were
+  empty or an error. Java gives the same results.
+- **An invalid pattern is a FHIRPath error**, not a raw Dart
+  `FormatException`. A pattern that is invalid on its own, such as
+  `'a)|(b'`, stays invalid inside the markers.
+- **An empty input gives empty before the flags are read**, as HL7's
+  fhirpath.js does; the spec orders neither rule.
+- **The empty string is matched like any other value**:
+  `''.matchesFull('.*')` is true (was false). An empty regex (`{}`) gives
+  empty; the empty string as a regex (`''`) matches only `''`.
+
 ## 0.15.20
 
 Fixes to match the released FHIRPath 3.0.0 (hl7.org/fhirpath/STU3). The

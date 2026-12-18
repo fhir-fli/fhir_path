@@ -1465,34 +1465,124 @@ class FhirPathFunctions {
     return result;
   }
 
+  /// matchesFull(regex : String, [flags : String]) : Boolean. FHIRPath 3.0.0
+  /// (hl7.org/fhirpath/STU3/en, matchesFull): true "when the value
+  /// completely matches the given regular expression (implying that the
+  /// start/end of line markers ^, $ are always surrounding the regex
+  /// expression provided)", in 'single line' mode; an empty input or regex
+  /// gives empty; several items, or a flag other than `i` or `m`, are an
+  /// error. String Manipulation: "If there is more than one item, or an item
+  /// that is not a String, the evaluation of the expression will end and
+  /// signal an error". The spec orders none of these; an empty input is
+  /// checked before the flags, as HL7's fhirpath.js does.
   Future<List<FhirNode>> funcMatchesFull(
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final result = <FhirNode>[];
-    final sw = utilities.convertListToString(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[0],
-        true,
-      ),
-    );
-
-    if (focus.length == 1 && sw.isNotEmpty) {
-      final st = utilities.convertToString(focus.first);
-      if (st.isEmpty) {
-        result.add(fpContext.factory.boolean(false));
-      } else {
-        final regExp = _characterRegExp(sw, dotAll: true);
-        final fullMatch = regExp.matchAsPrefix(st) != null;
-        result.add(fpContext.factory.boolean(fullMatch));
-      }
-    } else {
-      result.add(fpContext.factory.boolean(false));
+    if (focus.length > 1) {
+      throw fpContext.makeException(
+        exp,
+        'FHIRPATH_NO_COLLECTION',
+        ['matchesFull', focus.length],
+      );
     }
-    return result;
+    final regexB = await engine.execute(
+      execContext,
+      _this(execContext),
+      exp.parameters[0],
+      true,
+    );
+    if (focus.isEmpty || regexB.isEmpty) {
+      return <FhirNode>[];
+    }
+    if (!focus.first.hasType(fpContext.FHIR_TYPES_STRING) &&
+        !fpContext.doImplicitStringConversion) {
+      throw fpContext.makeException(exp, 'FHIRPATH_WRONG_PARAM_TYPE', [
+        'matchesFull',
+        '(focus)',
+        focus.first.fhirType,
+        'String',
+      ]);
+    }
+    // A FHIR primitive with extensions and no value has no System.String
+    // to match: FHIR R5 fhirpath.html 2.1.9.1.5, getValue() returns "the
+    // underlying system value for the FHIR primitive ... Otherwise the
+    // return value is empty", and hasValue() is false "as opposed to not
+    // having a value and just having extensions".
+    if (focus.first.isPrimitive && focus.first.primitiveValue == null) {
+      return <FhirNode>[];
+    }
+    final flags = exp.parameters.length > 1
+        ? _regexFlags(
+            'matchesFull',
+            exp,
+            await engine.execute(
+              execContext,
+              _this(execContext),
+              exp.parameters[1],
+              true,
+            ),
+          )
+        : (caseSensitive: true, multiLine: false);
+    final regex = utilities.convertListToString(regexB);
+    final RegExp whole;
+    try {
+      // The pattern is compiled on its own first, so one that is not valid
+      // alone (an unbalanced ')') cannot become valid inside the markers.
+      _characterRegExp(regex, dotAll: true);
+      whole = _characterRegExp(
+        '^(?:$regex)\$',
+        dotAll: true,
+        caseSensitive: flags.caseSensitive,
+        multiLine: flags.multiLine,
+      );
+    } on FormatException catch (e) {
+      throw PathEngineException(
+        "matchesFull: '$regex' is not a valid regular expression: "
+        '${e.message}',
+        location: exp.start,
+        expression: exp.toString(),
+        cause: e,
+      );
+    }
+    return [
+      fpContext.factory.boolean(
+        whole.hasMatch(utilities.convertToString(focus.first)),
+      ),
+    ];
+  }
+
+  /// The flags parameter of matchesFull (matches and replaceMatches do not
+  /// take one yet).
+  ({bool caseSensitive, bool multiLine}) _regexFlags(
+    String function,
+    ExpressionNode exp,
+    List<FhirNode> flagsB,
+  ) {
+    if (flagsB.length > 1) {
+      throw fpContext.makeException(exp, 'FHIRPATH_WRONG_PARAM_TYPE', [
+        function,
+        '2',
+        'Multiple Values',
+        'String',
+      ]);
+    }
+    final flags = utilities.convertListToString(flagsB);
+    for (final c in flags.split('')) {
+      if (c != 'i' && c != 'm') {
+        throw PathEngineException(
+          "$function: the flags parameter '$flags' contains '$c'; "
+          "only 'i' and 'm' are defined",
+          location: exp.start,
+          expression: exp.toString(),
+        );
+      }
+    }
+    return (
+      caseSensitive: !flags.contains('i'),
+      multiLine: flags.contains('m')
+    );
   }
 
   Future<List<FhirNode>> funcReplaceMatches(
@@ -2210,11 +2300,27 @@ class FhirPathFunctions {
   /// Java and PCRE use (`\@`, `\'`, a lone `]`, `[\d\w-.]`), so
   /// [_unicodePattern] rewrites those to their literal meaning first. Only
   /// a pattern still refused after that keeps Dart's default mode.
-  static RegExp _characterRegExp(String source, {bool dotAll = false}) {
+  static RegExp _characterRegExp(
+    String source, {
+    bool dotAll = false,
+    bool caseSensitive = true,
+    bool multiLine = false,
+  }) {
     try {
-      return RegExp(_unicodePattern(source), dotAll: dotAll, unicode: true);
+      return RegExp(
+        _unicodePattern(source),
+        dotAll: dotAll,
+        caseSensitive: caseSensitive,
+        multiLine: multiLine,
+        unicode: true,
+      );
     } on FormatException {
-      return RegExp(source, dotAll: dotAll);
+      return RegExp(
+        source,
+        dotAll: dotAll,
+        caseSensitive: caseSensitive,
+        multiLine: multiLine,
+      );
     }
   }
 

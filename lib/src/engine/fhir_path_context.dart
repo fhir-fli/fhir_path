@@ -65,6 +65,11 @@ class FhirPathContext {
     'base64Binary',
     'canonical',
     'url',
+    // Java's FHIR_TYPES_STRING has xhtml too (FHIRPathEngine line 3277),
+    // and the core xhtml definition types its value
+    // http://hl7.org/fhirpath/System.String (StructureDefinition-xhtml,
+    // hl7.fhir.r4b.core 4.3.0 and hl7.fhir.r5.core 5.0.0).
+    'xhtml',
   ];
 
   /// Initialize type information from the worker's neutral type queries.
