@@ -54,6 +54,44 @@ class FhirPathFunctions {
     FpFunction.Join,
   };
 
+  /// The functions that read a single input's value: FHIRPath 3.0.0 Math,
+  /// Conversion (to...) and precision/lowBoundary/highBoundary.
+  static const Set<FpFunction> _valueFunctions = {
+    FpFunction.Abs,
+    FpFunction.Ceiling,
+    FpFunction.Exp,
+    FpFunction.Floor,
+    FpFunction.Ln,
+    FpFunction.Log,
+    FpFunction.Power,
+    FpFunction.Round,
+    FpFunction.Sqrt,
+    FpFunction.Truncate,
+    FpFunction.LowBoundary,
+    FpFunction.HighBoundary,
+    FpFunction.Precision,
+    FpFunction.ToBoolean,
+    FpFunction.ToInteger,
+    FpFunction.ToDecimal,
+    FpFunction.ToString,
+    FpFunction.ToQuantity,
+    FpFunction.ToDateTime,
+    FpFunction.ToDate,
+    FpFunction.ToTime,
+  };
+
+  /// FHIRPath 3.0.0 Conversion: the convertsTo... functions.
+  static const Set<FpFunction> _convertsToFunctions = {
+    FpFunction.ConvertsToBoolean,
+    FpFunction.ConvertsToInteger,
+    FpFunction.ConvertsToDecimal,
+    FpFunction.ConvertsToString,
+    FpFunction.ConvertsToQuantity,
+    FpFunction.ConvertsToDateTime,
+    FpFunction.ConvertsToDate,
+    FpFunction.ConvertsToTime,
+  };
+
   /// FUNCTIONS
   /// ***************************************
   ///
@@ -62,13 +100,36 @@ class FhirPathFunctions {
     List<FhirNode> input,
     ExpressionNode exp,
   ) async {
-    // A string function reads its input's value; a FHIR primitive with no
-    // value (extensions only) has none, so it is an empty input (see
-    // FhirPathUtilities.hasNoValue), and FHIRPath 3.0.0 String
-    // Manipulation gives each function's result for that.
-    final focus = _stringFunctions.contains(exp.function)
+    // A string, math, conversion or boundary function reads its input's
+    // value; a FHIR primitive with no value (extensions only) has none, so
+    // it is an empty input (see FhirPathUtilities.hasNoValue). FHIRPath
+    // 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18) gives each of
+    // these an empty result for an empty input; most say, verbatim, "If
+    // the input collection is empty, the result is empty."
+    // (power(): "If the input is empty, or exponent is empty, the result
+    // is empty."). This follows fhirpath.js 6.0.0, fhirpathpy 3.0.3 and
+    // Firely SDK 5.13.4 (each run 2026-12-18: empty, where the function
+    // exists and does not crash); the Singleton Evaluation rule read alone
+    // would signal an error.
+    final focus = _stringFunctions.contains(exp.function) ||
+            _valueFunctions.contains(exp.function)
         ? utilities.valued(input)
         : input;
+    if (_convertsToFunctions.contains(exp.function)) {
+      // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+      // Conversion, each convertsTo..., verbatim: "If the input
+      // collection is empty, the result is empty." A value-less primitive
+      // is not covered by any spec sentence; false here is engine
+      // consensus, not a spec rule:
+      // Firely SDK 5.13.4, fhirpath.js 6.0.0 and fhirpathpy 3.0.3 give
+      // false, HL7 Java (core 7.0.10) gives true (run 2026-12-18).
+      if (input.isEmpty) {
+        return const [];
+      }
+      if (input.length == 1 && utilities.hasNoValue(input.first)) {
+        return [fpContext.factory.boolean(false)];
+      }
+    }
     switch (exp.function) {
       case FpFunction.Empty:
         return funcEmpty(execContext, focus, exp);
@@ -2465,12 +2526,21 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters.first,
-      true,
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+    // verbatim: "If a single-input operator or function is passed an
+    // empty collection as an argument, the result is an empty
+    // collection". A value-less primitive is an empty one.
+    final nl = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters.first,
+        true,
+      ),
     );
+    if (nl.isEmpty) {
+      return [];
+    }
     final param = nl.first.primitiveValue;
 
     if (focus.length == 1) {
@@ -2534,12 +2604,21 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters.first,
-      true,
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+    // verbatim: "If a single-input operator or function is passed an
+    // empty collection as an argument, the result is an empty
+    // collection". A value-less primitive is an empty one.
+    final nl = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters.first,
+        true,
+      ),
     );
+    if (nl.isEmpty) {
+      return [];
+    }
     final param = nl.first.primitiveValue;
 
     if (focus.length == 1) {
@@ -2607,12 +2686,21 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters.first,
-      true,
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+    // verbatim: "If a single-input operator or function is passed an
+    // empty collection as an argument, the result is an empty
+    // collection". A value-less primitive is an empty one.
+    final nl = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters.first,
+        true,
+      ),
     );
+    if (nl.isEmpty) {
+      return [];
+    }
     final param = nl.first.primitiveValue;
 
     if (focus.length == 1) {
@@ -2639,12 +2727,21 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters.first,
-      true,
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+    // verbatim: "If a single-input operator or function is passed an
+    // empty collection as an argument, the result is an empty
+    // collection". A value-less primitive is an empty one.
+    final nl = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters.first,
+        true,
+      ),
     );
+    if (nl.isEmpty) {
+      return [];
+    }
     final param = nl.first.primitiveValue;
 
     if (focus.length == 1) {
@@ -2687,12 +2784,21 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final nl = await engine.execute(
-      execContext,
-      _this(execContext),
-      exp.parameters.first,
-      true,
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+    // verbatim: "If a single-input operator or function is passed an
+    // empty collection as an argument, the result is an empty
+    // collection". A value-less primitive is an empty one.
+    final nl = utilities.valued(
+      await engine.execute(
+        execContext,
+        _this(execContext),
+        exp.parameters.first,
+        true,
+      ),
     );
+    if (nl.isEmpty) {
+      return [];
+    }
     final param = nl.first.primitiveValue;
 
     if (focus.length == 1) {
@@ -3450,8 +3556,16 @@ class FhirPathFunctions {
       int? precision = 0;
 
       if (expr.parameters.isNotEmpty) {
-        final n1 =
-            await engine.execute(execContext, focus, expr.parameters[0], true);
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+        // verbatim: "If a single-input operator or function is passed an
+        // empty collection as an argument, the result is an empty
+        // collection". A value-less primitive is an empty one.
+        final n1 = utilities.valued(
+          await engine.execute(execContext, focus, expr.parameters[0], true),
+        );
+        if (n1.isEmpty) {
+          return [];
+        }
         if (n1.length != 1) {
           throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
             'round',
@@ -3766,8 +3880,15 @@ class FhirPathFunctions {
   ) {
     FhirNode? sum;
 
+    // Every item is type-checked first. Then a total that includes an item
+    // with no value is unknown: empty, as in fhirpath.js 6.0.0 and
+    // fhirpathpy 3.0.3 (run 2026-12-18).
+    final unknown = focus.any(utilities.hasNoValue);
     for (final item in focus) {
       if (utilities.isNumericNode(item)) {
+        if (unknown) {
+          continue;
+        }
         if (sum == null) {
           sum = item;
         } else {
@@ -3787,7 +3908,7 @@ class FhirPathFunctions {
       }
     }
 
-    return sum == null ? [] : [sum];
+    return unknown || sum == null ? [] : [sum];
   }
 
   List<FhirNode> funcExp(
@@ -3958,10 +4079,35 @@ class FhirPathFunctions {
       );
     }
 
+    // The input type is checked before the argument, so an empty
+    // argument does not hide a wrong input (round() does the same).
+    if (!focus.first.hasType(const [
+      'decimal',
+      'integer',
+      'date',
+      'dateTime',
+      'time',
+      'Quantity',
+    ])) {
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_WRONG_PARAM_TYPE',
+        ['lowBoundary', '(focus)', focus.first.fhirType, 'decimal or date'],
+      );
+    }
+
     int? precision;
     if (expr.parameters.isNotEmpty) {
-      final n1 =
-          await engine.execute(execContext, focus, expr.parameters[0], true);
+      // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+      // verbatim: "If a single-input operator or function is passed an
+      // empty collection as an argument, the result is an empty
+      // collection". A value-less primitive is an empty one.
+      final n1 = utilities.valued(
+        await engine.execute(execContext, focus, expr.parameters[0], true),
+      );
+      if (n1.isEmpty) {
+        return [];
+      }
       if (n1.length != 1) {
         throw fpContext.makeException(
           expr,
@@ -4048,10 +4194,35 @@ class FhirPathFunctions {
       );
     }
 
+    // The input type is checked before the argument, so an empty
+    // argument does not hide a wrong input (round() does the same).
+    if (!focus.first.hasType(const [
+      'decimal',
+      'integer',
+      'date',
+      'dateTime',
+      'time',
+      'Quantity',
+    ])) {
+      throw fpContext.makeException(
+        expr,
+        'FHIRPATH_WRONG_PARAM_TYPE',
+        ['highBoundary', '(focus)', focus.first.fhirType, 'decimal or date'],
+      );
+    }
+
     int? precision;
     if (expr.parameters.isNotEmpty) {
-      final n1 =
-          await engine.execute(execContext, focus, expr.parameters[0], true);
+      // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+      // verbatim: "If a single-input operator or function is passed an
+      // empty collection as an argument, the result is an empty
+      // collection". A value-less primitive is an empty one.
+      final n1 = utilities.valued(
+        await engine.execute(execContext, focus, expr.parameters[0], true),
+      );
+      if (n1.isEmpty) {
+        return [];
+      }
       if (n1.length != 1) {
         throw fpContext.makeException(
           expr,
@@ -4122,12 +4293,17 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode expr,
   ) {
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), precision(), verbatim: "If the input collection is empty,
+    // the result is empty."
+    if (focus.isEmpty) {
+      return const [];
+    }
     if (focus.length != 1) {
       throw fpContext.makeExceptionPlural(
         focus.length,
         expr,
         'FHIRPATH_FOCUS',
-        ['highBoundary', focus.length],
+        ['precision', focus.length],
       );
     }
 
