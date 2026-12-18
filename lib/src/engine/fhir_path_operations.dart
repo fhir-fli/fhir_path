@@ -69,14 +69,33 @@ class FhirPathOperations {
         return opNotEquals(left, right, holder);
       case FpOperation.NotEquivalent:
         return opNotEquivalent(left, right, holder);
+      // A value-less primitive is an empty operand. FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+      // Comparison, verbatim: "If one or both of the arguments is an empty
+      // collection, a comparison operator will return an empty collection."
       case FpOperation.LessThan:
-        return opLessThan(left, right, holder);
+        return opLessThan(
+          utilities.valued(left),
+          utilities.valued(right),
+          holder,
+        );
       case FpOperation.Greater:
-        return opGreater(left, right, holder);
+        return opGreater(
+          utilities.valued(left),
+          utilities.valued(right),
+          holder,
+        );
       case FpOperation.LessOrEqual:
-        return opLessOrEqual(left, right, holder);
+        return opLessOrEqual(
+          utilities.valued(left),
+          utilities.valued(right),
+          holder,
+        );
       case FpOperation.GreaterOrEqual:
-        return opGreaterOrEqual(left, right, holder);
+        return opGreaterOrEqual(
+          utilities.valued(left),
+          utilities.valued(right),
+          holder,
+        );
       case FpOperation.Union:
         return opUnion(left, right, holder);
       case FpOperation.In:

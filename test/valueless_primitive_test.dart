@@ -207,4 +207,138 @@ void main() {
       });
     }
   });
+
+  const m = 'Patient.multipleBirth';
+  const d = 'Patient.birthDate';
+  const a = 'Patient.active';
+
+  // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), each of
+  // these functions, verbatim: "If the input collection is empty, the
+  // result is empty." fhirpath.js 6.0.0, fhirpathpy 3.0.3 and Firely SDK
+  // 5.13.4 give empty here (run 2026-12-18).
+  group('a math, conversion or boundary function on it gives empty', () {
+    for (final expression in const [
+      '$m.abs()',
+      '$m.ceiling()',
+      '$m.exp()',
+      '$m.floor()',
+      '$m.ln()',
+      '$m.log(10)',
+      '$m.power(2)',
+      '$m.round()',
+      '$m.sqrt()',
+      '$m.truncate()',
+      '$m.lowBoundary()',
+      '$m.highBoundary()',
+      '$m.precision()',
+      '$d.lowBoundary()',
+      '$d.highBoundary()',
+      '$d.precision()',
+      '$m.toString()',
+      '$a.toString()',
+      '$d.toString()',
+      '$f.toString()',
+      '$m.toInteger()',
+      '$m.toDecimal()',
+      '$m.toQuantity()',
+      '$a.toBoolean()',
+      '$d.toDate()',
+      '$d.toDateTime()',
+      '$d.toTime()',
+      // A total with an unknown item is unknown (fhirpath.js, fhirpathpy).
+      '$m.sum()',
+      '($m | 3).sum()',
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), <String?>[]);
+      });
+    }
+  });
+
+  // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+  // Comparison, verbatim: "If one or both of the arguments is an empty
+  // collection, a comparison operator will return an empty collection."
+  group('a comparison with it gives empty', () {
+    for (final expression in const [
+      '$m < 3',
+      '$m > 3',
+      '$m <= 3',
+      '$m >= 3',
+      '3 < $m',
+      '$d < @2020',
+      "$f > 'a'",
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), <String?>[]);
+      });
+    }
+  });
+
+  // It converts to nothing: false, as in Firely SDK 5.13.4, fhirpath.js
+  // 6.0.0 and fhirpathpy 3.0.3 (run 2026-12-18).
+  group('convertsTo... on it is false', () {
+    for (final expression in const [
+      '$m.convertsToInteger()',
+      '$m.convertsToDecimal()',
+      '$m.convertsToString()',
+      '$m.convertsToQuantity()',
+      '$a.convertsToBoolean()',
+      '$d.convertsToDate()',
+      '$d.convertsToDateTime()',
+      '$d.convertsToTime()',
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), ['false']);
+      });
+    }
+  });
+
+  // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), each
+  // convertsTo... and precision(), verbatim: "If the input collection is
+  // empty, the result is empty."
+  group('on a missing element', () {
+    for (final expression in const [
+      'Patient.gender.convertsToInteger()',
+      'Patient.gender.convertsToDecimal()',
+      'Patient.gender.convertsToString()',
+      'Patient.gender.convertsToQuantity()',
+      'Patient.gender.convertsToBoolean()',
+      'Patient.gender.convertsToDate()',
+      'Patient.gender.convertsToDateTime()',
+      'Patient.gender.convertsToTime()',
+      'Patient.deceased.precision()',
+    ]) {
+      test('$expression is empty', () async {
+        expect(await run(expression), <String?>[]);
+      });
+    }
+  });
+
+  // Unchanged. Equality treats it as a value that is not 3 (HL7 Java,
+  // Firely, fhirpath.js, fhirpathpy all agree, run 2026-12-18). Boolean
+  // logic reads it by FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read
+  // 2026-12-18), Singleton Evaluation of Collections, verbatim: "ELSE IF
+  // the collection contains a single node AND the expected input type is
+  // Boolean THEN The collection evaluates to true" (Firely agrees).
+  group('kept as before', () {
+    for (final (expression, expected) in const [
+      ('$m = 3', ['false']),
+      ('$m != 3', ['true']),
+      ('$m ~ 3', ['false']),
+      ('$a.not()', ['false']),
+      ('$a and true', ['true']),
+      ('$a or false', ['true']),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), expected);
+      });
+    }
+  });
+
+  test('two items, one with no value, are still two for toString()', () {
+    expect(
+      () => run('Patient.name.take(2).family.toString()'),
+      throwsA(isA<PathEngineException>()),
+    );
+  });
 }

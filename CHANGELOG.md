@@ -1,3 +1,28 @@
+## 0.15.23
+
+The 0.15.22 rule for a FHIR primitive with extensions but no value, carried
+to the functions and operators it had not reached. Each choice was checked
+against HL7's Java engine (core 7.0.10, and the 6.0.22 copy the Android
+FHIR SDK uses), Firely SDK 5.13.4, fhirpath.js 6.0.0 and fhirpathpy 3.0.3,
+run side by side on 2026-12-18.
+
+- **Math, conversion and boundary functions on it give empty.** `abs()`,
+  `round()`, `truncate()`, `precision()`, `lowBoundary()` and
+  `highBoundary()` threw (a value-less date's `lowBoundary()` crashed with
+  a RangeError, its `precision()` said 0); `toString()` gave `''`;
+  `toQuantity()` and `toBoolean()` gave an item with no value.
+- **`sum()` gives empty when any item has no value** (it gave a number with
+  no value, or crashed with a null-check error), as fhirpath.js and
+  fhirpathpy do.
+- **`<`, `>`, `<=` and `>=` with it give empty**; they gave false.
+- **`convertsTo...()` on it is false**; it was true for most types.
+- **On a missing element, `convertsTo...()` and `precision()` give empty**,
+  as FHIRPath 3.0.0 says; `convertsTo...()` gave false and `precision()`
+  threw. `precision()`'s error for several items now names `precision`.
+- **Unchanged:** `=`, `!=` and `~` (every engine above agrees: `= 3` is
+  false, `!= 3` true), and `and`, `or`, `not`, which read it as true by
+  FHIRPath 3.0.0 Singleton Evaluation, as Firely does.
+
 ## 0.15.22
 
 One rule for a FHIR primitive that has extensions but no value (JSON
