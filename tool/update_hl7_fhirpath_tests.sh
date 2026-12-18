@@ -10,7 +10,8 @@ set -euo pipefail
 ref="${1:-master}"
 validator="${2:-7.0.10}"
 dest="test/hl7_fhirpath_tests/fhir-test-cases"
-work="$(mktemp -d "${TMPDIR:-.}/fhirpath-tests.XXXXXX")"
+# Absolute: the conversion below runs from inside $dest.
+work="$(cd "$(mktemp -d "${TMPDIR:-.}/fhirpath-tests.XXXXXX")" && pwd)"
 trap 'rm -rf "$work"' EXIT
 git clone -q --filter=blob:none --no-checkout \
   https://github.com/FHIR/fhir-test-cases "$work/repo"
