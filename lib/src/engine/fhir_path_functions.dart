@@ -2717,12 +2717,28 @@ class FhirPathFunctions {
   /// collection of strings and joins them into a single string, optionally
   /// using the given separator. If the input is empty, the result is empty.
   /// If no separator is specified, the strings are directly concatenated."
+  /// An item that is not a string is an error, as in fhirpath.js ("Join
+  /// requires a collection of strings").
   Future<List<FhirNode>> funcJoin(
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    if (focus.isEmpty) return <FhirNode>[];
+    for (final item in focus) {
+      if (!item.hasType(fpContext.FHIR_TYPES_STRING) &&
+          !fpContext.doImplicitStringConversion) {
+        throw fpContext.makeException(exp, 'FHIRPATH_WRONG_PARAM_TYPE', [
+          'join',
+          '(focus)',
+          item.fhirType,
+          'String',
+        ]);
+      }
+    }
+    // An item with no value adds nothing; HL7's fhirpath.js (joinFn) skips
+    // it too. The spec says nothing on such items.
+    final strings = [...focus.where((n) => !utilities.hasNoValue(n))];
+    if (strings.isEmpty) return <FhirNode>[];
     final separator = exp.parameters.isEmpty
         ? ''
         : utilities.convertListToString(
@@ -2733,7 +2749,7 @@ class FhirPathFunctions {
               true,
             ),
           );
-    final joined = focus.map((item) => item.primitiveValue).join(separator);
+    final joined = strings.map((item) => item.primitiveValue).join(separator);
     return [fpContext.factory.string(joined, disallowExtensions: false)];
   }
 

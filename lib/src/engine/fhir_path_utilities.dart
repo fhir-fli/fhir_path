@@ -229,9 +229,11 @@ class FhirPathUtilities {
   bool hasNoValue(FhirNode node) =>
       node.isPrimitive && node.primitiveValue == null;
 
-  /// [nodes] without the items [hasNoValue] finds.
+  /// [nodes] as an input or operand that must be one item: empty when it
+  /// is one item with no value ([hasNoValue]). A collection of several is
+  /// left as it is, so the caller's more-than-one-item error still fires.
   List<FhirNode> valued(List<FhirNode> nodes) =>
-      nodes.any(hasNoValue) ? [...nodes.where((n) => !hasNoValue(n))] : nodes;
+      nodes.length == 1 && hasNoValue(nodes.first) ? const [] : nodes;
 
   /// Whether [node] has any populated child — verbatim port of
   /// `FhirBase.hasValues`, expressed over the node contract.

@@ -14,7 +14,7 @@
 // collection if one or both of the operands are empty"; & (String
 // concatenation): "an empty operand is taken to be the empty string".
 //
-// The element itself is still there: exists() is true and hasValue() false.
+// The element itself is still there: exists() is true.
 
 import 'package:fhir_path/fhir_path.dart';
 import 'package:fhir_r4/fhir_r4.dart';
@@ -54,9 +54,9 @@ void main() {
 
   const f = 'Patient.name[0].family';
 
-  test('the element is there and has no value', () async {
+  test('the element is there', () async {
     expect(await run('$f.exists()'), ['true']);
-    expect(await run('$f.hasValue()'), ['false']);
+    expect(await run('$f.count()'), ['1']);
   });
 
   group('a string function on it gives empty', () {
@@ -90,6 +90,9 @@ void main() {
     }
   });
 
+  // FHIRPath 3.0.0 (Functions, empty collections), verbatim: "If a
+  // single-input operator or function is passed an empty collection as an
+  // argument, the result is an empty collection".
   group('as an argument it is empty', () {
     for (final expression in const [
       "'abc'.indexOf($f)",
@@ -108,6 +111,19 @@ void main() {
         expect(await run(expression), <String?>[]);
       });
     }
+
+    // Where a section says otherwise, that wins.
+    for (final (expression, expected) in const [
+      // substring: "If an empty length is provided, the behavior is the
+      // same as if length had not been provided."
+      ("'abcdef'.substring(2, Patient.multipleBirth)", ['cdef']),
+      // matchesFull: the flags parameter is optional; empty sets none.
+      ("'abc'.matchesFull('abc', $f)", ['true']),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), expected);
+      });
+    }
   });
 
   group('a math operator with it gives empty', () {
@@ -122,9 +138,29 @@ void main() {
       'Patient.multipleBirth div 2',
       'Patient.multipleBirth mod 2',
       "Patient.birthDate + 1 'day'",
+      // A sign. Unary operators: "If the input collection is empty, the
+      // result is empty ({ }).".
+      '-Patient.multipleBirth',
     ]) {
       test(expression, () async {
         expect(await run(expression), <String?>[]);
+      });
+    }
+  });
+
+  // With another item it is still an item: more than one is an error
+  // (FHIRPath 3.0.0 Math, "If there is more than one item ... the
+  // evaluation of the expression will end and signal an error"; String
+  // Manipulation says the same).
+  group('two items, one with no value, are still two', () {
+    for (final expression in const [
+      "Patient.name.take(2).family + 'x'",
+      "'x' + Patient.name.take(2).family",
+      "Patient.name.take(2).family & 'x'",
+      "Patient.name.take(2).family.matchesFull('b')",
+    ]) {
+      test('$expression is an error', () async {
+        expect(() => run(expression), throwsA(isA<PathEngineException>()));
       });
     }
   });
@@ -149,9 +185,21 @@ void main() {
       ("{}.join(',')", <String>[]),
       // An item with no value adds nothing.
       ("Patient.name.family.join(',')", ['b,c']),
+      ("Patient.name.take(1).family.join(',')", <String>[]),
+      ('Patient.name.take(1).family.join()', <String>[]),
     ]) {
       test(expression, () async {
         expect(await run(expression), expected);
+      });
+    }
+
+    // "The join function takes a collection of strings."
+    for (final expression in const [
+      "(1 | 2).join(',')",
+      "Patient.name.join(',')",
+    ]) {
+      test('$expression is an error', () async {
+        expect(() => run(expression), throwsA(isA<PathEngineException>()));
       });
     }
   });
