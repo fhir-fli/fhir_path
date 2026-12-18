@@ -101,6 +101,13 @@ void main() {
       expect(await q("1 'd'", '1 day'), isFalse);
     });
 
+    test('a decimal keeps its text; integers and strings are kept', () {
+      expect(
+        decimalsAsText(r'{"a":"x\"1.5","b":9.5E+2,"c":-1,"d":1.0,"e":[2]}'),
+        r'{"a":"x\"1.5","b":"9.5E+2","c":-1,"d":"1.0","e":[2]}',
+      );
+    });
+
     test('an XML input is read from its converted JSON', () async {
       expect(
         await run(

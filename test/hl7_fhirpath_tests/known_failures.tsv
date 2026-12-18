@@ -18,17 +18,10 @@ testQuantityUnitComparison/testQuantityNoUnitEqual[1]	expected 1 items, got 0: [
 testQuantityUnitComparison/testQuantityNoUnitEquivalent[2]	item 0: expected true, got false
 testQuantityUnitComparison/testQuantityUnitTextEqual[3]	evaluate: Stack Overflow
 testLargeExponents/testLargeExponentQtyEqualSameUnit[2]	evaluate: Stack Overflow
-testLargeExponents/testLargeExponentQtyToString[7]	item 0: expected 1E+999999999 'kg', got Infinity 'kg'
-testLargeExponents/testLargeExponentQtyTimes[8]	evaluate: Null check operator used on a null value
-testLargeExponents/testLargeExponentQtyDivide[9]	evaluate: Null check operator used on a null value
-testLargeExponents/testLargeExponentQtyLowBoundary[10]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: Infinitx.50000000
-testLargeExponents/testLargeExponentQtyToStringElement[12]	item 0: expected 1E+999999999 'kg', got Infinity 'kg'
-testLargeExponents/testSmallExponentQtyToString[14]	item 0: expected 1E-999999999 'kg', got 0.0 'kg'
+testLargeExponents/testLargeExponentQtyLowBoundary[10]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 1E+999999998.50000000
 testLargeExponents/testLargeExponentDecRound[21]	expected 0 items, got 1: [decimal Infinity]
-testLargeExponents/testLargeExponentDecLowBoundary[22]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: Infinitx.50000000
-testLargeExponents/testLargeExponentDecHighBoundary[23]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: Infinity.50000000
-testLargeExponents/testSmallExponentDecPlus[28]	expected 0 items, got 1: [decimal 1.0]
-testLargeExponents/testLargeExponentDateAdd[29]	evaluate: PathEngineException: Message: Error in date arithmetic: the resulting year is out of range Location: (@char 13)
+testLargeExponents/testLargeExponentDecLowBoundary[22]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 1E+999999998.50000000
+testLargeExponents/testLargeExponentDecHighBoundary[23]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 1E+999999999.50000000
 testLargeExponents/testHugeRoundPrecision[30]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: 2000000000
 testLargeExponents/testNegativeRoundPrecision[31]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: -1
 testLargeExponents/testHugeQtyLowBoundaryPrecision[32]	expected 0 items, got 1: [Quantity 1.45000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000…
@@ -44,17 +37,17 @@ LowBoundary/LowBoundaryDecimalCarry2[24]	evaluate: Invalid argument(s): FhirDeci
 LowBoundary/LowBoundaryDecimalCarry3[25]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: -:; not type-checked
 LowBoundary/LowBoundaryDecimalBorrow1[26]	item 0: expected 9, got 09; not type-checked
 LowBoundary/LowBoundaryDecimalBorrow2[27]	item 0: expected 99.50, got 099.50; not type-checked
-LowBoundary/LowBoundaryDecimalExponent1[28]	item 0: expected 945, got 949
-LowBoundary/LowBoundaryDecimalExponent3[30]	item 0: expected -955, got -950
-LowBoundary/LowBoundaryDecimalExponent4[31]	item 0: expected 145.0, got 149.9
+LowBoundary/LowBoundaryDecimalExponent1[28]	item 0: expected 945, got 9
+LowBoundary/LowBoundaryDecimalExponent3[30]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: -:
+LowBoundary/LowBoundaryDecimalExponent4[31]	item 0: expected 145.0, got 1.5
 HighBoundary/HighBoundaryDecimalCarry1[19]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 9.:; not type-checked
 HighBoundary/HighBoundaryDecimalCarry2[20]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 0.:; not type-checked
 HighBoundary/HighBoundaryDecimalCarry3[21]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: 99.:; not type-checked
 HighBoundary/HighBoundaryDecimalCarry4[22]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: :; not type-checked
-HighBoundary/HighBoundaryDecimalExponent1[23]	item 0: expected 955, got 950
-HighBoundary/HighBoundaryDecimalExponent2[24]	item 0: expected 955.00000000, got 950.05000000
-HighBoundary/HighBoundaryDecimalExponent4[26]	item 0: expected -945, got -949
-HighBoundary/HighBoundaryDecimalExponent5[27]	item 0: expected 155.0, got 150.1
+HighBoundary/HighBoundaryDecimalExponent1[23]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got: :
+HighBoundary/HighBoundaryDecimalExponent2[24]	item 0: expected 955.00000000, got 9.5E+25000
+HighBoundary/HighBoundaryDecimalExponent4[26]	item 0: expected -945, got -9
+HighBoundary/HighBoundaryDecimalExponent5[27]	item 0: expected 155.0, got 1.6
 Comparable/Comparable1[1]	item 0: expected true, got false; not type-checked
 testInheritance/testFHIRPathAsFunction21[21]	no execution error; got [code official, code usual, code maiden]
 miscEngineTests/testContainedId[1]	item 0: type string, expected id

@@ -135,9 +135,41 @@ FhirBase loadInput(String file) => _inputs.putIfAbsent(file, () {
           ? '$suiteDir/converted/${file.replaceAll('.xml', '.json')}'
           : '$suiteDir/$file';
       return Resource.fromJson(
-        jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>,
+        jsonDecode(decimalsAsText(File(path).readAsStringSync()))
+            as Map<String, dynamic>,
       );
     });
+
+/// [json] with each number that has a fraction or an exponent written as
+/// a JSON string of the same text. HL7's runner reads a decimal into a
+/// Java BigDecimal, which keeps its text (9.5E+2 keeps two significant
+/// digits; 1E+999999999 stays finite). Dart's jsonDecode makes a double of
+/// it (950.0, Infinity), and FhirDecimal keeps a string's text exactly.
+/// Integers are left as numbers: they lose nothing.
+String decimalsAsText(String json) {
+  final out = StringBuffer();
+  var i = 0;
+  while (i < json.length) {
+    final c = json[i];
+    if (c == '"') {
+      // Copy the string, escapes included.
+      final start = i++;
+      while (json[i] != '"') {
+        i += json[i] == r'\' ? 2 : 1;
+      }
+      out.write(json.substring(start, ++i));
+    } else if (c == '-' || (c.codeUnitAt(0) ^ 0x30) <= 9) {
+      final m = RegExp(r'-?\d+(\.\d+)?([eE][+-]?\d+)?').matchAsPrefix(json, i)!;
+      final number = m[0]!;
+      out.write(m[1] != null || m[2] != null ? '"$number"' : number);
+      i = m.end;
+    } else {
+      out.write(c);
+      i++;
+    }
+  }
+  return out.toString();
+}
 
 /// The R4B StructureDefinitions the type check reads: every base type, as
 /// the package's own check() tests hold them (test/fixtures/check_types_r4b,
