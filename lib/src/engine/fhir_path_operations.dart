@@ -316,6 +316,12 @@ class FhirPathOperations {
           );
         }
       } else if (l.fhirType == 'Quantity' && r.fhirType == 'Quantity') {
+        // Calendar durations convert by FHIRPath 3.0.0's table first
+        // (FhirPathUtilities.calendarScaled).
+        final calendar = utilities.calendarScaled(l, r);
+        if (calendar != null) {
+          return opLessThan([calendar[0]], [calendar[1]], expr);
+        }
         var lUnit = l.getChildrenByName('code');
         if (lUnit.isEmpty) {
           lUnit = l.getChildrenByName('unit');
@@ -391,6 +397,12 @@ class FhirPathOperations {
           );
         }
       } else if (l.fhirType == 'Quantity' && r.fhirType == 'Quantity') {
+        // Calendar durations convert by FHIRPath 3.0.0's table first
+        // (FhirPathUtilities.calendarScaled).
+        final calendar = utilities.calendarScaled(l, r);
+        if (calendar != null) {
+          return opGreater([calendar[0]], [calendar[1]], expr);
+        }
         var lUnit = l.getChildrenByName('code');
         if (lUnit.isEmpty) {
           lUnit = l.getChildrenByName('unit');
@@ -468,6 +480,12 @@ class FhirPathOperations {
           );
         }
       } else if (l.fhirType == 'Quantity' && r.fhirType == 'Quantity') {
+        // Calendar durations convert by FHIRPath 3.0.0's table first
+        // (FhirPathUtilities.calendarScaled).
+        final calendar = utilities.calendarScaled(l, r);
+        if (calendar != null) {
+          return opLessOrEqual([calendar[0]], [calendar[1]], expr);
+        }
         var lUnit = l.getChildrenByName('code');
         if (lUnit.isEmpty) {
           lUnit = l.getChildrenByName('unit');
@@ -545,6 +563,12 @@ class FhirPathOperations {
           );
         }
       } else if (l.fhirType == 'Quantity' && r.fhirType == 'Quantity') {
+        // Calendar durations convert by FHIRPath 3.0.0's table first
+        // (FhirPathUtilities.calendarScaled).
+        final calendar = utilities.calendarScaled(l, r);
+        if (calendar != null) {
+          return opGreaterOrEqual([calendar[0]], [calendar[1]], expr);
+        }
         var lUnit = l.getChildrenByName('code');
         if (lUnit.isEmpty) {
           lUnit = l.getChildrenByName('unit');

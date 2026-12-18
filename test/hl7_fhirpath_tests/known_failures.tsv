@@ -12,12 +12,9 @@ testEquality/testEqualityNegativeZero4[44]	item 0: expected false, got true
 testComplexEquality/testComplexEquality21[21]	item 0: expected false, got true
 testComplexEquality/testComplexEquality45[45]	item 0: expected true, got false
 testLessThan/testLessThan30[30]	expected 0 items, got 1: [boolean false]
-testLessThan/testLessThan32[32]	expected 1 items, got 0: []
 testLessThan/testLessThan33[33]	expected 0 items, got 1: [boolean true]
 testQuantityUnitComparison/testQuantityNoUnitEqual[1]	expected 1 items, got 0: []
 testQuantityUnitComparison/testQuantityNoUnitEquivalent[2]	item 0: expected true, got false
-testQuantityUnitComparison/testQuantityUnitTextEqual[3]	evaluate: Stack Overflow
-testLargeExponents/testLargeExponentQtyEqualSameUnit[2]	evaluate: Stack Overflow
 testLargeExponents/testLargeExponentQtyToString[7]	item 0: expected 1E+999999999 'kg', got 1e999999999 'kg'
 testLargeExponents/testLargeExponentQtyLowBoundary[10]	expected 0 items, got 1: [Quantity 0.50000000999999999 'kg']
 testLargeExponents/testLargeExponentQtyToStringElement[12]	item 0: expected 1E+999999999 'kg', got 1e999999999 'kg'
@@ -30,7 +27,6 @@ testLargeExponents/testNegativeRoundPrecision[31]	evaluate: RangeError (fraction
 testLargeExponents/testHugeQtyLowBoundaryPrecision[32]	expected 0 items, got 1: [Quantity 1.45000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000…
 testLargeExponents/testNegativeQtyHighBoundaryPrecision[33]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got:
 testLessOrEqual/testLessOrEqual30[30]	expected 0 items, got 1: [boolean true]
-testGreatorOrEqual/testGreatorOrEqual28[28]	expected 1 items, got 0: []
 testGreatorOrEqual/testGreatorOrEqual29[29]	expected 0 items, got 1: [boolean true]
 testGreaterThan/testGreaterThan30[30]	expected 0 items, got 1: [boolean true]
 testConformsTo/testConformsTo1[1]	evaluate: PathEngineException: Message: FHIRPATH_HO_HOST_SERVICES Arguments: [0]: (String) conformsTo Location: (@char 1)
@@ -236,11 +232,7 @@ testResultTypes/testResultTypes66[65]	item 0: expected true, got false
 testResultTypes/testResultTypes68[67]	item 0: expected false, got true
 testQuantityArithmetic/testQuantityArithmetic8[8]	item 0: expected false, got true
 testQuantityArithmetic/testQuantityArithmetic9[9]	item 0: expected false, got true
-testQuantityArithmetic/testQuantityArithmetic29[29]	evaluate: Stack Overflow
-testQuantityArithmetic/testQuantityArithmetic30[30]	evaluate: Stack Overflow
-testQuantityArithmetic/testQuantityArithmetic31[31]	evaluate: Stack Overflow
-testQuantityArithmetic/testQuantityArithmetic32[32]	evaluate: Stack Overflow
-testQuantityArithmetic/testQuantityArithmetic43[43]	evaluate: Stack Overflow
+testQuantityArithmetic/testQuantityArithmetic30[30]	expected 1 items, got 0: []
 testQuantityArithmetic/testQuantityArithmetic93[93]	item 0: expected false, got true
 testSystemQuantity/testSystemQuantity10[10]	expected 1 items, got 0: []
 testSystemQuantity/testSystemQuantity11[11]	expected 1 items, got 0: []

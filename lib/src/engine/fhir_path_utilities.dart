@@ -550,6 +550,8 @@ class FhirPathUtilities {
     if (lValue == null || rValue == null) {
       return null;
     }
+    final calendar = calendarScaled(left, right);
+    if (calendar != null) return doEquals(calendar[0], calendar[1]);
     final dl = qtyToCanonicalPair(left);
     final dr = qtyToCanonicalPair(right);
 
@@ -578,8 +580,89 @@ class FhirPathUtilities {
         return null;
       }
     }
-    return doEquals(left, right);
+    // Same code, or same unit with no code: the values decide. This was
+    // doEquals(left, right), which came straight back here and overflowed
+    // the stack (`1 year = 12 months`, `2 'foo' = 2 'foo'`).
+    if (lCode == null && _singularUnit(lUnit) != _singularUnit(rUnit)) {
+      return null;
+    }
+    final lv = left.getChildByName('value');
+    final rv = right.getChildByName('value');
+    if (lv == null || rv == null) return null;
+    return doEquals(lv, rv);
   }
+
+  static String? _singularUnit(String? unit) =>
+      unit != null && _calendarUnitRank.containsKey(unit) && unit.endsWith('s')
+          ? unit.substring(0, unit.length - 1)
+          : unit;
+
+  /// calendarScaled: two quantities written with calendar duration keywords
+  /// (`1 year`, `12 months`, `30 days`), as two decimals in one unit, or
+  /// null when either is not a calendar duration.
+  ///
+  /// FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), Quantity
+  /// Equality, verbatim: "When comparing time-valued quantities the quantity
+  /// values must be converted to the least granular unit (without changing
+  /// code system), then compare as described above with other quantities.",
+  /// with "1 year = 12 months // true ; calendar unit conversion" and
+  /// "(e.g. 1 year ~ 12 months and 1 month = 30 days, but 1 year ≠ 360
+  /// days)". Its conversion table: 1 year is 12 months or 365 days, 1 month
+  /// 30 days, 1 week 7 days, then 24 hours, 60 minutes, 60 seconds. Scaling
+  /// both values to milliseconds (or months, for a year against a month)
+  /// orders and equates them the same way converting to the coarser unit
+  /// does, without a division. A UCUM-written 'a' or 'mo' is not a calendar
+  /// keyword, so `1 year = 1 'a'` stays empty. fhirpath.js 6.0.0 gives the
+  /// same answers (run 2026-12-18); HL7 Java and Firely give empty.
+  List<FhirNode>? calendarScaled(FhirNode left, FhirNode right) {
+    final lu = _calendarKeyword(left);
+    final ru = _calendarKeyword(right);
+    if (lu == null || ru == null) return null;
+    final lv = JavaBigDecimal.tryParse(
+      left.getChildByName('value')?.primitiveValue?.toString(),
+    );
+    final rv = JavaBigDecimal.tryParse(
+      right.getChildByName('value')?.primitiveValue?.toString(),
+    );
+    if (lv == null || rv == null) return null;
+    final yearAndMonth = {lu, ru}.containsAll(const ['year', 'month']);
+    int size(String unit) =>
+        yearAndMonth ? (unit == 'year' ? 12 : 1) : _calendarMillis[unit]!;
+    String scaled(JavaBigDecimal v, String unit) =>
+        v.multiply(JavaBigDecimal.fromInt(size(unit))).toPlainString();
+    return [
+      fpContext.factory
+          .decimalFromString(scaled(lv, lu), disallowExtensions: false),
+      fpContext.factory
+          .decimalFromString(scaled(rv, ru), disallowExtensions: false),
+    ];
+  }
+
+  /// The singular calendar keyword a quantity was written with, or null. A
+  /// keyword from week down carries its UCUM code at parse time ('wk', 'd',
+  /// 'h', 'min', 's', 'ms'); year and month carry none.
+  String? _calendarKeyword(FhirNode q) {
+    final unit = _singularUnit(qtyUnit(q));
+    if (unit == null || !_calendarMillis.containsKey(unit)) return null;
+    final code = qtyCode(q);
+    if (code != null && _calendarUnitRank[code] != _calendarUnitRank[unit]) {
+      return null;
+    }
+    final system = qtySystem(q);
+    if (system != null && system != 'http://unitsofmeasure.org') return null;
+    return unit;
+  }
+
+  static const Map<String, int> _calendarMillis = {
+    'year': 365 * 86400000,
+    'month': 30 * 86400000,
+    'week': 7 * 86400000,
+    'day': 86400000,
+    'hour': 3600000,
+    'minute': 60000,
+    'second': 1000,
+    'millisecond': 1,
+  };
 
   /// [qtyToCanonicalPair] with the FHIRPath §6.1.2 equivalence extension:
   /// a system-less calendar-duration quantity (`1 year`, `1 month`, ... —

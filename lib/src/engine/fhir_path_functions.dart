@@ -127,6 +127,20 @@ class FhirPathFunctions {
             _valueFunctions.contains(exp.function)
         ? utilities.valued(input)
         : input;
+    if (focus.length > 1 &&
+        _stringFunctions.contains(exp.function) &&
+        exp.function != FpFunction.Join) {
+      // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), String
+      // Manipulation, verbatim: "The functions in this section operate on
+      // collections with a single item. If there is more than one item, or
+      // an item that is not a String, the evaluation of the expression will
+      // end and signal an error to the calling environment." join() takes
+      // a collection by its own section.
+      throw fpContext.makeException(exp, 'FHIRPATH_NO_COLLECTION', [
+        exp.name ?? '',
+        focus.length,
+      ]);
+    }
     if (input.length > 1 &&
         (_toFunctions.contains(exp.function) ||
             _convertsToFunctions.contains(exp.function))) {

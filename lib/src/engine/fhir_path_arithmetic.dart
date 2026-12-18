@@ -295,14 +295,13 @@ class FhirPathArithmetic {
       final keep = lk != null && lk == calendarKeyword(r);
       return systemQuantity(l.value!.add(rv), l, unit: keep ? lk : null);
     }
-    final lc = calendarYearOrMonth(l);
-    final rc = calendarYearOrMonth(r);
-    if (lc != null || rc != null) {
-      if (lc == null || rc == null) return null;
-      final twelve = JavaBigDecimal.fromInt(12);
-      return lc == 'month'
-          ? systemQuantity(l.value!.add(rv.multiply(twelve)), l)
-          : systemQuantity(l.value!.multiply(twelve).add(rv), r);
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), Math,
+    // + (addition), verbatim: "Quantity addition with month or year units
+    // requires explicit conversion, otherwise the result is empty." and
+    // "1 year + 12 months // empty ( {} )". Units differ here, so a
+    // calendar year or month on either side gives empty.
+    if (calendarYearOrMonth(l) != null || calendarYearOrMonth(r) != null) {
+      return null;
     }
     if (!l.hasCode || !r.hasCode || l.system != ucum || r.system != ucum) {
       return null;
