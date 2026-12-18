@@ -111,6 +111,26 @@ void main() {
       ("'aé🔥'.encode('ascii')", ['a??']),
       ("'c3a9'.decode('hex')", ['é']),
       ("'8J+UpQ=='.decode('base64')", ['🔥']),
+      // decode(): "If the content being decoded is not a valid UTF-8 value,
+      // the result will be empty." ff and a lone c3 are not UTF-8; bad hex
+      // or base64 input is not content at all.
+      ("'ff'.decode('hex')", <String>[]),
+      ("'c3'.decode('hex')", <String>[]),
+      ("'abc'.decode('hex')", <String>[]),
+      ("'zz'.decode('hex')", <String>[]),
+      ("'/w=='.decode('base64')", <String>[]),
+      ("'_w=='.decode('urlbase64')", <String>[]),
+      // Patterns written with Java/PCRE identity escapes or stray brackets
+      // (FHIR's sliceName pattern uses \@, eld-19 \', eld-20 a lone ])
+      // still treat an emoji as one character, and keep their meaning.
+      (r"'🔥'.matches('^.\\@?$')", ['true']),
+      (r"'🔥'.matches('^\\-?.$')", ['true']),
+      (r"'sl@ce'.matches('^sl\\@ce$')", ['true']),
+      (r"'a]b'.matches('^a]b$')", ['true']),
+      (r"'a-b.c'.matches('^[\\d\\w-.]+$')", ['true']),
+      (r"'a b'.matches('^[\\d\\w-.]+$')", ['false']),
+      (r"'2020'.matches('^[0-9]{4}$')", ['true']),
+      (r"'{a}'.matches('^{a}$')", ['true']),
     ]) {
       test(expression, () async {
         expect(await run(expression), expected);

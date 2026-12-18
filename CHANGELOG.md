@@ -1,7 +1,7 @@
 ## 0.15.20
 
-Two fixes to match the released FHIRPath 3.0.0 (hl7.org/fhirpath/STU3).
-Neither is Java's: validator_cli 7.0.10 does both the old way.
+Fixes to match the released FHIRPath 3.0.0 (hl7.org/fhirpath/STU3). The
+first two are not Java's: validator_cli 7.0.10 does both the old way.
 
 - **No maths on UCUM special units.** `+ - * /` with Cel, [degF], [pH], B
   and the other special units give empty, as the Math section says
@@ -20,7 +20,9 @@ Neither is Java's: validator_cli 7.0.10 does both the old way.
   emoji sorts after U+FFFF), `matches()`, `matchesFull()` and
   `replaceMatches()` (`.` matches a whole emoji), and `split('')`.
 - **Invalid units are refused like special units**, by the same sentence:
-  `2 'foo' + 2 'foo'` was 4 'foo' and is empty.
+  `2 'foo' + 2 'foo'` was 4 'foo' and is empty. A FHIR Quantity with a
+  code and no system is read as UCUM here, as the rest of the engine reads
+  it; calendar keywords (`2 years`) are untouched.
 - **A sign is not maths.** `-40 'Cel'` is still -40 'Cel' (Unary operators:
   "If the value is a Quantity, the unit remains unchanged"); a written
   `0 - 40 'Cel'` is empty.
@@ -31,6 +33,16 @@ Neither is Java's: validator_cli 7.0.10 does both the old way.
   lowercase as the page says, `'🔥'.encode('base64')` works (it threw),
   and `encode('ascii')`, which gave nothing, replaces each character above
   127 with `?`.
+- **`decode()` of content that is not valid UTF-8, or of bad hex or base64,
+  is empty** ("If the content being decoded is not a valid UTF-8 value, the
+  result will be empty"). `'ff'.decode('hex')` was 'ÿ';
+  `'/w=='.decode('base64')` threw.
+- **Patterns written for Java or PCRE keep matching by character.** FHIR
+  patterns use identity escapes and stray brackets (`\@` in sliceName,
+  `\'`, a lone `]`, `[\d\w-.]`) that Dart's Unicode mode refuses; they are
+  rewritten to the same meaning first, so all 26 patterns in the R4, R5
+  and cached IG definitions run in Unicode mode with unchanged results on
+  936 sample strings.
 
 ## 0.15.19
 

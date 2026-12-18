@@ -382,8 +382,13 @@ class FhirPathArithmetic {
   /// ("invalid or "special" units will result in empty"), and Addition
   /// repeats it: "Attempting to operate on quantities with invalid units
   /// will result in empty ({ })." So 2 'foo' + 2 'foo' is empty.
+  ///
+  /// A code with no system is read as UCUM, as [systemUnit] and
+  /// [isPlastic] read it; a calendar keyword (year, months) is not a UCUM
+  /// code and is never refused here.
   bool _isSpecial(ArithmeticQuantity q) {
-    if (q.system != ucum || !q.hasCode) return false;
+    if (!q.hasCode || (q.hasSystem && q.system != ucum)) return false;
+    if (calendarKeyword(q) != null) return false;
     final service = fpContext.worker.ucumService;
     if (service.validate(q.code) != null) return true; // invalid
     try {

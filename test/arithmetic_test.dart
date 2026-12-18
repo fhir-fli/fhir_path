@@ -435,6 +435,33 @@ void main() {
         expect(await run(expression), expected);
       });
     }
+    // A FHIR Quantity with a code and no system is read as UCUM elsewhere
+    // in the engine (systemUnit, isPlastic), so the same rule applies; a
+    // calendar-keyword quantity (2 years, no code) is untouched.
+    test('a code with no system is read as UCUM', () async {
+      final obs = Resource.fromJson(const {
+        'resourceType': 'Observation',
+        'status': 'final',
+        'code': {'text': 'x'},
+        'valueQuantity': {'value': 37, 'unit': 'Cel', 'code': 'Cel'},
+        'component': [
+          {
+            'code': {'text': 'a'},
+            'valueQuantity': {'value': 2, 'code': 'mg'},
+          },
+          {
+            'code': {'text': 'b'},
+            'valueQuantity': {'value': 2, 'unit': 'years'},
+          },
+        ],
+      });
+      Future<int> count(String e) async =>
+          (await engine.evaluate(obs, engine.parse(e))).length;
+      expect(await count('Observation.value * 2'), 0);
+      expect(await count('Observation.value + Observation.value'), 0);
+      expect(await count('Observation.component[0].value * 2'), 1);
+      expect(await count('Observation.component[1].value * 2'), 1);
+    });
     // Comparison is not maths: 3.0.0's own example, "23 'Cel' = 73.4
     // '[degF]' // true".
     test("23 'Cel' = 73.4 '[degF]'", () async {
