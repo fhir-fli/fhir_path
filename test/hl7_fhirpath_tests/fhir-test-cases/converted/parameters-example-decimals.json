@@ -1,0 +1,20 @@
+{
+  "resourceType" : "Parameters",
+  "id" : "example-decimals",
+  "parameter" : [{
+    "name" : "exponent",
+    "valueDecimal" : 9.5E+2
+  },
+  {
+    "name" : "negative-exponent",
+    "valueDecimal" : 0.0015
+  },
+  {
+    "name" : "negative-value",
+    "valueDecimal" : -9.5E+2
+  },
+  {
+    "name" : "upper-case-exponent",
+    "valueDecimal" : 1.5E+2
+  }]
+}
