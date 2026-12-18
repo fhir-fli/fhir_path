@@ -36,9 +36,20 @@ void main() {
     patient = Resource.fromJson(const {
       'resourceType': 'Patient',
       'id': 'p',
+      'text': {
+        'status': 'generated',
+        'div': '<div xmlns="http://www.w3.org/1999/xhtml">hi</div>',
+      },
       'name': [
         {'family': 'a'},
         {'family': 'b'},
+        {
+          '_family': {
+            'extension': [
+              {'url': 'http://example.org/x', 'valueBoolean': true},
+            ],
+          },
+        },
       ],
     });
   });
@@ -150,6 +161,13 @@ void main() {
       expect(await run("Patient.id.matchesFull('p')"), ['true']);
     });
 
+    // xhtml's value is a String: the core definition types it
+    // http://hl7.org/fhirpath/System.String (StructureDefinition-xhtml).
+    test('Narrative.div is a String', () async {
+      expect(await run("Patient.text.div.matchesFull('.*hi.*')"), ['true']);
+      expect(await run("Patient.text.div.startsWith('<div')"), ['true']);
+    });
+
     // A pattern that is not valid on its own stays an error: wrapped as
     // ^(?:a)|(b)$ it would compile and match 'xb'.
     for (final expression in const [
@@ -181,13 +199,22 @@ void main() {
       expect(await run("{}.matchesFull('a', 'x')"), <String?>[]);
     });
 
+    // FHIR R5 fhirpath.html 2.1.9.1.5: getValue() of a primitive with only
+    // extensions is empty, so there is no String to match.
+    test('a primitive with extensions and no value gives empty', () async {
+      expect(
+        await run("Patient.name[2].family.matchesFull('.*')"),
+        <String?>[],
+      );
+    });
+
     test('an empty regex gives empty', () async {
       expect(await run("'a'.matchesFull({})"), <String?>[]);
     });
 
     test('several items are an error', () async {
       expect(
-        () => run("Patient.name.family.matchesFull('a')"),
+        () => run("Patient.name.family.where(hasValue()).matchesFull('a')"),
         throwsA(
           isA<PathEngineException>()
               .having((e) => e.message, 'message', contains('matchesFull')),

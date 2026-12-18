@@ -1493,7 +1493,14 @@ class FhirPathFunctions {
       exp.parameters[0],
       true,
     );
-    if (focus.isEmpty || regexB.isEmpty) {
+    // A FHIR primitive with extensions and no value has no System.String
+    // to match: FHIR R5 fhirpath.html 2.1.9.1.5, getValue() returns "the
+    // underlying system value for the FHIR primitive ... Otherwise the
+    // return value is empty", and hasValue() is false "as opposed to not
+    // having a value and just having extensions".
+    if (focus.isEmpty ||
+        regexB.isEmpty ||
+        (focus.first.isPrimitive && focus.first.primitiveValue == null)) {
       return <FhirNode>[];
     }
     final flags = exp.parameters.length > 1
