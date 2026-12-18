@@ -354,8 +354,8 @@ class FhirPathArithmetic {
     return service.handlers.get(code)?.hasOffset() ?? false;
   }
 
-  /// Whether either quantity has a UCUM special unit (UCUM §21 ■1: Cel,
-  /// [degF], [pH], ...). FHIRPath 3.0.0 (hl7.org/fhirpath/STU3, Math,
+  /// Whether either quantity has a UCUM special or invalid unit (UCUM §21
+  /// ■1: Cel, [degF], [pH], ...). FHIRPath 3.0.0 (hl7.org/fhirpath/STU3, Math,
   /// read 2026-12-17), verbatim: "UCUM does not support math operations
   /// with "special" units on non-ratio scales in UCUM (e.g. Fahrenheit
   /// (degF) or Celsius (Cel)) where a function is required to transform the
@@ -366,12 +366,30 @@ class FhirPathArithmetic {
   bool _anySpecial(ArithmeticQuantity a, ArithmeticQuantity b) =>
       _isSpecial(a) || _isSpecial(b);
 
+  /// A sign is not maths: FHIRPath 3.0.0, Unary operators, "The -
+  /// operator will negate the numeric value. If the value is a Quantity,
+  /// the unit remains unchanged." The engine evaluates a sign as 0 - x or
+  /// 0 + x ([ExpressionNodeKind.unary]), so -40 'Cel' is -40 'Cel', while
+  /// a written 0 - 40 'Cel' is maths and empty.
+  bool _refused(
+    ArithmeticQuantity a,
+    ArithmeticQuantity b,
+    ExpressionNode expr,
+  ) =>
+      expr.kind != ExpressionNodeKind.unary && _anySpecial(a, b);
+
+  /// Special, or not a valid UCUM unit: the same sentence covers both
+  /// ("invalid or "special" units will result in empty"), and Addition
+  /// repeats it: "Attempting to operate on quantities with invalid units
+  /// will result in empty ({ })." So 2 'foo' + 2 'foo' is empty.
   bool _isSpecial(ArithmeticQuantity q) {
     if (q.system != ucum || !q.hasCode) return false;
+    final service = fpContext.worker.ucumService;
+    if (service.validate(q.code) != null) return true; // invalid
     try {
-      return fpContext.worker.ucumService.isSpecialUnit(q.code!);
+      return service.isSpecialUnit(q.code!);
     } on UcumException {
-      return false; // not a valid unit: the operation's own checks decide
+      return true; // does not parse: invalid
     }
   }
 
@@ -510,7 +528,7 @@ class FhirPathArithmetic {
     if (isQuantityArithmetic(l, r)) {
       final lq = asArithmeticQuantity(l);
       final rq = asArithmeticQuantity(r);
-      if (lq != null && rq != null && !_anySpecial(lq, rq)) {
+      if (lq != null && rq != null && !_refused(lq, rq, expr)) {
         final q = addQuantities(lq, rq, false);
         if (q != null) result.add(q);
       }
@@ -565,7 +583,7 @@ class FhirPathArithmetic {
     if (isQuantityArithmetic(l, r)) {
       final lq = asArithmeticQuantity(l);
       final rq = asArithmeticQuantity(r);
-      if (lq != null && rq != null && !_anySpecial(lq, rq)) {
+      if (lq != null && rq != null && !_refused(lq, rq, expr)) {
         final q = addQuantities(lq, rq, true);
         if (q != null) result.add(q);
       }

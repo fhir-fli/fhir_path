@@ -15,7 +15,22 @@ Neither is Java's: validator_cli 7.0.10 does both the old way.
   `replace('', ...)` treat an emoji or other character outside the Basic
   Multilingual Plane as one character: `'🔥'.length()` is 1 (was 2),
   `'a🔥b'.indexOf('b')` is 2 (was 3), and `'a🔥b'.toChars()` no longer
-  splits the emoji in two.
+  splits the emoji in two. The same holds for string comparison and
+  `sort()` ("based on the Unicode value of the individual characters": an
+  emoji sorts after U+FFFF), `matches()`, `matchesFull()` and
+  `replaceMatches()` (`.` matches a whole emoji), and `split('')`.
+- **Invalid units are refused like special units**, by the same sentence:
+  `2 'foo' + 2 'foo'` was 4 'foo' and is empty.
+- **A sign is not maths.** `-40 'Cel'` is still -40 'Cel' (Unary operators:
+  "If the value is a Quantity, the unit remains unchanged"); a written
+  `0 - 40 'Cel'` is empty.
+- **`substring()` with a zero or negative length is `''`**, the page's
+  example (`'abcdefg'.substring(3, 0) // ''`); it was empty.
+- **`encode()` and `decode()` use the string's UTF-8 bytes** (a string "is
+  UTF-8 encoded"): `'é'.encode('hex')` is `c3a9` (was `E9`), hex is in
+  lowercase as the page says, `'🔥'.encode('base64')` works (it threw),
+  and `encode('ascii')`, which gave nothing, replaces each character above
+  127 with `?`.
 
 ## 0.15.19
 

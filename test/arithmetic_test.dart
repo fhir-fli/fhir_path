@@ -397,6 +397,44 @@ void main() {
         expect(await run(expression), '[]');
       });
     }
+    // Invalid units: the same sentence, and Addition repeats it,
+    // "Attempting to operate on quantities with invalid units will result
+    // in empty ({ })." Java gives 4 'foo' for the first three and throws
+    // for the fourth.
+    for (final expression in const [
+      "2 'foo' + 2 'foo'",
+      "2 'foo' * 2",
+      "4 'foo' / 2",
+      "2 'foo' * 2 'foo'",
+      "2 'foo' - 1 'foo'",
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), '[]');
+      });
+    }
+    // A sign is not maths: 3.0.0, Unary operators, "The - operator will
+    // negate the numeric value. If the value is a Quantity, the unit
+    // remains unchanged." A written 0 - x is maths (above).
+    for (final (expression, expected) in const [
+      (
+        "-40 'Cel'",
+        '[S.Quantity:-40 u=Cel c=Cel s=http://unitsofmeasure.org, ]',
+      ),
+      (
+        "-40 '[degF]'",
+        '[S.Quantity:-40 u=[degF] c=[degF] s=http://unitsofmeasure.org, ]',
+      ),
+      (
+        "+37 'Cel'",
+        '[S.Quantity:37 u=Cel c=Cel s=http://unitsofmeasure.org, ]',
+      ),
+      ("-40 'Cel' < 0 'Cel'", '[S.boolean:true, ]'),
+      ("0 - 40 'Cel'", '[]'),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), expected);
+      });
+    }
     // Comparison is not maths: 3.0.0's own example, "23 'Cel' = 73.4
     // '[degF]' // true".
     test("23 'Cel' = 73.4 '[degF]'", () async {

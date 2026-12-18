@@ -71,6 +71,23 @@ class FhirPathUtilities {
     return b.toString();
   }
 
+  /// Orders two strings by character (Unicode scalar value). FHIRPath 3.0.0
+  /// (hl7.org/fhirpath/STU3/en, Comparison, read 2026-12-17): "String
+  /// ordering is strictly lexical and is based on the Unicode value of the
+  /// individual characters." Dart's compareTo orders UTF-16 code units,
+  /// which puts U+1F525 before U+FFFF.
+  static int compareByCharacter(String a, String b) {
+    final ia = a.runes.iterator;
+    final ib = b.runes.iterator;
+    while (true) {
+      final ha = ia.moveNext();
+      final hb = ib.moveNext();
+      if (!ha || !hb) return ha == hb ? 0 : (ha ? 1 : -1);
+      final c = ia.current.compareTo(ib.current);
+      if (c != 0) return c;
+    }
+  }
+
   List<FhirNode> makeBoolean(bool value) {
     return <FhirNode>[fpContext.factory.boolean(value)];
   }

@@ -845,7 +845,7 @@ class FhirPathFunctions {
     } else if (o1.fhirType == 'time') {
       return _compareDates(s1, s2, sorter, SystemTime.compareStrings);
     } else {
-      return s1.compareTo(s2);
+      return FhirPathUtilities.compareByCharacter(s1, s2);
     }
   }
 
@@ -1371,9 +1371,9 @@ class FhirPathFunctions {
             : chars.sublist(i1),
       );
 
-      if (s.isNotEmpty) {
-        result.add(fpContext.factory.string(s));
-      }
+      // "If a negative or zero length is provided, the function returns an
+      // empty string ('')": 'abcdefg'.substring(3, 0) is '', not empty.
+      result.add(fpContext.factory.string(s));
     }
     return result;
   }
@@ -1455,7 +1455,7 @@ class FhirPathFunctions {
       if (st.isEmpty) {
         result.add(fpContext.factory.boolean(false));
       } else {
-        final regExp = RegExp(sw, dotAll: true);
+        final regExp = _characterRegExp(sw, dotAll: true);
         final match = regExp.hasMatch(st);
         result.add(fpContext.factory.boolean(match));
       }
@@ -1485,7 +1485,7 @@ class FhirPathFunctions {
       if (st.isEmpty) {
         result.add(fpContext.factory.boolean(false));
       } else {
-        final regExp = RegExp(sw, dotAll: true);
+        final regExp = _characterRegExp(sw, dotAll: true);
         final fullMatch = regExp.matchAsPrefix(st) != null;
         result.add(fpContext.factory.boolean(fullMatch));
       }
@@ -1525,7 +1525,7 @@ class FhirPathFunctions {
           fpContext.doImplicitStringConversion) {
         final s = utilities.convertToString(focus.first);
         result.add(
-          fpContext.factory.string(s.replaceAll(RegExp(regex), repl)),
+          fpContext.factory.string(s.replaceAll(_characterRegExp(regex), repl)),
         );
       }
     } else {
@@ -2201,6 +2201,21 @@ class FhirPathFunctions {
     }
   }
 
+  /// A regular expression that matches characters (Unicode scalar values),
+  /// so `.` matches a whole emoji: FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en,
+  /// matches(), read 2026-12-17) says regular expressions should "allow
+  /// Unicode characters", and its String section defines a string as "a
+  /// sequence of Unicode scalar values". Dart's unicode mode refuses some
+  /// escapes its default mode allows (`\-` outside a class); such a
+  /// pattern keeps the default mode rather than failing.
+  static RegExp _characterRegExp(String source, {bool dotAll = false}) {
+    try {
+      return RegExp(source, dotAll: dotAll, unicode: true);
+    } on FormatException {
+      return RegExp(source, dotAll: dotAll);
+    }
+  }
+
   Future<List<FhirNode>> funcEncode(
     ExecutionContext execContext,
     List<FhirNode> focus,
@@ -2217,20 +2232,37 @@ class FhirPathFunctions {
     if (focus.length == 1) {
       final cnt = focus.first.primitiveValue;
       if (cnt != null) {
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-17).
+        // String: "The String type represents string values up to 2^31-1
+        // characters in length and is UTF-8 encoded." So the encodings
+        // take its UTF-8 bytes. encode(): hex "The string is encoded using
+        // hexadecimal characters (base 16) in lowercase"; ascii "The
+        // string has any character above character code 127 replaced
+        // with ?".
+        final bytes = utf8.encode(cnt);
         if (param == 'hex') {
           return [
             fpContext.factory
-                .string(bytesToHex(cnt.codeUnits), disallowExtensions: false),
+                .string(bytesToHex(bytes), disallowExtensions: false),
           ];
         } else if (param == 'base64') {
           return [
             fpContext.factory
-                .string(base64Encode(cnt.codeUnits), disallowExtensions: false),
+                .string(base64Encode(bytes), disallowExtensions: false),
           ];
         } else if (param == 'urlbase64') {
           return [
             fpContext.factory.string(
-              base64UrlEncode(cnt.codeUnits),
+              base64UrlEncode(bytes),
+              disallowExtensions: false,
+            ),
+          ];
+        } else if (param == 'ascii') {
+          return [
+            fpContext.factory.string(
+              String.fromCharCodes(
+                cnt.runes.map((c) => c > 127 ? 0x3F : c),
+              ),
               disallowExtensions: false,
             ),
           ];
@@ -2241,7 +2273,7 @@ class FhirPathFunctions {
   }
 
   String bytesToHex(List<int> bytes) {
-    const hexArray = '0123456789ABCDEF';
+    const hexArray = '0123456789abcdef';
     final hexChars = List<String>.filled(bytes.length * 2, '');
 
     for (var j = 0; j < bytes.length; j++) {
@@ -2272,7 +2304,7 @@ class FhirPathFunctions {
         if (param == 'hex') {
           return [
             fpContext.factory.string(
-              String.fromCharCodes(hexStringToByteArray(cnt)),
+              utf8.decode(hexStringToByteArray(cnt)),
               disallowExtensions: false,
             ),
           ];
@@ -2407,7 +2439,11 @@ class FhirPathFunctions {
     if (focus.length == 1) {
       final cnt = focus.first.primitiveValue;
       if (cnt != null && param != null) {
-        final parts = cnt.split(param);
+        // An empty separator splits between characters (Unicode scalar
+        // values, FHIRPath 3.0.0 String), never inside a surrogate pair.
+        final parts = param.isEmpty
+            ? [for (final c in cnt.runes) String.fromCharCode(c)]
+            : cnt.split(param);
         // Java reference funcToChars: new StringType(...).
         return parts
             .map((c) => fpContext.factory.string(c, disallowExtensions: false))

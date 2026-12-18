@@ -71,8 +71,46 @@ void main() {
       ("'a🔥b'.substring(2, 5)", ['b']),
       ("'a🔥b'.substring(3)", <String>[]),
       ("'🔥🔥🔥'.substring(1, 1)", ['🔥']),
+      // The page's own substring() examples.
       ("'abcdefg'.substring(3)", ['defg']),
       ("'abcdefg'.substring(1, 2)", ['bc']),
+      ("'abcdefg'.substring(6, 2)", ['g']),
+      ("'abcdefg'.substring(7, 1)", <String>[]),
+      ("'abcdefg'.substring(-1, 1)", <String>[]),
+      ("'abcdefg'.substring(3, 0)", ['']),
+      ("'abcdefg'.substring(3, -1)", ['']),
+      ("'abcdefg'.substring(-1, -1)", <String>[]),
+      ("''.substring(0)", <String>[]),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), expected);
+      });
+    }
+  });
+
+  group('ordering, regular expressions, split and encode use characters', () {
+    for (final (expression, expected) in const [
+      // Comparison: "String ordering is strictly lexical and is based on the
+      // Unicode value of the individual characters." U+1F525 > U+FFFF.
+      (r"'🔥' < '\uFFFF'", ['false']),
+      (r"'🔥' > '\uFFFF'", ['true']),
+      ("'a' < 'b'", ['true']),
+      (r"('🔥' | '\uFFFF' | 'a').sort()", ['a', '\uFFFF', '🔥']),
+      // matches(): regular expressions "allow Unicode characters".
+      (r"'🔥ab'.matches('^.ab$')", ['true']),
+      ("'🔥ab'.replaceMatches('.', 'x')", ['xxx']),
+      // split(''): between characters.
+      ("'a🔥b'.split('')", ['a', '🔥', 'b']),
+      // encode(): the page's examples, then UTF-8 bytes ('is UTF-8
+      // encoded'), hex 'in lowercase', ascii 'replaced with ?'.
+      ("'test'.encode('base64')", ['dGVzdA==']),
+      ("'test'.encode('hex')", ['74657374']),
+      ("'é'.encode('hex')", ['c3a9']),
+      ("'🔥'.encode('hex')", ['f09f94a5']),
+      ("'🔥'.encode('base64')", ['8J+UpQ==']),
+      ("'aé🔥'.encode('ascii')", ['a??']),
+      ("'c3a9'.decode('hex')", ['é']),
+      ("'8J+UpQ=='.decode('base64')", ['🔥']),
     ]) {
       test(expression, () async {
         expect(await run(expression), expected);
