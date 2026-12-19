@@ -592,10 +592,13 @@ class FhirPathUtilities {
     return doEquals(lv, rv);
   }
 
-  static String? _singularUnit(String? unit) =>
-      unit != null && _calendarUnitRank.containsKey(unit) && unit.endsWith('s')
-          ? unit.substring(0, unit.length - 1)
-          : unit;
+  /// A plural calendar keyword made singular (`years` to `year`); any
+  /// other unit, 'ms' and 's' included, as it is.
+  static String? _singularUnit(String? unit) {
+    if (unit == null || !unit.endsWith('s')) return unit;
+    final singular = unit.substring(0, unit.length - 1);
+    return _calendarMillis.containsKey(singular) ? singular : unit;
+  }
 
   /// calendarScaled: two quantities written with calendar duration keywords
   /// (`1 year`, `12 months`, `30 days`), as two decimals in one unit, or

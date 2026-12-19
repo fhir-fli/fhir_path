@@ -148,6 +148,50 @@ void main() {
     });
   });
 
+  group('comparable() on calendar durations', () {
+    test('1 year.comparable(12 months) is true', () async {
+      expect(await one('1 year.comparable(12 months)'), 'true');
+    });
+    test("1 year.comparable(1 'a') is false", () async {
+      expect(await one("1 year.comparable(1 'a')"), 'false');
+    });
+  });
+
+  // Unit text alone, no code: 'ms' is not a plural of 'm'.
+  group('quantities with unit text only', () {
+    Future<String?> equal(String a, String b) async {
+      final obs = Resource.fromJson({
+        'resourceType': 'Observation',
+        'status': 'final',
+        'code': {'text': 'x'},
+        'component': [
+          {
+            'code': {'text': 'a'},
+            'valueQuantity': {'value': 1, 'unit': a},
+          },
+          {
+            'code': {'text': 'b'},
+            'valueQuantity': {'value': 1, 'unit': b},
+          },
+        ],
+      });
+      final r = await engine.evaluate(
+        obs,
+        engine.parse(
+          'Observation.component[0].value = Observation.component[1].value',
+        ),
+      );
+      return r.isEmpty ? null : r.single.primitiveValue;
+    }
+
+    test("1 'ms' text = 1 'm' text is empty", () async {
+      expect(await equal('ms', 'm'), isNull);
+    });
+    test("1 'tablets' text = 1 'tablets' text is true", () async {
+      expect(await equal('tablets', 'tablets'), 'true');
+    });
+  });
+
   // A unit UCUM does not know compares by code; this overflowed the stack.
   group('quantities with the same unknown unit', () {
     test("2 'foo' = 2 'foo' is true", () async {

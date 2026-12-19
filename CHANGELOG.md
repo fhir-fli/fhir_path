@@ -21,7 +21,12 @@
     empty for `1 year < 2 months`, `1 year > 2 months` and
     `1 year <= 2 days`; those three are known failures. A calendar year or
     month against UCUM `'a'` or `'mo'` stays empty.
-  - Eight HL7 tests that overflowed now pass.
+  - `comparable()` is true for two calendar durations, as equality now
+    succeeds for them.
+  - Six HL7 tests that overflowed now pass, and two that gave empty
+    (`1 year < 2 years`, `2 years >= 2 year`). HL7's
+    `(1 year + 6 months) = 18 months` stays a known failure: the spec
+    makes the sum empty.
 
 ## 0.15.25
 

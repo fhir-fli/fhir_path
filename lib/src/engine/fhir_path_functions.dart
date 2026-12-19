@@ -2973,6 +2973,13 @@ class FhirPathFunctions {
       return utilities.makeBoolean(false);
     }
 
+    // Two calendar durations compare by FHIRPath 3.0.0's conversion table
+    // (FhirPathUtilities.calendarScaled), so they are comparable: the spec
+    // says "Returning true from this function indicates that a result from
+    // equality or comparison functions will succeed".
+    if (utilities.calendarScaled(focus.first, nl.first) != null) {
+      return utilities.makeBoolean(true);
+    }
     final s1 = getNamedValue(focus.first, 'system');
     final u1 = getNamedValue(focus.first, 'code');
     final s2 = getNamedValue(nl.first, 'system');
