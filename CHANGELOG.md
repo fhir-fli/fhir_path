@@ -1,3 +1,28 @@
+## 0.15.26
+
+- **String functions on several strings are an error.** `indexOf`,
+  `substring`, `startsWith`, `endsWith`, `contains`, `upper`, `lower`,
+  `replace`, `matches`, `matchesFull`, `replaceMatches`, `length`,
+  `toChars`, `encode`, `decode`, `escape`, `unescape`, `trim` and `split`
+  on more than one item gave empty or used the first item; FHIRPath 3.0.0
+  String Manipulation says the evaluation ends with an error. `join()`
+  still takes a collection.
+- **`lowBoundary()`/`highBoundary()` at 10 and 12 digits on a DateTime**
+  stop at the hour and the minute (`@2014-01-01T08:30Z.highBoundary(10)` is
+  `@2014-01-01T08Z`). 10 cut at the day and 12 threw.
+- **Calendar years and months follow the FHIRPath 3.0.0 table** (1 year =
+  12 months or 365 days, 1 month = 30 days):
+  - `1 year + 12 months` is empty, as the spec's example says (it was 24
+    months, as HL7 Java gives).
+  - `1 year = 12 months` is true and `(1 year | 12 months)` is one item;
+    both overflowed the stack, as did `2 'foo' = 2 'foo'`.
+  - `<`, `>`, `<=`, `>=` convert too: `6 months > 1 year` is false (the
+    spec's example) and `1 year <= 2 days` false. HL7's test file expects
+    empty for `1 year < 2 months`, `1 year > 2 months` and
+    `1 year <= 2 days`; those three are known failures. A calendar year or
+    month against UCUM `'a'` or `'mo'` stays empty.
+  - Eight HL7 tests that overflowed now pass.
+
 ## 0.15.25
 
 - **`highBoundary()` on an hour-only DateTime ends at minute 59**, as the

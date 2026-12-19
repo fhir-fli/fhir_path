@@ -11,6 +11,7 @@ testEquality/testEqualityNegativeZero3[43]	item 0: expected true, got false
 testEquality/testEqualityNegativeZero4[44]	item 0: expected false, got true
 testComplexEquality/testComplexEquality21[21]	item 0: expected false, got true
 testComplexEquality/testComplexEquality45[45]	item 0: expected true, got false
+testLessThan/testLessThan29[29]	expected 0 items, got 1: [boolean false]
 testLessThan/testLessThan30[30]	expected 0 items, got 1: [boolean false]
 testLessThan/testLessThan33[33]	expected 0 items, got 1: [boolean true]
 testQuantityUnitComparison/testQuantityNoUnitEqual[1]	expected 1 items, got 0: []
@@ -26,8 +27,10 @@ testLargeExponents/testHugeRoundPrecision[30]	evaluate: RangeError (fractionDigi
 testLargeExponents/testNegativeRoundPrecision[31]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: -1
 testLargeExponents/testHugeQtyLowBoundaryPrecision[32]	expected 0 items, got 1: [Quantity 1.45000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000…
 testLargeExponents/testNegativeQtyHighBoundaryPrecision[33]	evaluate: Invalid argument(s): FhirDecimal only supports numeric input or null, got:
+testLessOrEqual/testLessOrEqual28[28]	expected 0 items, got 1: [boolean false]
 testLessOrEqual/testLessOrEqual30[30]	expected 0 items, got 1: [boolean true]
 testGreatorOrEqual/testGreatorOrEqual29[29]	expected 0 items, got 1: [boolean true]
+testGreaterThan/testGreaterThan29[29]	expected 0 items, got 1: [boolean true]
 testGreaterThan/testGreaterThan30[30]	expected 0 items, got 1: [boolean true]
 testConformsTo/testConformsTo1[1]	evaluate: PathEngineException: Message: FHIRPATH_HO_HOST_SERVICES Arguments: [0]: (String) conformsTo Location: (@char 1)
 testConformsTo/testConformsTo2[2]	evaluate: PathEngineException: Message: FHIRPATH_HO_HOST_SERVICES Arguments: [0]: (String) conformsTo Location: (@char 1)
