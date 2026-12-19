@@ -102,7 +102,9 @@ const _cases = <(String, String)>[
   ("5 'mg' + 2 's'", '[]'),
   ('4 days + 1 day', '[S.Quantity:5 u=days c=d s=http://unitsofmeasure.org, ]'),
   ("4 days + 1 'd'", '[S.Quantity:5 u=d c=d s=http://unitsofmeasure.org, ]'),
-  ('1 year + 6 months', '[S.Quantity:18 u=months c=null s=null, ]'),
+  // Not Java's (validator_cli 7.0.10 adds them as months): FHIRPath 3.0.0
+  // + (addition) makes "1 year + 12 months // empty"; Grey 2026-12-18.
+  ('1 year + 6 months', '[]'),
   ("1 'a' + 1 year", '[]'),
   ('2 years * 3', '[S.Quantity:6 u=years c=null s=null, ]'),
   ("5 '%' + 1", '[S.Quantity:105 u=% c=% s=http://unitsofmeasure.org, ]'),
@@ -218,7 +220,9 @@ const _cases = <(String, String)>[
   ("1 'kg' + 1 'g'", '[S.Quantity:1001 u=g c=g s=http://unitsofmeasure.org, ]'),
   ("1 'g' + 1 'kg'", '[S.Quantity:1001 u=g c=g s=http://unitsofmeasure.org, ]'),
   ("1 year + 1 'a'", '[]'),
-  ('2 months + 1 year', '[S.Quantity:14 u=months c=null s=null, ]'),
+  // Not Java's (validator_cli 7.0.10 adds them as months): FHIRPath 3.0.0
+  // + (addition) makes "1 year + 12 months // empty"; Grey 2026-12-18.
+  ('2 months + 1 year', '[]'),
   ("1 'mo' + 1 month", '[]'),
   ("5 '1' + 1", '[S.Quantity:6 u=1 c=1 s=http://unitsofmeasure.org, ]'),
   ("5 '1' + 1 'mg'", '[S.Quantity:6 u=mg c=mg s=http://unitsofmeasure.org, ]'),

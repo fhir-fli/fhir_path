@@ -464,7 +464,7 @@ extension PathStringExtensions on String {
     if (buffer.length == 19) buffer.write('.000');
 
     final tz =
-        (precision <= 10) ? '' : (res[1].isEmpty ? pathDefLowTimezone : res[1]);
+        (precision <= 8) ? '' : (res[1].isEmpty ? pathDefLowTimezone : res[1]);
 
     return buffer.toString().applyDatePrecision(precision) + tz;
   }
@@ -503,7 +503,7 @@ extension PathStringExtensions on String {
     }
 
     String timezone;
-    if (precision <= 10) {
+    if (precision <= 8) {
       timezone = '';
     } else {
       timezone = (res[1].isEmpty) ? pathDefHighTimezone : res[1];
@@ -682,8 +682,17 @@ extension PathStringExtensions on String {
       case 7:
         return substring(0, 7);
       case 8:
-      case 10:
         return substring(0, 10);
+      // Precision counts digits (FHIRPath 3.0.0 precision(): "For Date and
+      // DateTime values, the function returns the number of digits of
+      // precision in the input value", e.g. @2014-01-05T10:30:00.000 is
+      // 17): 10 is yyyyMMddHH, 12 is yyyyMMddHHmm. fhirpath.js 6.0.0 gives
+      // the same cuts (run 2026-12-18); HL7 Java cut 10 at the day and
+      // refused 12.
+      case 10:
+        return substring(0, 13);
+      case 12:
+        return substring(0, 16);
       // 14 digits, yyyyMMddHHmmss, end at the seconds: 19 characters. HL7's
       // official tests (fhir-test-cases tests-fhir-r4.xml,
       // LowBoundaryDateTimeSecond and HighBoundaryDateTimeSecond) expect
