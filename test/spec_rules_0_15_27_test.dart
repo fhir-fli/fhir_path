@@ -228,6 +228,11 @@ void main() {
     gives("1 day + 1 'h'", '25 hours|h');
     gives("4 days + 1 'd'", '5 days|d');
     gives("3 'd' + 1 'wk'", '10 d|d');
+    // "Quantity addition with month or year units requires explicit
+    // conversion, otherwise the result is empty."
+    gives("1 'a' + 1 day", null);
+    gives("1 day + 1 'mo'", null);
+    gives("1 'a'.toQuantity('days') + 1 day", '366.25 days|d');
   });
 
   // lowBoundary([precision: Integer]) / highBoundary: "returns the same type
