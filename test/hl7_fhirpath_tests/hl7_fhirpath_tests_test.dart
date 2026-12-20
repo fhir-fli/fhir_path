@@ -1,13 +1,15 @@
 import 'dart:io';
 
+import 'package:collection/collection.dart';
 import 'package:test/test.dart';
 
 import 'suite.dart';
 
 /// Runs every test in HL7's FHIRPath test suite for R4B (see suite.dart).
 ///
-/// `known_failures.tsv` lists the tests this engine failed when the runner
-/// was added (2026-12-18), with the failure seen then. Those are not yet
+/// `known_failures.tsv` lists the tests this engine fails, with the
+/// failure seen: from the main file, the `<hacker>` group (hacker_test.dart)
+/// and the warnings file (here). Those are not yet
 /// fixed and not yet checked one by one; HL7's suite can itself be wrong.
 /// A listed test must still fail, the same way, and every other test must
 /// pass, so a fix, a regression, a change in how a test fails or a new
@@ -22,12 +24,43 @@ void main() {
       line.split('\t').first: line.split('\t').skip(1).join('\t'),
   };
   final tests = loadSuite();
+  final warnings = loadWarnings();
 
   test('the suite and the known-failure list agree on test names', () {
     final ids = {for (final t in tests) t.id};
     expect(ids, hasLength(tests.length), reason: 'test ids are unique');
-    expect(known.keys.where((k) => !ids.contains(k)), isEmpty);
+    final all = {
+      ...ids,
+      for (final t in loadHacker()) t.id,
+      for (final name in warnings.keys) 'warnings/$name',
+    };
+    expect(known.keys.where((k) => !all.contains(k)), isEmpty);
   });
+
+  test('the warnings file names only tests in the suite', () {
+    final names = {for (final t in tests) t.name};
+    expect(warnings.keys.where((n) => !names.contains(n)), isEmpty);
+  });
+
+  // HL7's warnings file: the static type warnings checking each named test
+  // should give. This engine keeps no type warnings yet (fhir_path_engine
+  // checkSingleton, operateTypes), so it reports none for each.
+  for (final MapEntry(key: name, value: expected) in warnings.entries) {
+    test('warnings/$name', () {
+      const got = <String>[];
+      final passed = const ListEquality<String>().equals(got, expected);
+      final detail = passed
+          ? ''
+          : 'expected ${expected.length} warnings, got ${got.length}';
+      final id = 'warnings/$name';
+      if (known.containsKey(id)) {
+        expect(passed, isFalse, reason: '$id now passes');
+        expect(detail, known[id], reason: '$id fails differently');
+      } else {
+        expect(passed, isTrue, reason: detail);
+      }
+    });
+  }
 
   // The runner itself: each way a result can be wrong is caught.
   group('runner', () {
