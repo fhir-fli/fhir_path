@@ -2969,7 +2969,7 @@ class FHIRPathEngine {
   Future<String> _checkType(TypeDetails focus, ExpressionNode exp) async {
     final p = exp.parameters[0];
     var tn = p.inner != null ? '${p.name}.${p.inner!.name}' : p.name ?? '';
-    final rtn = await _resolveTypeName(tn);
+    final rtn = await resolveTypeName(tn);
     tn = rtn ?? (tn.contains('.') ? tn : 'FHIR.$tn');
     if (tn.startsWith('System.')) {
       tn = '${TypeDetails.FP_NS}$tn';
@@ -2999,8 +2999,15 @@ class FHIRPathEngine {
     'TupleTypeInfo',
   };
 
-  /// Java FHIRPathEngine.resolveTypeName.
-  Future<String?> _resolveTypeName(String tn) async {
+  /// Java FHIRPathEngine.resolveTypeName: the qualified name (`System.X`,
+  /// `FHIR.x`, `CDA.x`) a type specifier in `is`, `as` or `ofType` names, or
+  /// null when there is no such type. FHIRPath 3.0.0 (Types and Reflection,
+  /// Models): "When resolving a type name, the context-specific model is
+  /// searched first. If no match is found, the System model ... is
+  /// searched." FHIR type names match case-sensitively, as in Java (its
+  /// `fhirPathTypesCaseInsensitive` option is off by default), so `String` is
+  /// `System.String` and `FHIR.String` names no type.
+  Future<String?> resolveTypeName(String tn) async {
     final i = tn.indexOf('.');
     if (i < 0) {
       final f = await _fhirTypeName(tn);
@@ -3023,8 +3030,25 @@ class FHIRPathEngine {
   /// Java FHIRPathEngine.fhirTypeName: [n] when it names a FHIR type.
   Future<String?> _fhirTypeName(String n) async {
     if (n.isEmpty || n.contains('.')) return null;
-    final sd = await _typeDefinition(n);
-    return sd != null && _nodeString(sd, 'type') == n ? n : null;
+    final worker = fpContext.worker;
+    if (worker is FhirWorkerContext) {
+      // The model's own type table first (it needs no definitions loaded),
+      // then a definition in the cache; both match the name exactly.
+      if (await worker.isTypeName(n)) return n;
+      final sd = await _typeDefinition(n);
+      if (sd != null && _nodeString(sd, 'type') == n) return n;
+    } else if (await worker.isKnownType(n)) {
+      // Another worker: its own isKnownType decides, as `as` and `ofType`
+      // asked it before this resolver existed.
+      return n;
+    }
+    if (!fpContext.doNotEnforceAsCaseSensitive) return null;
+    // Java fhirPathTypesCaseInsensitive: a FHIR type name of any case.
+    final lower = n.toLowerCase();
+    for (final t in fpContext.allTypeNames) {
+      if (t.toLowerCase() == lower) return t;
+    }
+    return null;
   }
 
   /// The StructureDefinition of the type [type], or null, as Java's
