@@ -103,8 +103,8 @@ class FhirPathContext {
 
   /// As [checkLimits], but reads the clock now: before a step that may
   /// itself take a while (Java's checkLimitsNow).
-  void checkLimitsNow(ExpressionNode? exp) {
-    final limits = ExecutionLimits.current;
+  void checkLimitsNow(ExpressionNode? exp, {ExecutionLimits? limits}) {
+    limits ??= ExecutionLimits.current;
     if (limits == null) return;
     if (limits.isOutOfTimeNow()) {
       throw limitException(

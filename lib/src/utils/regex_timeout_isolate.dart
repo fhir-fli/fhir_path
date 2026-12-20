@@ -58,7 +58,13 @@ class _TooLong {
 
 const int _hasMatch = 0;
 const int _replaceAll = 1;
-const String _tooLongReply = 'fhir_path.regex.tooLong';
+
+// What the worker answers: a list whose first item says which. Every
+// answer is a list, so a result can never be mistaken for a signal, and a
+// null is the worker having stopped (its exit message).
+const int _answer = 0;
+const int _tooLongAnswer = 1;
+const int _formatError = 2;
 
 List<Object> _pattern(RegExp re) => [
       re.pattern,
@@ -81,6 +87,9 @@ Future<Object?> _run(int timeoutMillis, List<Object> message) {
     final worker = _worker ??= await _Worker.start();
     final port = ReceivePort();
     try {
+      // A worker that stops while it runs the match (an error that is not
+      // a FormatException) sends null here, so no match waits for ever.
+      worker.isolate.addOnExitListener(port.sendPort);
       worker.send.send([port.sendPort, ...message]);
       final answer = timeoutMillis > 0
           ? await port.first.timeout(
@@ -93,11 +102,19 @@ Future<Object?> _run(int timeoutMillis, List<Object> message) {
         if (identical(_worker, worker)) _worker = null;
         return null;
       }
-      if (answer is List) {
-        // The worker could not run the match: as if run here.
-        throw FormatException(answer.first as String);
+      if (answer is! List) {
+        if (identical(_worker, worker)) _worker = null;
+        throw StateError('The regular expression worker stopped.');
       }
-      return answer == _tooLongReply ? tooLong : answer;
+      switch (answer.first) {
+        case _tooLongAnswer:
+          return tooLong;
+        case _formatError:
+          // The worker could not run the match: as if run here.
+          throw FormatException(answer[1]! as String);
+        default:
+          return answer[1];
+      }
     } finally {
       port.close();
     }
@@ -144,7 +161,7 @@ void _serve(SendPort ready) {
       if (cache.length > 1000) cache.clear();
       final input = l[7]! as String;
       if (l[1] == _hasMatch) {
-        reply.send(re.hasMatch(input));
+        reply.send([_answer, re.hasMatch(input)]);
       } else {
         final replacement = l[8]! as String;
         final maxLength = l[9]! as int;
@@ -157,19 +174,19 @@ void _serve(SendPort ready) {
             made += match.start - position + replacement.length;
             position = match.end;
             if (made > maxLength) {
-              reply.send(_tooLongReply);
+              reply.send([_tooLongAnswer]);
               return;
             }
           }
           if (made + input.length - position > maxLength) {
-            reply.send(_tooLongReply);
+            reply.send([_tooLongAnswer]);
             return;
           }
         }
-        reply.send(input.replaceAll(re, replacement));
+        reply.send([_answer, input.replaceAll(re, replacement)]);
       }
     } on FormatException catch (e) {
-      reply.send([e.message]);
+      reply.send([_formatError, e.message]);
     }
   });
 }

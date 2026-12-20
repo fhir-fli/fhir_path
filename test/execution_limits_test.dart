@@ -71,10 +71,24 @@ void main() {
     });
 
     test('sort() checks the clock as it compares', () async {
-      engine.maxExecutionMillis = 100;
+      // The limit is set from how long building the items takes here, so
+      // the clock runs out in sort() on a fast or a slow machine: sorting
+      // took about four times as long as building (measured 2026-12-20).
+      final build = Stopwatch()..start();
+      await run('${power(5)}.count()');
+      engine.maxExecutionMillis = build.elapsedMilliseconds * 2 + 50;
+      final expression = '${power(5)}.sort().count()';
       await expectLater(
-        run('${power(5)}.sort().count()'),
-        failsWith("it didn't finish within 0.1 seconds"),
+        run(expression),
+        throwsA(
+          isA<PathEngineException>()
+              .having((e) => e.message, 'message', contains("didn't finish"))
+              .having(
+                (e) => e.location?.column,
+                'column',
+                expression.indexOf('sort()') + 1,
+              ),
+        ),
       );
     });
 
@@ -101,8 +115,30 @@ void main() {
     test('combine() making too many items is an error', () async {
       engine.fpContext.maxItems = 15;
       await expectLater(
-        run('(1|2|3|4|5|6|7|8|9|10).combine(1|2|3|4|5|6|7|8|9|10).count()'),
+        run('(1|2|3|4|5|6|7|8|9|10).combine(1|2|3|4|5|6|7|8|9|10)'),
         failsWith('it made a collection of more than 15 items'),
+      );
+    });
+
+    test('a step after a big collection is checked as Java checks it',
+        () async {
+      // org.hl7.fhir.core 7.0.10 execute checks the collection an
+      // expression ends with, after the steps that follow it: here count()
+      // ends with one item, so the four never reach a check.
+      engine.fpContext.maxItems = 3;
+      expect(
+        await run('(1).combine(2).combine(3).combine(4).count()'),
+        ['4'],
+      );
+    });
+
+    test('evaluateToString() is limited as the strings along the way are',
+        () async {
+      engine.fpContext.maxStringLength = 10;
+      final node = engine.parse("('aaaa' | 'bbbb' | 'cccc')");
+      await expectLater(
+        engine.evaluateToString(Object(), patient, patient, patient, node),
+        failsWith('it made a string of more than 10 characters'),
       );
     });
 
@@ -177,6 +213,9 @@ void main() {
       engine.fpContext.maxStringLength = 20;
       await run("(1|2|3|4|5|6|7|8|9|10).trace('x').count()");
       expect(engine.fpLog.toString(), 'x: 1,2,3,4,5,6,7,8,…');
+      // A second evaluation starts a new log, which is cut again.
+      await run("(1|2|3|4|5|6|7|8|9).trace('x').count()");
+      expect(engine.fpLog.toString(), 'x: 1,2,3,4,5,6,7,8,…');
     });
   });
 
@@ -226,6 +265,13 @@ void main() {
         failsWith(r'Timeout evaluating regex: ^(a+)+$'),
       );
       expect(await run("'abc'.replaceMatches('b', 'x')"), ['axc']);
+    });
+
+    test('any replacement text is a result, never a signal', () async {
+      expect(
+        await run("'x'.replaceMatches('x', 'fhir_path.regex.tooLong')"),
+        ['fhir_path.regex.tooLong'],
+      );
     });
 
     test('matches in parallel evaluations each get their answer', () async {

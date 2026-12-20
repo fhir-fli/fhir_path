@@ -11,7 +11,7 @@
   one regular expression (`fpContext.regexTimeoutMillis`). 0 or less turns
   a limit off. An evaluation started inside another spends the outer
   budget. `trace()`'s log stops at the string limit and ends with an
-  ellipsis.
+  ellipsis, and `evaluateToString()` is held to the string limit.
 - **A regular expression runs in a worker isolate**, so one that never ends
   (`'aaaa…!'.matches('^(a+)+$')`) can be stopped at its deadline. On the web
   there are no isolates, and a match there has no deadline.

@@ -63,7 +63,12 @@ class FHIRPathEngine {
     ExecutionContext context,
     Future<List<FhirNode>> Function() body,
   ) {
-    final limits = ExecutionLimits.current ?? fpContext.makeExecutionLimits();
+    final outer = ExecutionLimits.current;
+    // An evaluation started inside another that is already out of time is
+    // refused at once (org.hl7.fhir.core 7.0.10 limitsFor reads the clock
+    // with isOutOfTimeNow).
+    if (outer != null) fpContext.checkLimitsNow(null, limits: outer);
+    final limits = outer ?? fpContext.makeExecutionLimits();
     context.holders.limits = limits;
     return ExecutionLimits.run(limits, () => EvaluationClock.run(body));
   }
@@ -587,7 +592,7 @@ class FHIRPathEngine {
     FhirNode base,
     ExpressionNode node,
   ) async {
-    return utilities.convertListToString(
+    final text = utilities.convertListToString(
       await evaluateWithContext(
         appInfo,
         focusResource,
@@ -596,6 +601,14 @@ class FHIRPathEngine {
         node,
       ),
     );
+    // As org.hl7.fhir.core 7.0.10 evaluateToString: the string the run
+    // makes is limited as the strings it makes along the way are
+    // (convertToString(items, maxStringLength)).
+    final max = fpContext.maxStringLength;
+    if (max > 0 && text.length > max) {
+      throw fpContext.stringTooLong(null, max);
+    }
+    return text;
   }
 
   Future<bool> evaluateToBoolean(
@@ -1228,11 +1241,6 @@ class FHIRPathEngine {
     // If there's an inner expression (dot or bracket indexing), evaluate that
     // next
     if (exp.inner != null) {
-      // The collection this node made, before the next step reads it: a
-      // step such as count() would otherwise hide a collection past the
-      // limit from the check at the end (org.hl7.fhir.core 7.0.10 checks
-      // only there).
-      fpContext.checkLimits(exp, work, limits: inContext.limits);
       work = await execute(context, work, exp.inner!, false);
     }
 

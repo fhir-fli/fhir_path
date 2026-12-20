@@ -5167,7 +5167,12 @@ class FhirPathFunctions {
   /// it first does, it is cut there and ends with an ellipsis
   /// (org.hl7.fhir.core 7.0.10 logIsFull).
   static bool _logIsFull(StringBuffer log, int max) {
-    if (max <= 0 || log.length < max) return false;
+    if (max <= 0 || log.length < max) {
+      // The log was cleared (each evaluation starts with an empty one), so
+      // it has not been cut.
+      _logCut[log] = null;
+      return false;
+    }
     // A StringBuffer cannot be read a character at a time, so a log already
     // cut is remembered rather than copied out again on every call.
     if (log.length == max && _logCut[log] == max) return true;
