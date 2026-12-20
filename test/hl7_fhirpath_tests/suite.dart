@@ -37,9 +37,9 @@ import 'package:xml/xml.dart';
 ///   UTC+14 was seen to change one (period/testPeriodInvariantOld).
 /// - HL7's runner runs each test with an input on two models (its classes
 ///   and its element model); there is one model here.
-/// - The `<hacker>` group (expressions written to break engines, run by
-///   HL7 with a time limit) and the type-warnings file (empty) are not
-///   used.
+/// - The `<hacker>` group runs in hacker_test.dart, each test in its own
+///   process with a time limit; the warnings file in
+///   hl7_fhirpath_tests_test.dart.
 const suiteDir = 'test/hl7_fhirpath_tests/fhir-test-cases';
 const suiteFile = '$suiteDir/tests-fhir-r4b.xml';
 
@@ -83,10 +83,37 @@ class Hl7FpTest {
   String get id => '$group/$name[$index]';
 }
 
-List<Hl7FpTest> loadSuite([String file = suiteFile]) {
-  final doc = XmlDocument.parse(File(file).readAsStringSync());
+List<Hl7FpTest> loadSuite([String file = suiteFile]) =>
+    _load(XmlDocument.parse(File(file).readAsStringSync()).rootElement);
+
+/// The `<hacker>` group: expressions written to break engines. HL7's file,
+/// verbatim: "Run it with an execution time limit (core uses one second
+/// here), on its own thread, with a hard timeout". hacker_test.dart runs
+/// each in its own process.
+List<Hl7FpTest> loadHacker([String file = suiteFile]) => _load(
+      XmlDocument.parse(File(file).readAsStringSync())
+          .rootElement
+          .getElement('hacker')!,
+    );
+
+/// HL7's warnings file: for each test it names, the static type warnings
+/// checking it should give, as text. Verbatim: "A test that isn't listed
+/// should produce none."
+Map<String, List<String>> loadWarnings([
+  String file = '$suiteDir/tests-fhir-r4b-warnings.xml',
+]) =>
+    {
+      for (final t in XmlDocument.parse(File(file).readAsStringSync())
+          .rootElement
+          .findElements('test'))
+        t.getAttribute('name')!: [
+          for (final w in t.findElements('warning')) w.innerText,
+        ],
+    };
+
+List<Hl7FpTest> _load(XmlElement parent) {
   final tests = <Hl7FpTest>[];
-  for (final group in doc.rootElement.findElements('group')) {
+  for (final group in parent.findElements('group')) {
     var index = 0;
     for (final t in group.childElements) {
       index++;

@@ -1,4 +1,4 @@
 https://github.com/FHIR/fhir-test-cases
-commit 1fa81d21d8ce2fac07a906a1cf406a3c9bf59507 (2026-12-18)
+commit a6fc2520f0a488984c4fcb3ded420c24c287a02e (2026-12-20)
 files: r4b/fhirpath/*.xml, the r4b input files they name, LICENSE.txt, copied unchanged
 converted/: each XML input as JSON, by HL7 validator_cli 7.0.10 (-version 4.3.0 -convert)
