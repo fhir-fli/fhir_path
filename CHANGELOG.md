@@ -4,9 +4,12 @@
   treated every node that is not one of the binding's own element classes
   as a System value, so `resource is Patient` and `value.ofType(Quantity)`
   were false on fhir_validation's JSON nodes and its type and value slicing
-  failed. Only a value the engine made (`isSystemPrimitive`) now counts as
-  a System value, as HL7 Java's `isSystemValue` is false for its validator's
-  own element tree.
+  failed (measured: 436 of 438 fhir_validation tests pass on 0.15.31, all
+  438 on 0.15.32). A `JsonNode` is never a System value now, as HL7 Java's
+  `isSystemValue` is false for its validator's own element tree; every
+  other node is as the binding says. So `type()` results stay
+  `System.ClassInfo` for `ofType` and `as`, and a primitive read from JSON
+  is `FHIR.string`, not `System.String`.
 
 ## 0.15.31
 

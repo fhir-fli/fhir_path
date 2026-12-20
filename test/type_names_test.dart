@@ -48,6 +48,10 @@ void main() {
       ('(Patient as DomainResource).id', ['p1']),
       ('Patient.gender as code', ['male']),
       ('Patient is Nothing', ['false']),
+      // type() gives a System.ClassInfo (Java isSystemValue: not an Element).
+      ('Patient.type().ofType(System.ClassInfo).count()', ['1']),
+      ('(Patient.type() as System.ClassInfo).count()', ['1']),
+      ('Patient.type().is(System.ClassInfo)', ['true']),
     ]) {
       test(expression, () async {
         expect(await run(expression), expected);
@@ -123,6 +127,29 @@ void jsonNodeContent() {
   ]) {
     test(expression, () async {
       final r = await engine.evaluate(patient, engine.parse(expression));
+      expect([for (final x in r) x.primitiveValue], [expected]);
+    });
+  }
+
+  // A primitive read from JSON content is FHIR.string, not System.String,
+  // as the same value held in fhir_r4's own classes is.
+  final person = JsonNode.resource(const {
+    'resourceType': 'Patient',
+    'active': true,
+    'name': [
+      {
+        'given': ['Ann'],
+      },
+    ],
+  });
+  for (final (expression, expected) in const [
+    ('Patient.name.given is System.String', 'false'),
+    ('Patient.name.given is FHIR.string', 'true'),
+    ('Patient.active is System.Boolean', 'false'),
+    ('Patient.name.given.ofType(System.String).count()', '0'),
+  ]) {
+    test(expression, () async {
+      final r = await engine.evaluate(person, engine.parse(expression));
       expect([for (final x in r) x.primitiveValue], [expected]);
     });
   }
