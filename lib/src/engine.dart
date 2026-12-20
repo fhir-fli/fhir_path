@@ -1,5 +1,6 @@
 export 'engine/collection_status.dart';
 export 'engine/execution_context.dart';
+export 'engine/execution_limits.dart';
 export 'engine/execution_type_context.dart';
 export 'engine/expression_node.dart';
 export 'engine/expression_node_with_offset.dart';

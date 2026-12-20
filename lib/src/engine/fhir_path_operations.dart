@@ -64,11 +64,11 @@ class FhirPathOperations {
       case FpOperation.Equals:
         return opEquals(left, right, holder);
       case FpOperation.Equivalent:
-        return opEquivalent(left, right, holder);
+        return opEquivalent(left, right, holder, limits: execContext.limits);
       case FpOperation.NotEquals:
         return opNotEquals(left, right, holder);
       case FpOperation.NotEquivalent:
-        return opNotEquivalent(left, right, holder);
+        return opNotEquivalent(left, right, holder, limits: execContext.limits);
       // A value-less primitive is an empty operand. FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
       // Comparison, verbatim: "If one or both of the arguments is an empty
       // collection, a comparison operator will return an empty collection."
@@ -97,13 +97,13 @@ class FhirPathOperations {
           holder,
         );
       case FpOperation.Union:
-        return opUnion(left, right, holder);
+        return opUnion(left, right, holder, limits: execContext.limits);
       case FpOperation.In:
         return opIn(left, right, holder);
       case FpOperation.MemberOf:
         return opMemberOf(execContext, left, right, holder);
       case FpOperation.Contains:
-        return opContains(left, right, holder);
+        return opContains(left, right, holder, limits: execContext.limits);
       case FpOperation.Or:
         return opOr(left, right, holder);
       case FpOperation.And:
@@ -184,8 +184,9 @@ class FhirPathOperations {
   List<FhirNode> opEquivalent(
     List<FhirNode> left,
     List<FhirNode> right,
-    ExpressionNode expr,
-  ) {
+    ExpressionNode expr, {
+    ExecutionLimits? limits,
+  }) {
     if (left.length != right.length) {
       return utilities.makeBoolean(false);
     }
@@ -193,6 +194,8 @@ class FhirPathOperations {
     var res = true;
 
     for (var i = 0; i < left.length; i++) {
+      // As org.hl7.fhir.core 7.0.10 opEquivalent / opNotEquivalent.
+      fpContext.checkLimits(expr, null, work: right.length, limits: limits);
       var found = false;
       for (var j = 0; j < right.length; j++) {
         if (utilities.doEquivalent(left[i], right[j]) ?? false) {
@@ -246,8 +249,9 @@ class FhirPathOperations {
   List<FhirNode> opNotEquivalent(
     List<FhirNode> left,
     List<FhirNode> right,
-    ExpressionNode expr,
-  ) {
+    ExpressionNode expr, {
+    ExecutionLimits? limits,
+  }) {
     if (left.length != right.length) {
       return utilities.makeBoolean(true);
     }
@@ -255,6 +259,8 @@ class FhirPathOperations {
     var res = true;
 
     for (var i = 0; i < left.length; i++) {
+      // As org.hl7.fhir.core 7.0.10 opEquivalent / opNotEquivalent.
+      fpContext.checkLimits(expr, null, work: right.length, limits: limits);
       var found = false;
       for (var j = 0; j < right.length; j++) {
         if (utilities.doEquivalent(left[i], right[j]) ?? false) {
@@ -598,15 +604,19 @@ class FhirPathOperations {
   List<FhirNode> opUnion(
     List<FhirNode> left,
     List<FhirNode> right,
-    ExpressionNode expr,
-  ) {
+    ExpressionNode expr, {
+    ExecutionLimits? limits,
+  }) {
+    // As org.hl7.fhir.core 7.0.10 opUnion.
     final result = <FhirNode>[];
     for (final item in left) {
+      fpContext.checkLimits(expr, result, work: result.length, limits: limits);
       if (!utilities.doContains(result, item)) {
         result.add(item);
       }
     }
     for (final item in right) {
+      fpContext.checkLimits(expr, result, work: result.length, limits: limits);
       if (!utilities.doContains(result, item)) {
         result.add(item);
       }
@@ -674,6 +684,8 @@ class FhirPathOperations {
     final options = fpContext.terminologyServiceOptions.withCheckValueSetOnly();
 
     for (final l in left) {
+      // As org.hl7.fhir.core 7.0.10 opMemberOf.
+      fpContext.checkLimits(expr, null);
       if (['code', 'string', 'uri'].contains(l.fhirType)) {
         final result = await fpContext.worker.validateCodeForCodingValue(
           options.withGuessSystem(),
@@ -710,14 +722,17 @@ class FhirPathOperations {
   List<FhirNode> opContains(
     List<FhirNode> left,
     List<FhirNode> right,
-    ExpressionNode expr,
-  ) {
+    ExpressionNode expr, {
+    ExecutionLimits? limits,
+  }) {
     if (left.isEmpty || right.isEmpty) {
       return [];
     }
 
     var ans = true;
     for (final r in right) {
+      // As org.hl7.fhir.core 7.0.10 opContains.
+      fpContext.checkLimits(expr, null, work: left.length, limits: limits);
       var found = false;
       for (final l in left) {
         final eq = utilities.doEquals(l, r);

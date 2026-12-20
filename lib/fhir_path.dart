@@ -34,6 +34,7 @@ export 'src/context/resource_cache.dart';
 export 'src/context/type_code.dart';
 export 'src/engine/collection_status.dart';
 export 'src/engine/execution_context.dart';
+export 'src/engine/execution_limits.dart';
 export 'src/engine/execution_type_context.dart';
 export 'src/engine/expression_node.dart';
 export 'src/engine/expression_node_with_offset.dart';

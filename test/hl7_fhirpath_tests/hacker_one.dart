@@ -7,6 +7,10 @@ import 'dart:io';
 
 import 'suite.dart';
 
+/// HL7's file, verbatim: "Run it with an execution time limit (core uses
+/// one second here)". The engine's own limit, as HL7 core sets it.
+const engineLimitMillis = 1000;
+
 Future<void> main(List<String> args) async {
   final t = loadHacker().singleWhere((t) => t.id == args.single);
   // Start the engine and load the input first, so only the test is timed.
@@ -22,7 +26,7 @@ Future<void> main(List<String> args) async {
     ),
   );
   final clock = Stopwatch()..start();
-  final r = await runTest(t);
+  final r = await runTest(t, maxExecutionMillis: engineLimitMillis);
   stdout.writeln(
     jsonEncode({
       'passed': r.passed,

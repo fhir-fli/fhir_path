@@ -271,11 +271,15 @@ String _oneLine(Object? o) {
   return s.length > 300 ? '${s.substring(0, 300)}…' : s;
 }
 
-Future<Hl7FpResult> runTest(Hl7FpTest t) async {
-  final engine = _engine ??= await FHIRPathEngine.create(
+/// Runs [t]. [maxExecutionMillis] is the engine's time limit for the
+/// evaluation (FHIRPathEngine.maxExecutionMillis); null keeps the default.
+Future<Hl7FpResult> runTest(Hl7FpTest t, {int? maxExecutionMillis}) async {
+  final engine = (_engine ??= await FHIRPathEngine.create(
     WorkerContext(resourceCache: _definitions()),
-  );
-  engine.fpContext.allowPolymorphicNames = t.mode == 'lenient/polymorphics';
+  ))
+    ..fpContext.allowPolymorphicNames = t.mode == 'lenient/polymorphics'
+    ..maxExecutionMillis =
+        maxExecutionMillis ?? ExecutionLimits.defaultMaxMillis;
   final notes = <String>[];
   Hl7FpResult fail(String why) => Hl7FpResult(
         t,

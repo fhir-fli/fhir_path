@@ -1,3 +1,36 @@
+## 0.15.30
+
+- **Limits on one evaluation**, ported from HL7's Java engine
+  (org.hl7.fhir.core 7.0.10: `ExecutionLimits`, `FHIRPathEngine.checkLimits`
+  and `checkLength`, `MAX_REPEAT_ROUNDS`, `RegexTimeout`). An expression
+  that runs past a limit is now an error, worded as HL7's messages word it,
+  where before it could run for ever or exhaust memory. The limits: 60
+  seconds (`FHIRPathEngine.maxExecutionMillis`), a collection of 10,000,000
+  items and a string of 10,000,000 characters (`fpContext.maxItems`,
+  `fpContext.maxStringLength`), 1,000 rounds of `repeat()`, and 500 ms for
+  one regular expression (`fpContext.regexTimeoutMillis`). 0 or less turns
+  a limit off. An evaluation started inside another spends the outer
+  budget. `trace()`'s log stops at the string limit and ends with an
+  ellipsis, and `evaluateToString()` is held to the string limit.
+- **A regular expression runs in a worker isolate**, so one that never ends
+  (`'aaaa…!'.matches('^(a+)+$')`) can be stopped at its deadline. On the web
+  there are no isolates, and a match there has no deadline.
+- **`distinct()` and `isDistinct()` key primitive values** rather than
+  comparing every pair, as HL7's Java engine does, when no item is a
+  decimal, Quantity, date, dateTime, instant or time. The answers are the
+  same.
+- **`repeat()` evaluates its expression as at the start of an expression**,
+  as HL7's Java funcRepeat does: in `1.repeat($this + 1)`, `$this` is the
+  item. It gave empty. HL7's testRepeat6 (`(1 | 2).repeat($this).count() =
+  2`) now passes.
+- The time and size checks cost about 10%: a million-item `select()` took
+  1,187 to 1,216 ms against 1,072 to 1,092 ms before (fastest of 7 runs,
+  measured 2026-12-20).
+- HL7's hacker tests: 36 of 50 pass, from 13. Of the 14 still failing, 4 are
+  regular expressions HL7 Java answers false and this engine stops at
+  500 ms; 2 build a million items, which this engine does not do within
+  HL7's one-second limit; 8 are number and date edge cases.
+
 ## 0.15.29
 
 - **`toDate(format)`, `toDateTime(format)`, `convertsToDate(format)` and
