@@ -100,6 +100,11 @@ void main() {
           }
         }
         if (known.containsKey(t.id)) {
+          // A failure recorded as HL7's one-second limit depends on the
+          // machine: CI's runner built QuadraticDistinct's million items in
+          // time on 2026-12-20 where this laptop took 1.2 to 1.5 s. Such a
+          // test may pass; any other failure must stay as recorded.
+          if (passed && known[t.id]!.contains('FHIRPATH_TIMEOUT')) return;
           expect(
             passed,
             isFalse,
