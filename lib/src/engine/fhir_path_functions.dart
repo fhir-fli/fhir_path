@@ -9,6 +9,7 @@ import 'package:fhir_path/src/context/fhir_worker_context.dart';
 import 'package:fhir_path/src/internal.dart';
 import 'package:fhir_path/src/model/model_binding.dart';
 import 'package:fhir_path/src/types/evaluation_clock.dart';
+import 'package:fhir_path/src/utils/date_format_codes.dart';
 import 'package:fhir_path/src/utils/path_string_extensions.dart';
 import 'package:ucum/ucum.dart' show UcumException;
 
@@ -348,8 +349,14 @@ class FhirPathFunctions {
       case FpFunction.ToQuantity:
         return funcToQuantity(execContext, focus, exp);
       case FpFunction.ToDateTime:
+        if (exp.parameters.isNotEmpty) {
+          return _byFormat(execContext, focus, exp, dateTime: true);
+        }
         return funcToDateTime(execContext, focus, exp);
       case FpFunction.ToDate:
+        if (exp.parameters.isNotEmpty) {
+          return _byFormat(execContext, focus, exp, dateTime: false);
+        }
         return funcToDate(execContext, focus, exp);
       case FpFunction.ToTime:
         return funcToTime(execContext, focus, exp);
@@ -410,6 +417,15 @@ class FhirPathFunctions {
           exp,
         );
       case FpFunction.ConvertsToDateTime:
+        if (exp.parameters.isNotEmpty &&
+            stringClassTypeNames.contains(focus.first.fhirType)) {
+          return [
+            fpContext.factory.boolean(
+              (await _byFormat(execContext, focus, exp, dateTime: true))
+                  .isNotEmpty,
+            ),
+          ];
+        }
         return funcIsDateTime(focus);
       case FpFunction.IsDate:
         return operations.opIs(
@@ -418,6 +434,15 @@ class FhirPathFunctions {
           exp,
         );
       case FpFunction.ConvertsToDate:
+        if (exp.parameters.isNotEmpty &&
+            stringClassTypeNames.contains(focus.first.fhirType)) {
+          return [
+            fpContext.factory.boolean(
+              (await _byFormat(execContext, focus, exp, dateTime: false))
+                  .isNotEmpty,
+            ),
+          ];
+        }
         return funcIsDate(focus);
       case FpFunction.IsTime:
         return operations.opIs(
@@ -3357,6 +3382,56 @@ class FhirPathFunctions {
     r'(T([01][0-9]|2[0-3])(:[0-5][0-9](:([0-5][0-9]|60))?)?(\.[0-9]+)?'
     r'(Z|(\+|-)((0[0-9]|1[0-3]):[0-5][0-9]|14:00))?)?)?)?$',
   );
+
+  /// toDate(format) and toDateTime(format): FHIRPath 3.0.0
+  /// (hl7.org/fhirpath/STU3/en, read 2026-12-19), verbatim: "When the
+  /// optional format parameter is provided, it is used as a template
+  /// instead of the default format. If the input is not a string, the
+  /// format parameter it ignored." with "'150124'.toDate('ddMMyy') //
+  /// returns @2024-01-15", "'15-01-2024'.toDate('dd-MM-yyyy') // returns
+  /// @2024-01-15" and "'12-27'.toDate('MM-yy') // returns @2027-12 (a
+  /// partial date with just year and month entered)". The codes are read
+  /// by [dateByFormat] and [dateTimeByFormat]. HL7 Java (core 7.0.10),
+  /// fhirpath.js 6.0.0 and fhirpathpy 3.0.3 refuse the argument, and
+  /// Firely SDK 5.13.4 has no toDate (run 2026-12-19).
+  Future<List<FhirNode>> _byFormat(
+    ExecutionContext execContext,
+    List<FhirNode> focus,
+    ExpressionNode exp, {
+    required bool dateTime,
+  }) async {
+    if (focus.length > 1) {
+      throw fpContext.makeException(exp, 'FHIRPATH_NO_COLLECTION', [
+        exp.name ?? '',
+        focus.length,
+      ]);
+    }
+    final format = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
+    );
+    if (focus.isEmpty) return [];
+    final item = focus.first;
+    if (!stringClassTypeNames.contains(item.fhirType)) {
+      return dateTime
+          ? funcToDateTime(execContext, focus, exp)
+          : funcToDate(execContext, focus, exp);
+    }
+    final value = item.primitiveValue;
+    if (format.isEmpty || value == null) return [];
+    final template = format.first.primitiveValue ?? '';
+    if (dateTime) {
+      final text = dateTimeByFormat(value, template);
+      final node = text == null ? null : fpContext.factory.tryDateTime(text);
+      return node == null ? [] : [node];
+    }
+    final text = dateByFormat(value, template);
+    final node = text == null ? null : fpContext.factory.tryDate(text);
+    return node == null ? [] : [node];
+  }
 
   List<FhirNode> funcToDateTime(
     ExecutionContext execContext,

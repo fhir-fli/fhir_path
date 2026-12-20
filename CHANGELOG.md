@@ -1,3 +1,17 @@
+## 0.15.29
+
+- **`toDate(format)`, `toDateTime(format)`, `convertsToDate(format)` and
+  `convertsToDateTime(format)`** read a string by a template. FHIRPath 3.0.0
+  (hl7.org/fhirpath/STU3/en, read 2026-12-19), verbatim: "'150124'.toDate('ddMMyy')
+  // returns @2024-01-15" and "'12-27'.toDate('MM-yy') // returns @2027-12".
+  The parser refused the argument. The codes come from that page's
+  Date/DateTime String Format Codes table: every code it marks required
+  (yyyy, MM, dd, hh, HH, mm, ss, S, a, Z) and the optional number codes
+  (yy, M, d, h, H, m, s). yy reads 00-49 as 2000-2049 and 50-99 as
+  1950-1999, the table's "common approach". Month names (MMM, MMMM) and
+  time-zone names (z), marked optional there, are not read: a template
+  with one gives empty. a (AM/PM) is read in English only.
+
 ## 0.15.28
 
 - **A calendar duration added to UCUM 'a' or 'mo' is empty** (`1 'a' + 1 day`

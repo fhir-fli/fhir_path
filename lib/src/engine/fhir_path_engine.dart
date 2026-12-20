@@ -976,9 +976,11 @@ class FHIRPathEngine {
         return boolean();
       case FpFunction.ToDate:
         checkContextPrimitive(focus, 'toDate', false, exp);
+        await params([single(TypeDetails.FP_String)]);
         return single(TypeDetails.FP_DateTime);
       case FpFunction.ToDateTime:
         checkContextPrimitive(focus, 'ToDateTime', false, exp);
+        await params([single(TypeDetails.FP_String)]);
         return single(TypeDetails.FP_DateTime);
       case FpFunction.ToTime:
         checkContextPrimitive(focus, 'ToTime', false, exp);
@@ -990,10 +992,13 @@ class FHIRPathEngine {
         checkContextPrimitive(focus, name, true, exp);
         await params([single(TypeDetails.FP_String)]);
         return boolean();
-      case FpFunction.ConvertsToInteger:
-      case FpFunction.ConvertsToDecimal:
       case FpFunction.ConvertsToDateTime:
       case FpFunction.ConvertsToDate:
+        checkContextPrimitive(focus, name, false, exp);
+        await params([single(TypeDetails.FP_String)]);
+        return boolean();
+      case FpFunction.ConvertsToInteger:
+      case FpFunction.ConvertsToDecimal:
       case FpFunction.ConvertsToTime:
       case FpFunction.ConvertsToBoolean:
         checkContextPrimitive(focus, name, false, exp);
@@ -2216,9 +2221,13 @@ class FHIRPathEngine {
       case FpFunction.ToBoolean:
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.ToDateTime:
-        return checkParamCount(lexer, location, exp, 0);
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19):
+        // toDateTime([format : string]).
+        return checkParamCountBoundary(lexer, location, exp, 0, 1);
       case FpFunction.ToDate:
-        return checkParamCount(lexer, location, exp, 0);
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19):
+        // toDate([format : string]).
+        return checkParamCountBoundary(lexer, location, exp, 0, 1);
       case FpFunction.ToTime:
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.IsInteger:
@@ -2246,11 +2255,15 @@ class FHIRPathEngine {
       case FpFunction.IsDateTime:
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.ConvertsToDateTime:
-        return checkParamCount(lexer, location, exp, 0);
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19):
+        // convertsToDateTime([format : string]).
+        return checkParamCountBoundary(lexer, location, exp, 0, 1);
       case FpFunction.IsDate:
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.ConvertsToDate:
-        return checkParamCount(lexer, location, exp, 0);
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19):
+        // convertsToDate([format : string]).
+        return checkParamCountBoundary(lexer, location, exp, 0, 1);
       case FpFunction.IsTime:
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.ConvertsToTime:
