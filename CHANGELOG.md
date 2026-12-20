@@ -1,3 +1,11 @@
+## 0.15.28
+
+- **A calendar duration added to UCUM 'a' or 'mo' is empty** (`1 'a' + 1 day`
+  was 366.25 days). FHIRPath 3.0.0: "Quantity addition with month or year
+  units requires explicit conversion, otherwise the result is empty." HL7
+  Java, Firely and fhirpath.js give empty. `1 'a'.toQuantity('days') + 1 day`
+  is 366.25 days.
+
 ## 0.15.27
 
 Each change follows a rule or worked example in FHIRPath 3.0.0

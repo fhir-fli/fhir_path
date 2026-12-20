@@ -478,6 +478,16 @@ class FhirPathArithmetic {
     if (calendarYearOrMonth(l) != null || calendarYearOrMonth(r) != null) {
       return null;
     }
+    // The same note across unit systems: a calendar keyword beside UCUM
+    // 'a' or 'mo' is year or month arithmetic too. HL7 Java (core 7.0.10),
+    // Firely SDK 5.13.4 and fhirpath.js 6.0.0 give empty for 1 'a' + 1 day
+    // (run 2026-12-19).
+    bool ucumYearOrMonth(ArithmeticQuantity q) =>
+        q.system == ucum && (q.code == 'a' || q.code == 'mo');
+    if ((calendarKeyword(l) != null && ucumYearOrMonth(r)) ||
+        (calendarKeyword(r) != null && ucumYearOrMonth(l))) {
+      return null;
+    }
     if (!l.hasCode || !r.hasCode || l.system != ucum || r.system != ucum) {
       return null;
     }
