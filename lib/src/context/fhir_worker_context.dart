@@ -179,8 +179,12 @@ class FhirWorkerContext implements IWorkerContext {
     } else if (ns == 'FHIR') {
       // Java funcIs: "a System value isn't of a FHIR type (FHIR.string is
       // not System.String)"; FHIR R4B fhirpath.html 2.9.1.2: "FHIR.string is
-      // a different type to System.String."
-      if (binding.isSystemValue(node)) return false;
+      // a different type to System.String." (read 2026-12-20). Only a value
+      // the engine made counts here (isSystemPrimitive): Java's isSystemValue
+      // is false for the validator's element tree (elementmodel.Element), and
+      // a node of another class, such as fhir_validation's JSON nodes, is
+      // content too.
+      if (binding.isSystemPrimitive(node)) return false;
       return isSubtypeOf(node.fhirType, name);
     }
     return false;
@@ -195,11 +199,11 @@ class FhirWorkerContext implements IWorkerContext {
   @override
   Future<bool> matchesOfType(FhirNode node, String tn) async {
     if (tn.startsWith('System.')) {
-      // Java isOfResolvedType: isSystemValue(b) && b.hasType(name).
-      return binding.isSystemValue(node) && node.hasType([tn.substring(7)]);
+      return binding.isSystemPrimitive(node) && node.hasType([tn.substring(7)]);
     } else if (tn.startsWith('FHIR.')) {
-      // A System value isn't of a FHIR type (Java isOfResolvedType).
-      if (binding.isSystemValue(node)) return false;
+      // A value the engine made isn't of a FHIR type (Java
+      // isOfResolvedType); content of any node class is.
+      if (binding.isSystemPrimitive(node)) return false;
       final tnp = tn.substring(5);
       if (node.fhirType == tnp) return true;
       var step = await _resolveTypeNodeByName(node.fhirType);

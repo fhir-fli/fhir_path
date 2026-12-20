@@ -1,3 +1,13 @@
+## 0.15.32
+
+- **Fix: content held in another node class is FHIR content again.** 0.15.31
+  treated every node that is not one of the binding's own element classes
+  as a System value, so `resource is Patient` and `value.ofType(Quantity)`
+  were false on fhir_validation's JSON nodes and its type and value slicing
+  failed. Only a value the engine made (`isSystemPrimitive`) now counts as
+  a System value, as HL7 Java's `isSystemValue` is false for its validator's
+  own element tree.
+
 ## 0.15.31
 
 - **Type names in `is`, `as` and `ofType` are looked up as FHIRPath 3.0.0

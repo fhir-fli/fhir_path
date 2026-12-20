@@ -7,6 +7,7 @@
 // an empty definition cache, so the names resolve from the model's own
 // type table.
 
+import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/fhir_path.dart';
 import 'package:fhir_r4/fhir_r4.dart';
 import 'package:fhir_r4_path/fhir_r4_path.dart' show WorkerContext;
@@ -69,6 +70,8 @@ void main() {
     }
   });
 
+  group('content in another node class', jsonNodeContent);
+
   group('doNotEnforceAsCaseSensitive (Java fhirPathTypesCaseInsensitive)', () {
     late FHIRPathEngine relaxed;
     setUpAll(() async {
@@ -93,4 +96,34 @@ void main() {
       });
     }
   });
+}
+
+// Content held in another node class is FHIR content, not a System value:
+// fhir_validation evaluates its slicing discriminators (`resource is
+// Patient`, `value.ofType(Quantity)`) on JsonNode with the R4 binding.
+// Java's isSystemValue is false for its validator's element tree.
+void jsonNodeContent() {
+  late FHIRPathEngine engine;
+  final patient = JsonNode.resource(const {
+    'resourceType': 'Bundle',
+    'type': 'collection',
+    'entry': [
+      {
+        'resource': {'resourceType': 'Patient', 'id': 'p1'},
+      },
+    ],
+  });
+
+  setUpAll(() async => engine = await FHIRPathEngine.create(WorkerContext()));
+
+  for (final (expression, expected) in const [
+    ('Bundle.entry.resource is Patient', 'true'),
+    ('Bundle.entry.resource.ofType(Patient).count()', '1'),
+    ('(Bundle.entry.resource as Patient).id', 'p1'),
+  ]) {
+    test(expression, () async {
+      final r = await engine.evaluate(patient, engine.parse(expression));
+      expect([for (final x in r) x.primitiveValue], [expected]);
+    });
+  }
 }
