@@ -17,8 +17,17 @@
   false. A value read from a resource is unchanged: `Patient.name.given` is
   still FHIR.string. fhirpath.js, fhirpathpy and Firely give true for
   `(4 'mg') is Quantity`; HL7's tests and Java give false.
-- `as` (operator and function) now filters as `ofType` does, as in Java.
-- New `IWorkerContext.isTypeName`, an exact-case type-name check.
+- `as` (operator and function) now filters as `ofType` does, as in Java, so
+  `Patient.name.given.as(System.String)` is empty (HL7 testTypeNames 15, 16,
+  19 and 20). FHIR R4B fhirpath.html 2.9.1.2 calls that expression valid;
+  it still runs without error.
+- Content that spelt a FHIR type with a capital now fails as it does in
+  every engine measured on 2026-12-20: `value as Code`
+  (subscriptions-backport R4 1.1.0) and `ofType(Uri)` are errors in HL7
+  Java 7.0.10 and fhirpath.js 6.0.0 and empty in fhirpathpy and Firely;
+  none returns the value. Set `fpContext.doNotEnforceAsCaseSensitive` to
+  accept them.
+- New `FhirWorkerContext.isTypeName`, an exact-case type-name check.
 - HL7's R4B suite: 40 more tests pass, all 21 of testTypeNames among them.
 
 ## 0.15.30

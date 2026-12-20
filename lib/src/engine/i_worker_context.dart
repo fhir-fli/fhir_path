@@ -45,12 +45,6 @@ abstract class IWorkerContext {
   /// Whether [typeName] names a known type of the bound model.
   Future<bool> isKnownType(String typeName);
 
-  /// Whether [typeName] is, exactly as spelt, the name of a type of this
-  /// model (Java FHIRPathEngine.fhirTypeName: a type definition whose type is
-  /// [typeName]; a constraint such as SimpleQuantity names no type). Unlike
-  /// [isKnownType], case matters: `string` is a FHIR type, `String` is not.
-  Future<bool> isTypeName(String typeName);
-
   /// Whether [type] is [superType] or inherits from it (the
   /// `baseDefinition` walk, WITHOUT a primitive-kind stop — see the type
   /// operators' walk asymmetry).

@@ -104,7 +104,10 @@ class FhirWorkerContext implements IWorkerContext {
     }
   }
 
-  @override
+  /// Whether [typeName] is, exactly as spelt, the name of a type of this
+  /// model (Java FHIRPathEngine.fhirTypeName: a type definition whose type is
+  /// [typeName]; a constraint such as SimpleQuantity names no type). Unlike
+  /// [isKnownType], case matters: `string` is a FHIR type, `String` is not.
   Future<bool> isTypeName(String typeName) async {
     final entry = _table[typeName];
     if (entry != null) return entry.derivation != 'constraint';

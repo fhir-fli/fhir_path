@@ -1229,8 +1229,10 @@ class FhirPathFunctions {
     final result = <FhirNode>[];
     final p = expr.parameters.first;
     final tn = p.inner != null ? '${p.name}.${p.inner!.name}' : p.name ?? '';
-    // Java funcOfType: a name that resolves to no type is an error, as
-    // FHIRPath 3.0.0 says for `is` and `as`.
+    // Java funcOfType: a name that resolves to no type is an error. The
+    // FHIRPath 3.0.0 text (hl7.org/fhirpath/STU3, is and as, read
+    // 2026-12-20) gives the error for `is` and `as`; for `is`, Java and
+    // HL7's testTypeNames 35 and 36 give false instead.
     final rtn = await engine.resolveTypeName(tn);
     if (rtn == null) {
       throw PathEngineException('The type $tn is not valid');

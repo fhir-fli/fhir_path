@@ -124,7 +124,7 @@ class _TypedStubWorkerContext extends StubWorkerContext {
 
   // `is Patient` resolves its type name through the worker first.
   @override
-  Future<bool> isTypeName(String typeName) async =>
+  Future<bool> isKnownType(String typeName) async =>
       const {'Patient', 'Group', 'Observation'}.contains(typeName);
 }
 

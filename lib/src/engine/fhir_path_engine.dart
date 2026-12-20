@@ -3030,11 +3030,18 @@ class FHIRPathEngine {
   /// Java FHIRPathEngine.fhirTypeName: [n] when it names a FHIR type.
   Future<String?> _fhirTypeName(String n) async {
     if (n.isEmpty || n.contains('.')) return null;
-    // The model's own type table first (it needs no definitions loaded),
-    // then a definition in the cache; both match the name exactly.
-    if (await fpContext.worker.isTypeName(n)) return n;
-    final sd = await _typeDefinition(n);
-    if (sd != null && _nodeString(sd, 'type') == n) return n;
+    final worker = fpContext.worker;
+    if (worker is FhirWorkerContext) {
+      // The model's own type table first (it needs no definitions loaded),
+      // then a definition in the cache; both match the name exactly.
+      if (await worker.isTypeName(n)) return n;
+      final sd = await _typeDefinition(n);
+      if (sd != null && _nodeString(sd, 'type') == n) return n;
+    } else if (await worker.isKnownType(n)) {
+      // Another worker: its own isKnownType decides, as `as` and `ofType`
+      // asked it before this resolver existed.
+      return n;
+    }
     if (!fpContext.doNotEnforceAsCaseSensitive) return null;
     // Java fhirPathTypesCaseInsensitive: a FHIR type name of any case.
     final lower = n.toLowerCase();
