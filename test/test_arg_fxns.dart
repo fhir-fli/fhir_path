@@ -1265,19 +1265,29 @@ Future<void> testArgFxns() async {
       ),
       [true.toFhirBoolean],
     );
+    // An Integer is not a String: FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en,
+    // read 2026-12-19), String Manipulation, verbatim: "If there is more
+    // than one item, or an item that is not a String, the evaluation of the
+    // expression will end and signal an error to the calling environment."
+    // Firely SDK 5.13.4, fhirpath.js 6.0.0 and fhirpathpy 3.0.3 raise it.
     expect(
-      await walkPath(
+      () => walkPath(
         context: patient3,
         pathExpression: "35.matches('[2-9]|[12]d|3[0-6]')",
       ),
-      [true.toFhirBoolean],
+      throwsA(const TypeMatcher<PathEngineException>()),
     );
+    // An Integer is not a String: FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en,
+    // read 2026-12-19), String Manipulation, verbatim: "If there is more
+    // than one item, or an item that is not a String, the evaluation of the
+    // expression will end and signal an error to the calling environment."
+    // Firely SDK 5.13.4, fhirpath.js 6.0.0 and fhirpathpy 3.0.3 raise it.
     expect(
-      await walkPath(
+      () => walkPath(
         context: patient3,
         pathExpression: "38.matches('[2-9]|[12]d|3[0-6]')",
       ),
-      [true.toFhirBoolean],
+      throwsA(const TypeMatcher<PathEngineException>()),
     );
     expect(
       await walkPath(

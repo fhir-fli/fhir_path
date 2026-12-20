@@ -218,6 +218,171 @@ class FhirPathArithmetic {
     return keyword;
   }
 
+  /// Sizes of the calendar duration keywords, in milliseconds: FHIRPath
+  /// 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19), Time-valued
+  /// Quantities: 1 year is 365 days (or 12 months), 1 month 30 days, 1
+  /// week 7 days, then 24 hours, 60 minutes, 60 seconds, 1000
+  /// milliseconds.
+  static final Map<String, JavaBigDecimal> _calendarMillis = {
+    'years': JavaBigDecimal.fromInt(365 * 86400000),
+    'months': JavaBigDecimal.fromInt(30 * 86400000),
+    'weeks': JavaBigDecimal.fromInt(7 * 86400000),
+    'days': JavaBigDecimal.fromInt(86400000),
+    'hours': JavaBigDecimal.fromInt(3600000),
+    'minutes': JavaBigDecimal.fromInt(60000),
+    'seconds': JavaBigDecimal.fromInt(1000),
+    'milliseconds': JavaBigDecimal.fromInt(1),
+  };
+
+  /// [q] converted to [target], a UCUM code or a calendar duration
+  /// keyword (toQuantity(unit)), or null when it can't be.
+  ///
+  /// FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19),
+  /// Time-valued Quantities, verbatim: "When explicitly converting between
+  /// UCUM definite durations and calendar units of differing magnitudes
+  /// (e.g. days and weeks), perform the conversion within the unit system
+  /// of the source, then change the unit to the corresponding target
+  /// unit", with "7 days.toQuantity('wk') // 7 days → 1 week → 1 'wk'",
+  /// "182.5 days.toQuantity('a') // 182.5 days → 0.5 year → 0.5 'a'" and
+  /// "182.5 'd'.toQuantity('a') // 0.4996577686516085 'a' ; UCUM conversion
+  /// result"; and Quantity Equality: "1 year.toQuantity('a') = 1 'a' //
+  /// true ; intentionally converting to UCUM units". Within the calendar
+  /// system a year is 12 months, otherwise the table's days ("1
+  /// year.toQuantity('month') + 12 months // 24 months"). A number is a
+  /// quantity of UCUM '1'.
+  FhirNode? convertQuantity(ArithmeticQuantity q, String target) {
+    final value = q.value;
+    if (value == null || target.isEmpty) return null;
+    final from = calendarKeyword(q);
+    final to = _calendarWords.contains(target)
+        ? (target.endsWith('s') ? target : '${target}s')
+        : null;
+    if (from != null) {
+      final calendarTarget = to ?? _calendarFor(target);
+      if (calendarTarget != null) {
+        final converted = _calendarConvert(value, from, calendarTarget);
+        return to != null
+            ? _calendarQuantity(converted, target, to)
+            : _ucumQuantity(converted, target);
+      }
+      // A UCUM time unit with no calendar unit beside it (say 'us'): a
+      // keyword from week down is its UCUM unit by definition.
+      final code = _ucumCodeFor(from);
+      if (code == null) return null;
+      final converted = _ucumConvert(value, code, target);
+      return converted == null ? null : _ucumQuantity(converted, target);
+    }
+    final fromCode = _ucumCodeOf(q);
+    if (fromCode == null) return null;
+    if (to != null) {
+      final converted = _ucumConvert(value, fromCode, _ucumMatching(to));
+      return converted == null
+          ? null
+          : _calendarQuantity(converted, target, to);
+    }
+    final converted = _ucumConvert(value, fromCode, target);
+    return converted == null ? null : _ucumQuantity(converted, target);
+  }
+
+  /// [value] in calendar unit [from] as calendar unit [to], both plural.
+  static JavaBigDecimal _calendarConvert(
+    JavaBigDecimal value,
+    String from,
+    String to,
+  ) {
+    if (from == to) return value;
+    if ({from, to}.containsAll(const ['years', 'months'])) {
+      return from == 'years'
+          ? value.multiply(JavaBigDecimal.fromInt(12))
+          : value.divide(JavaBigDecimal.fromInt(12));
+    }
+    return value.multiply(_calendarMillis[from]!).divide(_calendarMillis[to]!);
+  }
+
+  FhirNode _calendarQuantity(JavaBigDecimal v, String unit, String plural) {
+    final code = _ucumCodeFor(plural);
+    return makeSystemQuantity(
+      value: tidyConversion(v).toString(),
+      unit: unit,
+      system: code == null ? null : ucum,
+      code: code,
+    );
+  }
+
+  FhirNode _ucumQuantity(JavaBigDecimal v, String code) => makeSystemQuantity(
+        value: tidyConversion(v).toString(),
+        unit: code,
+        system: ucum,
+        code: code,
+      );
+
+  /// The calendar unit (plural) a UCUM time code stands beside in the
+  /// Time-valued Quantities table, or null.
+  static String? _calendarFor(String code) => switch (code) {
+        'a' => 'years',
+        'mo' => 'months',
+        'wk' => 'weeks',
+        'd' => 'days',
+        'h' => 'hours',
+        'min' => 'minutes',
+        's' => 'seconds',
+        'ms' => 'milliseconds',
+        _ => null,
+      };
+
+  /// The UCUM code beside a calendar unit (plural) in the table.
+  static String _ucumMatching(String plural) => switch (plural) {
+        'years' => 'a',
+        'months' => 'mo',
+        _ => _ucumCodeFor(plural)!,
+      };
+
+  /// The UCUM code of a calendar keyword from week down, or null.
+  static String? _ucumCodeFor(String plural) => switch (plural) {
+        'weeks' => 'wk',
+        'days' => 'd',
+        'hours' => 'h',
+        'minutes' => 'min',
+        'seconds' => 's',
+        'milliseconds' => 'ms',
+        _ => null,
+      };
+
+  /// The UCUM code [q] is in: its code, or '1' for a bare number.
+  static String? _ucumCodeOf(ArithmeticQuantity q) {
+    if (q.hasCode) return !q.hasSystem || q.system == ucum ? q.code : null;
+    return q.hasUnit ? null : '1';
+  }
+
+  /// [value] in UCUM [from] as UCUM [to], or null when either is not a
+  /// valid unit or they measure different things.
+  JavaBigDecimal? _ucumConvert(JavaBigDecimal value, String from, String to) {
+    try {
+      final service = fpContext.worker.ucumService;
+      final fu = service.getCanonicalUnits(from);
+      final tu = service.getCanonicalUnits(to);
+      if (fu != tu) return null;
+      if (from == to) return value;
+      return _fromUcum(service.convert(_ucumDecimal(value), from, to));
+    } on UcumException {
+      return null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The plural calendar keyword for a UCUM definite-duration [code], or
+  /// null (FHIRPath 3.0.0 Time-valued Quantities table).
+  static String? _calendarKeywordFor(String? code) => switch (code) {
+        'wk' => 'weeks',
+        'd' => 'days',
+        'h' => 'hours',
+        'min' => 'minutes',
+        's' => 'seconds',
+        'ms' => 'milliseconds',
+        _ => null,
+      };
+
   /// calendarYearOrMonth: "year" or "month" for a calendar year or month
   /// (no code), or null.
   static String? calendarYearOrMonth(ArithmeticQuantity q) {
@@ -287,13 +452,23 @@ class FhirPathArithmetic {
     if (isPlastic(r)) {
       r = ArithmeticQuantity(value: r.value, system: ucum, code: '1');
     }
-    if (isPlastic(l) != isPlastic(r) && !hasNoDimension(isPlastic(l) ? r : l)) {
-      return systemQuantity(l.value!.add(rv), isPlastic(l) ? r : l);
-    }
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19), Math,
+    // + (addition), verbatim: "Performing addition with mixed type
+    // parameters of either Integer, Long or Decimal and Quantity will
+    // result in an Implicit conversion of the Numeric argument to a
+    // Quantity (with the UCUM default unit '1'). This means that unless the
+    // unit of the quantity was '1' too, the addition will return empty as
+    // the units are not commensurate." and "2 + 2 'cm' // empty ({ })".
+    // Not Java's (validator_cli 7.0.10 keeps the other unit); fhirpath.js
+    // 6.0.0 gives empty (run 2026-12-19). The number is now 1 '1', and the
+    // UCUM check below decides.
     if (sameUnit(l, r)) {
-      final lk = calendarKeyword(l);
-      final keep = lk != null && lk == calendarKeyword(r);
-      return systemQuantity(l.value!.add(rv), l, unit: keep ? lk : null);
+      // A calendar keyword on either side keeps it: "When the operands come
+      // from different time-valued unit systems, the result is expressed
+      // in calendar units." (FHIRPath 3.0.0, + (addition), read
+      // 2026-12-19).
+      final keyword = calendarKeyword(l) ?? calendarKeyword(r);
+      return systemQuantity(l.value!.add(rv), l, unit: keyword);
     }
     // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18), Math,
     // + (addition), verbatim: "Quantity addition with month or year units
@@ -323,20 +498,33 @@ class FhirPathArithmetic {
           .getCanonicalForm(Pair(value: UcumDecimal.fromInt(1), unit: r.code!));
       if (lu.unit != ru.unit) return null; // different dimensions
       final c = lu.value.comparesTo(ru.value);
+      // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19), Math,
+      // + (addition), verbatim: "When the operands come from different
+      // time-valued unit systems, the result is expressed in calendar
+      // units." with "60 's' + 2 minutes // 180 seconds", "1 'wk' + 2 days
+      // // 9 days", "2 minutes + 60 seconds // 180 seconds" and "1 week +
+      // 14 days // 21 days"; "3 'd' + 1 'wk' // 10 'd'" stays UCUM.
+      final calendar = calendarKeyword(l) != null || calendarKeyword(r) != null;
+      FhirNode result(JavaBigDecimal value, ArithmeticQuantity unitOf) =>
+          systemQuantity(
+            value,
+            unitOf,
+            unit: calendar ? _calendarKeywordFor(unitOf.code) : null,
+          );
       if (c == 0) {
-        return systemQuantity(l.value!.add(rv), isPlastic(l) ? r : l);
+        return result(l.value!.add(rv), isPlastic(l) ? r : l);
       }
       if (c < 0) {
         final converted =
             _fromUcum(service.convert(_ucumDecimal(rv), r.code!, l.code!));
         if (converted == null) return null;
-        return systemQuantity(l.value!.add(tidyConversion(converted)), l);
+        return result(l.value!.add(tidyConversion(converted)), l);
       } else {
         final converted = _fromUcum(
           service.convert(_ucumDecimal(l.value!), l.code!, r.code!),
         );
         if (converted == null) return null;
-        return systemQuantity(tidyConversion(converted).add(rv), r);
+        return result(tidyConversion(converted).add(rv), r);
       }
     } on UcumException {
       return null; // a unit that isn't valid
@@ -376,6 +564,21 @@ class FhirPathArithmetic {
     ExpressionNode expr,
   ) =>
       expr.kind != ExpressionNodeKind.unary && _anySpecial(a, b);
+
+  /// A signed Quantity: FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read
+  /// 2026-12-19), Unary operators, verbatim: "The - operator will negate
+  /// the numeric value. If the value is a Quantity, the unit remains
+  /// unchanged." The engine evaluates a sign as 0 - x, and 0 is a number,
+  /// which addition would refuse beside a unit other than '1'.
+  FhirNode? _signed(ArithmeticQuantity q, {required bool negate}) {
+    final value = q.value;
+    if (value == null) return null;
+    return systemQuantity(
+      negate ? value.negate() : value,
+      q,
+      unit: q.hasUnit ? q.unit : null,
+    );
+  }
 
   /// Special, or not a valid UCUM unit: the same sentence covers both
   /// ("invalid or "special" units will result in empty"), and Addition
@@ -527,7 +730,10 @@ class FhirPathArithmetic {
     if (isQuantityArithmetic(l, r)) {
       final lq = asArithmeticQuantity(l);
       final rq = asArithmeticQuantity(r);
-      if (lq != null && rq != null && !_refused(lq, rq, expr)) {
+      if (expr.kind == ExpressionNodeKind.unary && rq != null) {
+        final q = _signed(rq, negate: false);
+        if (q != null) result.add(q);
+      } else if (lq != null && rq != null && !_refused(lq, rq, expr)) {
         final q = addQuantities(lq, rq, false);
         if (q != null) result.add(q);
       }
@@ -582,7 +788,10 @@ class FhirPathArithmetic {
     if (isQuantityArithmetic(l, r)) {
       final lq = asArithmeticQuantity(l);
       final rq = asArithmeticQuantity(r);
-      if (lq != null && rq != null && !_refused(lq, rq, expr)) {
+      if (expr.kind == ExpressionNodeKind.unary && rq != null) {
+        final q = _signed(rq, negate: true);
+        if (q != null) result.add(q);
+      } else if (lq != null && rq != null && !_refused(lq, rq, expr)) {
         final q = addQuantities(lq, rq, true);
         if (q != null) result.add(q);
       }

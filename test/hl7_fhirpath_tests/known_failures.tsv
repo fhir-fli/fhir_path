@@ -236,9 +236,20 @@ testResultTypes/testResultTypes68[67]	item 0: expected false, got true
 testQuantityArithmetic/testQuantityArithmetic8[8]	item 0: expected false, got true
 testQuantityArithmetic/testQuantityArithmetic9[9]	item 0: expected false, got true
 testQuantityArithmetic/testQuantityArithmetic30[30]	expected 1 items, got 0: []
+testQuantityArithmetic/testQuantityArithmetic34[34]	expected 1 items, got 0: []
+testQuantityArithmetic/testQuantityArithmetic35[35]	expected 1 items, got 0: []
+testQuantityArithmetic/testQuantityArithmetic36[36]	expected 1 items, got 0: []
+testQuantityArithmetic/testQuantityArithmetic37[37]	expected 1 items, got 0: []
+testQuantityArithmetic/testQuantityArithmetic38[38]	expected 1 items, got 0: []
+testQuantityArithmetic/testQuantityArithmetic39[39]	expected 1 items, got 0: []
+testQuantityArithmetic/testQuantityArithmetic42[42]	expected 1 items, got 0: []
+testQuantityArithmetic/testQuantityArithmetic43[43]	expected 1 items, got 0: []
+testQuantityArithmetic/testQuantityArithmetic44[44]	expected 1 items, got 0: []
+testQuantityArithmetic/testQuantityArithmetic45[45]	expected 1 items, got 0: []
 testQuantityArithmetic/testQuantityArithmetic93[93]	item 0: expected false, got true
 testSystemQuantity/testSystemQuantity10[10]	expected 1 items, got 0: []
 testSystemQuantity/testSystemQuantity11[11]	expected 1 items, got 0: []
+testSystemQuantity/testSystemQuantity16[16]	item 0: expected d, got days
 testSystemQuantity/testSystemQuantity19[19]	expected 1 items, got 0: []
 testSystemQuantity/testSystemQuantity22[22]	expected 1 items, got 0: []
 testSystemQuantity/testQuantityUnitOnly1[24]	expected 0 items, got 1: [boolean true]

@@ -88,9 +88,13 @@ const _cases = <(String, String)>[
     "3 'm' + 3 'cm'",
     '[S.Quantity:303 u=cm c=cm s=http://unitsofmeasure.org, ]'
   ),
-  ("5 'mg' + 2", '[S.Quantity:7 u=mg c=mg s=http://unitsofmeasure.org, ]'),
-  ("2 + 5 'mg'", '[S.Quantity:7 u=mg c=mg s=http://unitsofmeasure.org, ]'),
-  ("5 'mg' - 2", '[S.Quantity:3 u=mg c=mg s=http://unitsofmeasure.org, ]'),
+  // Not Java's (validator_cli 7.0.10 keeps the unit): FHIRPath 3.0.0
+  // (hl7.org/fhirpath/STU3/en, read 2026-12-19), + (addition), verbatim:
+  // "unless the unit of the quantity was '1' too, the addition will return
+  // empty as the units are not commensurate", "2 + 2 'cm' // empty".
+  ("5 'mg' + 2", '[]'),
+  ("2 + 5 'mg'", '[]'),
+  ("5 'mg' - 2", '[]'),
   ("5 'mg' * 2", '[S.Quantity:10 u=mg c=mg s=http://unitsofmeasure.org, ]'),
   ("2 * 5 'mg'", '[S.Quantity:10 u=mg c=mg s=http://unitsofmeasure.org, ]'),
   ("5 'mg' / 2", '[S.Quantity:2.5 u=mg c=mg s=http://unitsofmeasure.org, ]'),
@@ -101,7 +105,13 @@ const _cases = <(String, String)>[
   ),
   ("5 'mg' + 2 's'", '[]'),
   ('4 days + 1 day', '[S.Quantity:5 u=days c=d s=http://unitsofmeasure.org, ]'),
-  ("4 days + 1 'd'", '[S.Quantity:5 u=d c=d s=http://unitsofmeasure.org, ]'),
+  // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19), + (addition),
+  // verbatim: "When the operands come from different time-valued unit
+  // systems, the result is expressed in calendar units."
+  (
+    "4 days + 1 'd'",
+    '[S.Quantity:5 u=days c=d s=http://unitsofmeasure.org, ]',
+  ),
   // Not Java's (validator_cli 7.0.10 adds them as months): FHIRPath 3.0.0
   // + (addition) makes "1 year + 12 months // empty"; Grey 2026-12-18.
   ('1 year + 6 months', '[]'),
@@ -111,7 +121,8 @@ const _cases = <(String, String)>[
   ("1 'wk' + 1 'd'", '[S.Quantity:8 u=d c=d s=http://unitsofmeasure.org, ]'),
   ("-(5 'mg')", '[S.Quantity:-5 u=mg c=mg s=http://unitsofmeasure.org, ]'),
   ("-5 'mg'", '[S.Quantity:-5 u=mg c=mg s=http://unitsofmeasure.org, ]'),
-  ("0 - 5 'mg'", '[S.Quantity:-5 u=mg c=mg s=http://unitsofmeasure.org, ]'),
+  // A written 0 - 5 'mg' is subtraction, not a sign: see "5 'mg' - 2".
+  ("0 - 5 'mg'", '[]'),
   (
     "value + 1 'mg'",
     '[S.Quantity:6.50 u=mg c=mg s=http://unitsofmeasure.org, ]'
@@ -225,7 +236,11 @@ const _cases = <(String, String)>[
   ('2 months + 1 year', '[]'),
   ("1 'mo' + 1 month", '[]'),
   ("5 '1' + 1", '[S.Quantity:6 u=1 c=1 s=http://unitsofmeasure.org, ]'),
-  ("5 '1' + 1 'mg'", '[S.Quantity:6 u=mg c=mg s=http://unitsofmeasure.org, ]'),
+  // Not Java's (validator_cli 7.0.10 keeps the unit): FHIRPath 3.0.0
+  // (hl7.org/fhirpath/STU3/en, read 2026-12-19), + (addition), verbatim:
+  // "unless the unit of the quantity was '1' too, the addition will return
+  // empty as the units are not commensurate", "2 + 2 'cm' // empty".
+  ("5 '1' + 1 'mg'", '[]'),
   ("1 '%' + 1 '%'", '[S.Quantity:2 u=% c=% s=http://unitsofmeasure.org, ]'),
   ('@T10:00:00.500 + 0.5 seconds', '[S.time:10:00:01.000, ]'),
   ('@T00:00:00 - 1 second', '[S.time:23:59:59, ]'),

@@ -35,6 +35,7 @@ enum FpFunction {
   Lower,
   ToChars,
   IndexOf,
+  LastIndexOf,
   Substring,
   StartsWith,
   EndsWith,
@@ -181,6 +182,8 @@ enum FpFunction {
         return FpFunction.ToChars;
       case 'indexOf':
         return FpFunction.IndexOf;
+      case 'lastIndexOf':
+        return FpFunction.LastIndexOf;
       case 'substring':
         return FpFunction.Substring;
       case 'startsWith':
@@ -410,6 +413,8 @@ enum FpFunction {
         return 'toChars';
       case FpFunction.IndexOf:
         return 'indexOf';
+      case FpFunction.LastIndexOf:
+        return 'lastIndexOf';
       case FpFunction.Substring:
         return 'substring';
       case FpFunction.StartsWith:
