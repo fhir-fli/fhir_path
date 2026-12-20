@@ -105,9 +105,10 @@ abstract class FhirModelBinding extends ResourceModel<FhirNode> {
   /// (the model marks those; in fhir_r4 it is `disallowExtensions`).
   bool isSystemValue(FhirNode node);
 
-  /// Whether [node] is a bare primitive the engine made (a System value
-  /// that `ofType(System.X)` may match): in fhir_r4, an Element with
-  /// `disallowExtensions`.
+  /// Whether [node] is a bare primitive the engine made: in fhir_r4, an
+  /// Element with `disallowExtensions`. The engine no longer calls this
+  /// (since 0.15.32 `is`, `as` and `ofType` all use [isSystemValue]); it
+  /// stays so the bindings that implement it keep compiling.
   bool isSystemPrimitive(FhirNode node);
 
   /// [node] read as a Coding, or null when it is not one and cannot stand
