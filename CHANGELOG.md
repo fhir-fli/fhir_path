@@ -1,3 +1,48 @@
+## 0.15.27
+
+Each change follows a rule or worked example in FHIRPath 3.0.0
+(hl7.org/fhirpath/STU3).
+
+- **String functions on a non-String are an error.** `1.upper()`,
+  `true.length()`, `@2014.startsWith('2')` and `35.matches('3')` gave
+  empty or matched the number's text; String Manipulation says "an item
+  that is not a String" ends the evaluation with an error.
+- **`lastIndexOf()` is added** (`'abcdefg'.lastIndexOf('bc')` is 1; an empty
+  substring gives the string's length).
+- **An argument that takes one value is an error when it has several, or
+  the wrong type.** `split(',' | ';')` used the first separator,
+  `startsWith('a' | 'b')` gave false, `lowBoundary('a')` ignored the text,
+  `substring('1')`, `skip('1')` and `round(1.0)` went through. This covers
+  the string functions, `join`, `skip`, `take`, `round`, `power`, `log`,
+  `lowBoundary`, `highBoundary`, `toQuantity` and `extension`.
+- **`~` on calendar durations converts to the coarser unit and rounds**:
+  `1 year ~ 11 months` and `1 week ~ 8 days` are true, as the spec's example
+  works it.
+- **A number added to a Quantity is empty unless the unit is '1'**:
+  `2 + 2 'cm'` is empty, as the spec's example says (it was 4 'cm', as HL7
+  Java gives). `5 '%' + 1` is still 105 '%'. A sign is not addition:
+  `-(2 'mg')` is -2 'mg'.
+- **`toQuantity(unit)` and `convertsToQuantity(unit)`** take the unit
+  argument: `52 'cm'.toQuantity('m')` is 0.52 'm', `1 'a'.toQuantity('d')`
+  is 365.25 'd', `1 year.toQuantity('month')` is 12 months. The parser
+  refused the argument. Between calendar and UCUM time units the conversion
+  runs in the source's own system, as the spec says:
+  `182.5 days.toQuantity('a')` is 0.5 'a' and `1 year.toQuantity('a') = 1 'a'`
+  is true.
+- **`true.toQuantity()` is 1.0 '1'** and `false.toQuantity()` 0.0 '1', as
+  the spec says; both were empty.
+- **Adding a calendar duration and a UCUM time gives calendar units**:
+  `60 's' + 2 minutes` is 180 seconds and `4 days + 1 'd'` is 5 days (they
+  were 's' and 'd').
+- **`lowBoundary()`/`highBoundary()` on a Date return a Date**, default to 8
+  digits (`@2014.lowBoundary()` is @2014-01-01, not a DateTime with an
+  hour), and are empty past 8 digits.
+- Eleven HL7 tests now fail on purpose and are listed in
+  `test/hl7_fhirpath_tests/known_failures.tsv`: testQuantityArithmetic34-39
+  and 42-45 expect a number to add to any Quantity (`1 'mg' + 1` is 2 'mg'),
+  and testSystemQuantity16 expects `(4 days + 1 'd').unit` to be 'd'; both
+  contradict the spec's examples.
+
 ## 0.15.26
 
 - **String functions on several strings are an error.** `indexOf`,

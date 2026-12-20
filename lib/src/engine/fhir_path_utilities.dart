@@ -641,6 +641,86 @@ class FhirPathUtilities {
     ];
   }
 
+  /// calendarEquivalent: `~` for two quantities written with calendar
+  /// duration keywords, or null when either is not one.
+  ///
+  /// FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19), Quantity
+  /// Equivalence, verbatim: "When the units are different the quantity
+  /// values must be converted to the least granular unit before
+  /// comparison." and "Once the units are the same, the values can be
+  /// compared using decimal equivalence: values must be equal, comparison
+  /// is done on values rounded to the precision of the least precise
+  /// operand. Trailing zeroes after the decimal are ignored in determining
+  /// precision", with "1 year ~ 11 months // true ; convert to least
+  /// granular year (1 ~ 0.9166666), round to least precise and compare (1
+  /// = 1)". The conversion is the Time-valued Quantities table (a year is
+  /// 12 months, otherwise [_calendarMillis]). fhirpath.js 6.0.0 gives the
+  /// same answers (run 2026-12-19); HL7 Java and Firely give false.
+  bool? calendarEquivalent(FhirNode left, FhirNode right) {
+    final lu = _calendarKeyword(left);
+    final ru = _calendarKeyword(right);
+    if (lu == null || ru == null) return null;
+    final lv = JavaBigDecimal.tryParse(
+      left.getChildByName('value')?.primitiveValue?.toString(),
+    );
+    final rv = JavaBigDecimal.tryParse(
+      right.getChildByName('value')?.primitiveValue?.toString(),
+    );
+    if (lv == null || rv == null) return null;
+    final yearAndMonth = {lu, ru}.containsAll(const ['year', 'month']);
+    BigInt size(String unit) => BigInt.from(
+          yearAndMonth ? (unit == 'year' ? 12 : 1) : _calendarMillis[unit]!,
+        );
+    final leftCoarse = size(lu) >= size(ru);
+    final coarse = leftCoarse ? lv : rv;
+    final fine = leftCoarse ? rv : lv;
+    // Each value as a fraction numerator / denominator, the fine one in
+    // the coarse unit.
+    final ten = BigInt.from(10);
+    (BigInt, BigInt) fraction(JavaBigDecimal v) => v.scale >= 0
+        ? (v.unscaled, ten.pow(v.scale))
+        : (v.unscaled * ten.pow(-v.scale), BigInt.one);
+    final (an, ad) = fraction(coarse);
+    final (fn, fd) = fraction(fine);
+    final bn = fn * size(leftCoarse ? ru : lu);
+    final bd = fd * size(leftCoarse ? lu : ru);
+    final places = [_decimalPlaces(an, ad), _decimalPlaces(bn, bd)]
+        .whereType<int>()
+        .reduce((a, b) => a < b ? a : b);
+    return _roundHalfUp(an, ad, places) == _roundHalfUp(bn, bd, places);
+  }
+
+  /// The decimal places of numerator / denominator with trailing zeros
+  /// dropped, or null when its decimal expansion does not end.
+  static int? _decimalPlaces(BigInt n, BigInt d) {
+    if (n == BigInt.zero) return 0;
+    final g = n.gcd(d);
+    var den = d ~/ g;
+    var twos = 0;
+    var fives = 0;
+    final two = BigInt.two;
+    final five = BigInt.from(5);
+    while (den % two == BigInt.zero) {
+      den ~/= two;
+      twos++;
+    }
+    while (den % five == BigInt.zero) {
+      den ~/= five;
+      fives++;
+    }
+    if (den != BigInt.one) return null;
+    return twos > fives ? twos : fives;
+  }
+
+  /// numerator / denominator rounded half up to [places] decimal places,
+  /// as an integer count of 10^-places.
+  static BigInt _roundHalfUp(BigInt n, BigInt d, int places) {
+    final negative = n.isNegative != d.isNegative && n != BigInt.zero;
+    final scaled = n.abs() * BigInt.from(10).pow(places);
+    final q = (scaled * BigInt.two + d.abs()) ~/ (d.abs() * BigInt.two);
+    return negative ? -q : q;
+  }
+
   /// The singular calendar keyword a quantity was written with, or null. A
   /// keyword from week down carries its UCUM code at parse time ('wk', 'd',
   /// 'h', 'min', 's', 'ms'); year and month carry none.
@@ -866,6 +946,8 @@ class FhirPathUtilities {
     // quantities, calendar durations and definite quantity durations are
     // considered equivalent" (spec example: 1 year ~ 1 'a' // true). The
     // Java reference omits this rule; the spec governs.
+    final calendar = calendarEquivalent(left, right);
+    if (calendar != null) return calendar;
     final dl = qtyToEquivalenceCanonicalPair(left);
     final dr = qtyToEquivalenceCanonicalPair(right);
 

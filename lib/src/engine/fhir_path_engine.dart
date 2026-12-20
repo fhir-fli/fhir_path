@@ -824,6 +824,10 @@ class FHIRPathEngine {
         await checkContextString(focus, 'indexOf', exp, true);
         await params([single(TypeDetails.FP_String)]);
         return single(TypeDetails.FP_Integer);
+      case FpFunction.LastIndexOf:
+        await checkContextString(focus, 'lastIndexOf', exp, true);
+        await params([single(TypeDetails.FP_String)]);
+        return single(TypeDetails.FP_Integer);
       case FpFunction.Substring:
         await checkContextString(focus, 'subString', exp, true);
         await params([
@@ -965,6 +969,7 @@ class FHIRPathEngine {
         return single(TypeDetails.FP_String);
       case FpFunction.ToQuantity:
         checkContextPrimitive(focus, 'toQuantity', true, exp);
+        await params([single(TypeDetails.FP_String)]);
         return single(TypeDetails.FP_Quantity);
       case FpFunction.ToBoolean:
         checkContextPrimitive(focus, 'toBoolean', false, exp);
@@ -979,8 +984,11 @@ class FHIRPathEngine {
         checkContextPrimitive(focus, 'ToTime', false, exp);
         return single(TypeDetails.FP_Time);
       case FpFunction.ConvertsToString:
+        checkContextPrimitive(focus, name, true, exp);
+        return boolean();
       case FpFunction.ConvertsToQuantity:
         checkContextPrimitive(focus, name, true, exp);
+        await params([single(TypeDetails.FP_String)]);
         return boolean();
       case FpFunction.ConvertsToInteger:
       case FpFunction.ConvertsToDecimal:
@@ -2121,6 +2129,8 @@ class FHIRPathEngine {
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.IndexOf:
         return checkParamCount(lexer, location, exp, 1);
+      case FpFunction.LastIndexOf:
+        return checkParamCount(lexer, location, exp, 1);
       case FpFunction.Substring:
         return checkParamCountBoundary(lexer, location, exp, 1, 2);
       case FpFunction.StartsWith:
@@ -2200,7 +2210,9 @@ class FHIRPathEngine {
       case FpFunction.ToString:
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.ToQuantity:
-        return checkParamCount(lexer, location, exp, 0);
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19):
+        // toQuantity([unit : String]) : Quantity.
+        return checkParamCountBoundary(lexer, location, exp, 0, 1);
       case FpFunction.ToBoolean:
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.ToDateTime:
@@ -2224,7 +2236,9 @@ class FHIRPathEngine {
       case FpFunction.IsQuantity:
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.ConvertsToQuantity:
-        return checkParamCount(lexer, location, exp, 0);
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19):
+        // convertsToQuantity([unit : String]) : Boolean.
+        return checkParamCountBoundary(lexer, location, exp, 0, 1);
       case FpFunction.IsBoolean:
         return checkParamCount(lexer, location, exp, 0);
       case FpFunction.ConvertsToBoolean:

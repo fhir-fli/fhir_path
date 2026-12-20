@@ -33,6 +33,7 @@ class FhirPathFunctions {
   /// (hl7.org/fhirpath/STU3/en) that this engine has.
   static const Set<FpFunction> _stringFunctions = {
     FpFunction.IndexOf,
+    FpFunction.LastIndexOf,
     FpFunction.Substring,
     FpFunction.StartsWith,
     FpFunction.EndsWith,
@@ -141,6 +142,29 @@ class FhirPathFunctions {
         focus.length,
       ]);
     }
+    if (focus.length == 1 &&
+        _stringFunctions.contains(exp.function) &&
+        exp.function != FpFunction.Join &&
+        !focus.first.hasType(fpContext.FHIR_TYPES_STRING) &&
+        !fpContext.doImplicitStringConversion) {
+      // The same String Manipulation sentence: "... or an item that is not
+      // a String, the evaluation of the expression will end and signal an
+      // error". Firely SDK 5.13.4, fhirpath.js 6.0.0 and fhirpathpy 3.0.3
+      // each raise it for 1.upper(), true.length(), @2014.startsWith('2')
+      // (run 2026-12-19); HL7 Java (core 7.0.10) gives empty. trim, split,
+      // encode, decode, escape and unescape are under Additional String
+      // Functions, which says only that each "takes a singleton string":
+      // the spec is silent on a non-String there, and Firely, fhirpath.js
+      // and fhirpathpy raise the error for 1.trim(), 1.split(','),
+      // 1.encode('hex') and 1.decode('hex') (Java gives a value or throws
+      // StringIndexOutOfBounds; run 2026-12-19).
+      throw fpContext.makeException(exp, 'FHIRPATH_WRONG_PARAM_TYPE', [
+        exp.name ?? '',
+        '(focus)',
+        focus.first.fhirType,
+        'String',
+      ]);
+    }
     if (input.length > 1 &&
         (_toFunctions.contains(exp.function) ||
             _convertsToFunctions.contains(exp.function))) {
@@ -241,6 +265,8 @@ class FhirPathFunctions {
         return funcToChars(execContext, focus, exp);
       case FpFunction.IndexOf:
         return funcIndexOf(execContext, focus, exp);
+      case FpFunction.LastIndexOf:
+        return funcLastIndexOf(execContext, focus, exp);
       case FpFunction.Substring:
         return funcSubstring(execContext, focus, exp);
       case FpFunction.StartsWith:
@@ -366,7 +392,17 @@ class FhirPathFunctions {
           exp,
         );
       case FpFunction.ConvertsToQuantity:
-        return funcIsQuantity(focus);
+        if (exp.parameters.isEmpty) return funcIsQuantity(focus);
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19),
+        // convertsToQuantity(), verbatim: "If the unit argument is
+        // provided, it should be handled in the same way it is in the
+        // toQuantity() function above, except that where an empty result
+        // would result, false is returned."
+        return [
+          fpContext.factory.boolean(
+            (await funcToQuantity(execContext, focus, exp)).isNotEmpty,
+          ),
+        ];
       case FpFunction.IsDateTime:
         return operations.opIs(
           focus,
@@ -1185,11 +1221,12 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final n1 = await engine.execute(
+    final n1 = await _singleArg(
       execContext,
       _this(execContext),
-      exp.parameters[0],
-      true,
+      exp,
+      0,
+      _ArgType.integer,
     );
     // HL7's funcSkip: no number, no result
     if (n1.isEmpty) return [];
@@ -1207,11 +1244,12 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    final n1 = await engine.execute(
+    final n1 = await _singleArg(
       execContext,
       _this(execContext),
-      exp.parameters[0],
-      true,
+      exp,
+      0,
+      _ArgType.integer,
     );
     // HL7's funcTake: no number, no result
     if (n1.isEmpty) return [];
@@ -1420,19 +1458,104 @@ class FhirPathFunctions {
     return result;
   }
 
+  /// Evaluates the argument [index] of [exp], a parameter that takes a
+  /// single value of one type. FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en,
+  /// read 2026-12-19), Functions, verbatim: "If a function expects the
+  /// argument passed to a parameter to be a single value (e.g.
+  /// startsWith(prefix: String)) and it is passed an argument that
+  /// evaluates to a collection with multiple items, or to a collection with
+  /// an item that is not of the required type (or cannot be converted to
+  /// the required type), the evaluation of the expression will end and an
+  /// error will be signaled to the calling environment." Firely SDK 5.13.4,
+  /// fhirpath.js 6.0.0 and fhirpathpy 3.0.3 each raise it for
+  /// split(',' | ';') and startsWith('a' | 'b'); Firely and fhirpath.js for
+  /// lowBoundary('a') (run 2026-12-19). An empty or value-less argument
+  /// comes back empty, for the caller's empty rule.
+  Future<List<FhirNode>> _singleArg(
+    ExecutionContext execContext,
+    List<FhirNode> context,
+    ExpressionNode exp,
+    int index,
+    _ArgType type,
+  ) async {
+    final nl = utilities.valued(
+      await engine.execute(execContext, context, exp.parameters[index], true),
+    );
+    if (nl.length > 1) {
+      throw fpContext.makeException(exp, 'FHIRPATH_WRONG_PARAM_TYPE', [
+        exp.name ?? '',
+        '$index',
+        'Multiple Values',
+        type.label,
+      ]);
+    }
+    if (nl.isNotEmpty) {
+      final ok = switch (type) {
+        _ArgType.string => nl.first.hasType(fpContext.FHIR_TYPES_STRING) ||
+            fpContext.doImplicitStringConversion,
+        _ArgType.integer => nl.first.hasType(_integerTypes),
+        _ArgType.number => nl.first.hasType([..._integerTypes, 'decimal']),
+      };
+      if (!ok) {
+        throw fpContext.makeException(exp, 'FHIRPATH_WRONG_PARAM_TYPE', [
+          exp.name ?? '',
+          '$index',
+          nl.first.fhirType,
+          type.label,
+        ]);
+      }
+    }
+    return nl;
+  }
+
+  static const List<String> _integerTypes = [
+    'integer',
+    'unsignedInt',
+    'positiveInt',
+  ];
+
+  Future<List<FhirNode>> funcLastIndexOf(
+    ExecutionContext execContext,
+    List<FhirNode> focus,
+    ExpressionNode exp,
+  ) async {
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19),
+    // lastIndexOf(substring : String) : Integer, verbatim: "Returns the
+    // 0-based index of the last position substring is found in the input
+    // string, or -1 if it is not found. The returned index is measured in
+    // characters (Unicode scalar values). If substring is an empty string
+    // (''), the function returns the length of the string. If the input or
+    // substring is empty ({ }), the result is empty ({ })." fhirpath.js
+    // 6.0.0 agrees on the spec's examples (run 2026-12-19).
+    final swb = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
+    );
+    if (focus.isEmpty || swb.isEmpty) return [];
+    final s = utilities.convertToString(focus.first);
+    final sw = utilities.convertToString(swb.first);
+    if (sw.isEmpty) return [fpContext.factory.integer(s.runes.length)];
+    final at = s.lastIndexOf(sw);
+    return [
+      fpContext.factory.integer(at < 0 ? -1 : s.substring(0, at).runes.length),
+    ];
+  }
+
   Future<List<FhirNode>> funcIndexOf(
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[0],
-        true,
-      ),
+    final swb = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     final sw = utilities.convertListToString(swb);
 
@@ -1464,26 +1587,24 @@ class FhirPathFunctions {
     // HL7's funcSubstring: no input, nothing evaluated; no start, no
     // result; no length, the rest of the string
     if (focus.isEmpty) return result;
-    final n1 = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[0],
-        true,
-      ),
+    final n1 = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.integer,
     );
     if (n1.isEmpty) return result;
     final i1 = int.parse(n1.first.primitiveValue ?? '0');
     var i2 = -1;
 
     if (exp.parameterCount == 2) {
-      final n2 = utilities.valued(
-        await engine.execute(
-          execContext,
-          _this(execContext),
-          exp.parameters[1],
-          true,
-        ),
+      final n2 = await _singleArg(
+        execContext,
+        _this(execContext),
+        exp,
+        1,
+        _ArgType.integer,
       );
       if (n2.isEmpty) {
         i2 = 1 << 31;
@@ -1523,13 +1644,12 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[0],
-        true,
-      ),
+    final swb = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     final sw = utilities.convertListToString(swb);
 
@@ -1553,13 +1673,12 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[0],
-        true,
-      ),
+    final swb = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     final sw = utilities.convertListToString(swb);
 
@@ -1583,13 +1702,12 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[0],
-        true,
-      ),
+    final swb = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     final sw = utilities.convertListToString(swb);
 
@@ -1632,13 +1750,12 @@ class FhirPathFunctions {
         ['matchesFull', focus.length],
       );
     }
-    final regexB = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[0],
-        true,
-      ),
+    final regexB = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     if (focus.isEmpty || regexB.isEmpty) {
       return <FhirNode>[];
@@ -1656,13 +1773,12 @@ class FhirPathFunctions {
         ? _regexFlags(
             'matchesFull',
             exp,
-            utilities.valued(
-              await engine.execute(
-                execContext,
-                _this(execContext),
-                exp.parameters[1],
-                true,
-              ),
+            await _singleArg(
+              execContext,
+              _this(execContext),
+              exp,
+              1,
+              _ArgType.string,
             ),
           )
         : (caseSensitive: true, multiLine: false);
@@ -1732,22 +1848,20 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final regexB = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[0],
-        true,
-      ),
+    final regexB = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     final regex = utilities.convertListToString(regexB);
-    final replB = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[1],
-        true,
-      ),
+    final replB = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      1,
+      _ArgType.string,
     );
     final repl = utilities.convertListToString(replB);
 
@@ -1779,13 +1893,12 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final swb = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[0],
-        true,
-      ),
+    final swb = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     final sw = utilities.convertListToString(swb);
 
@@ -1807,22 +1920,20 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final tB = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[0],
-        true,
-      ),
+    final tB = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     final t = utilities.convertListToString(tB);
-    final rB = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters[1],
-        true,
-      ),
+    final rB = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      1,
+      _ArgType.string,
     );
     final r = utilities.convertListToString(rB);
 
@@ -2384,12 +2495,17 @@ class FhirPathFunctions {
     ExpressionNode exp,
   ) async {
     final result = <FhirNode>[];
-    final nl = await engine.execute(
+    final nl = await _singleArg(
       execContext,
       _this(execContext),
-      exp.parameters.first,
-      true,
+      exp,
+      0,
+      _ArgType.string,
     );
+    // An empty url: "If a single-input operator or function is passed an
+    // empty collection as an argument, the result is an empty collection"
+    // (FHIRPath 3.0.0, read 2026-12-19).
+    if (nl.isEmpty) return result;
     final url = nl.first.primitiveValue;
 
     for (final item in focus) {
@@ -2570,13 +2686,12 @@ class FhirPathFunctions {
     // verbatim: "If a single-input operator or function is passed an
     // empty collection as an argument, the result is an empty
     // collection". A value-less primitive is an empty one.
-    final nl = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters.first,
-        true,
-      ),
+    final nl = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     if (nl.isEmpty) {
       return [];
@@ -2648,13 +2763,12 @@ class FhirPathFunctions {
     // verbatim: "If a single-input operator or function is passed an
     // empty collection as an argument, the result is an empty
     // collection". A value-less primitive is an empty one.
-    final nl = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters.first,
-        true,
-      ),
+    final nl = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     if (nl.isEmpty) {
       return [];
@@ -2730,13 +2844,12 @@ class FhirPathFunctions {
     // verbatim: "If a single-input operator or function is passed an
     // empty collection as an argument, the result is an empty
     // collection". A value-less primitive is an empty one.
-    final nl = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters.first,
-        true,
-      ),
+    final nl = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     if (nl.isEmpty) {
       return [];
@@ -2771,13 +2884,12 @@ class FhirPathFunctions {
     // verbatim: "If a single-input operator or function is passed an
     // empty collection as an argument, the result is an empty
     // collection". A value-less primitive is an empty one.
-    final nl = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters.first,
-        true,
-      ),
+    final nl = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     if (nl.isEmpty) {
       return [];
@@ -2828,13 +2940,12 @@ class FhirPathFunctions {
     // verbatim: "If a single-input operator or function is passed an
     // empty collection as an argument, the result is an empty
     // collection". A value-less primitive is an empty one.
-    final nl = utilities.valued(
-      await engine.execute(
-        execContext,
-        _this(execContext),
-        exp.parameters.first,
-        true,
-      ),
+    final nl = await _singleArg(
+      execContext,
+      _this(execContext),
+      exp,
+      0,
+      _ArgType.string,
     );
     if (nl.isEmpty) {
       return [];
@@ -2889,11 +3000,12 @@ class FhirPathFunctions {
     final separator = exp.parameters.isEmpty
         ? ''
         : utilities.convertListToString(
-            await engine.execute(
+            await _singleArg(
               execContext,
               _this(execContext),
-              exp.parameters.first,
-              true,
+              exp,
+              0,
+              _ArgType.string,
             ),
           );
     final joined = strings.map((item) => item.primitiveValue).join(separator);
@@ -3088,11 +3200,47 @@ class FhirPathFunctions {
     return result;
   }
 
-  List<FhirNode> funcToQuantity(
+  Future<List<FhirNode>> funcToQuantity(
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode exp,
-  ) {
+  ) async {
+    final result = <FhirNode>[];
+    if (exp.parameters.isNotEmpty) {
+      // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19),
+      // toQuantity(), verbatim: "If the unit argument is provided, it must
+      // be the string representation of a UCUM code (or a FHIRPath
+      // calendar duration keyword). If the unit argument is provided and
+      // the input can be converted, the result is the converted quantity,
+      // otherwise the result is empty." with "52 'cm'.toQuantity('m') //
+      // 0.52 'm'", "45.toQuantity('m') // { } empty", "24
+      // 'm'.toQuantity('kg') // empty" and "1 'a'.toQuantity('d') //
+      // 365.25 'd'". fhirpath.js 6.0.0 agrees on each (run 2026-12-19).
+      final unit = await _singleArg(
+        execContext,
+        _this(execContext),
+        exp,
+        0,
+        _ArgType.string,
+      );
+      if (unit.isEmpty) return result;
+      final plain = _toQuantityPlain(focus);
+      if (plain == null) return result;
+      final arithmetic = FhirPathArithmetic(fpContext, utilities);
+      final q = arithmetic.makeQuantity(plain);
+      if (q == null) return result;
+      final converted =
+          arithmetic.convertQuantity(q, unit.first.primitiveValue ?? '');
+      if (converted != null) result.add(converted);
+      return result;
+    }
+    final plain = _toQuantityPlain(focus);
+    if (plain != null) result.add(plain);
+    return result;
+  }
+
+  /// toQuantity() with no unit: the input as a Quantity, or null.
+  FhirNode? _toQuantityPlain(List<FhirNode> focus) {
     final result = <FhirNode>[];
     if (focus.length == 1) {
       final item = focus.first;
@@ -3111,9 +3259,29 @@ class FhirPathFunctions {
             code: '1',
           ),
         );
+      } else if (item.fhirType == 'boolean') {
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19),
+        // toQuantity(), verbatim: "the item is a Boolean, where true
+        // results in the quantity 1.0 '1', and false results in the
+        // quantity 0.0 '1'". fhirpath.js 6.0.0 and fhirpathpy 3.0.3 give
+        // a quantity (run 2026-12-19).
+        final value = switch (item.primitiveValue) {
+          'true' => '1.0',
+          'false' => '0.0',
+          _ => null,
+        };
+        if (value != null) {
+          result.add(
+            FhirPathArithmetic(fpContext, utilities).makeSystemQuantity(
+              value: value,
+              system: 'http://unitsofmeasure.org',
+              code: '1',
+            ),
+          );
+        }
       }
     }
-    return result;
+    return result.isEmpty ? null : result.first;
   }
 
   FhirNode? parseQuantityString(String? str) {
@@ -3607,19 +3775,10 @@ class FhirPathFunctions {
         // verbatim: "If a single-input operator or function is passed an
         // empty collection as an argument, the result is an empty
         // collection". A value-less primitive is an empty one.
-        final n1 = utilities.valued(
-          await engine.execute(execContext, focus, expr.parameters[0], true),
-        );
+        final n1 =
+            await _singleArg(execContext, focus, expr, 0, _ArgType.integer);
         if (n1.isEmpty) {
           return [];
-        }
-        if (n1.length != 1) {
-          throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
-            'round',
-            '0',
-            'Multiple Values',
-            'integer',
-          ]);
         }
         precision = int.tryParse(n1[0].toString());
       }
@@ -3883,18 +4042,9 @@ class FhirPathFunctions {
     final result = <FhirNode>[];
 
     if (base.hasType(['integer', 'decimal', 'unsignedInt', 'positiveInt'])) {
-      final n1 =
-          await engine.execute(execContext, focus, expr.parameters.first, true);
+      final n1 = await _singleArg(execContext, focus, expr, 0, _ArgType.number);
       if (n1.isEmpty) {
         return [];
-      }
-      if (n1.length > 1) {
-        throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
-          'power',
-          '0',
-          'Multiple Values',
-          'integer or decimal',
-        ]);
       }
 
       final exponent = int.tryParse(n1[0].primitiveValue ?? '') ??
@@ -4042,18 +4192,9 @@ class FhirPathFunctions {
     final base = focus.first;
     final result = <FhirNode>[];
     if (base.hasType(['integer', 'decimal', 'unsignedInt', 'positiveInt'])) {
-      final n1 =
-          await engine.execute(execContext, focus, expr.parameters[0], true);
+      final n1 = await _singleArg(execContext, focus, expr, 0, _ArgType.number);
       if (n1.isEmpty) {
         return [];
-      }
-      if (n1.length > 1) {
-        throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
-          'log',
-          '0',
-          'Multiple Values',
-          'integer or decimal',
-        ]);
       }
       final e = int.tryParse(n1.first.primitiveValue ?? '') ??
           double.tryParse(n1.first.primitiveValue ?? '');
@@ -4186,18 +4327,10 @@ class FhirPathFunctions {
       // verbatim: "If a single-input operator or function is passed an
       // empty collection as an argument, the result is an empty
       // collection". A value-less primitive is an empty one.
-      final n1 = utilities.valued(
-        await engine.execute(execContext, focus, expr.parameters[0], true),
-      );
+      final n1 =
+          await _singleArg(execContext, focus, expr, 0, _ArgType.integer);
       if (n1.isEmpty) {
         return [];
-      }
-      if (n1.length != 1) {
-        throw fpContext.makeException(
-          expr,
-          'FHIRPATH_WRONG_PARAM_TYPE',
-          ['lowBoundary', '0', 'Multiple Values', 'integer'],
-        );
       }
       precision = int.tryParse(n1.first.primitiveValue ?? '');
     }
@@ -4217,10 +4350,21 @@ class FhirPathFunctions {
         );
       }
     } else if (base.hasType(['date'])) {
+      // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19),
+      // lowBoundary(), verbatim: "returns the same type as the value in the
+      // input collection", "If no precision is specified, the greatest
+      // precision of the type of the input value is used" and "If the
+      // precision is greater than the maximum possible precision of the
+      // implementation, the result is empty". A Date's greatest precision
+      // is 8 (YYYYMMDD). fhirpath.js 6.0.0 agrees on all three; HL7 Java
+      // (core 7.0.10) and Firely SDK 5.13.4 return a DateTime (run
+      // 2026-12-19). The spec's own "(i.e. ... 4 for Date ...)" contradicts
+      // "greatest precision"; Java and fhirpath.js use 8.
+      if (precision != null && precision > 8) return result;
       result.add(
         fpContext.factory.dateTimeOfType(
-          'dateTime',
-          (base.primitiveValue ?? '').lowBoundaryForDate(precision ?? 10),
+          'date',
+          (base.primitiveValue ?? '').lowBoundaryForDate(precision ?? 8),
           disallowExtensions: true,
         ),
       );
@@ -4301,18 +4445,10 @@ class FhirPathFunctions {
       // verbatim: "If a single-input operator or function is passed an
       // empty collection as an argument, the result is an empty
       // collection". A value-less primitive is an empty one.
-      final n1 = utilities.valued(
-        await engine.execute(execContext, focus, expr.parameters[0], true),
-      );
+      final n1 =
+          await _singleArg(execContext, focus, expr, 0, _ArgType.integer);
       if (n1.isEmpty) {
         return [];
-      }
-      if (n1.length != 1) {
-        throw fpContext.makeException(
-          expr,
-          'FHIRPATH_WRONG_PARAM_TYPE',
-          ['highBoundary', '0', 'Multiple Values', 'integer'],
-        );
       }
       precision = int.tryParse(n1.first.primitiveValue ?? '');
     }
@@ -4330,10 +4466,21 @@ class FhirPathFunctions {
         );
       }
     } else if (base.hasType(['date'])) {
+      // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19),
+      // highBoundary(), verbatim: "returns the same type as the value in the
+      // input collection", "If no precision is specified, the greatest
+      // precision of the type of the input value is used" and "If the
+      // precision is greater than the maximum possible precision of the
+      // implementation, the result is empty". A Date's greatest precision
+      // is 8 (YYYYMMDD). fhirpath.js 6.0.0 agrees on all three; HL7 Java
+      // (core 7.0.10) and Firely SDK 5.13.4 return a DateTime (run
+      // 2026-12-19). The spec's own "(i.e. ... 4 for Date ...)" contradicts
+      // "greatest precision"; Java and fhirpath.js use 8.
+      if (precision != null && precision > 8) return result;
       result.add(
         fpContext.factory.dateTimeOfType(
-          'dateTime',
-          (base.primitiveValue ?? '').highBoundaryForDate(precision ?? 10),
+          'date',
+          (base.primitiveValue ?? '').highBoundaryForDate(precision ?? 8),
           disallowExtensions: true,
         ),
       );
@@ -4737,4 +4884,15 @@ class FhirPathFunctions {
       code: code,
     );
   }
+}
+
+/// The type a single-value parameter takes, for [FhirPathFunctions._singleArg].
+enum _ArgType {
+  string('String'),
+  integer('Integer'),
+  number('Integer or Decimal');
+
+  const _ArgType(this.label);
+
+  final String label;
 }
