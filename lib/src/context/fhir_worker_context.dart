@@ -158,6 +158,14 @@ class FhirWorkerContext implements IWorkerContext {
     return names.toList();
   }
 
+  /// Java ClassTypeInfo.isSystemValue (hapifhir/org.hl7.fhir.core master,
+  /// read 2026-12-20): a resource, or a node of the validator's own element
+  /// tree (elementmodel.Element), is never a System value; otherwise the
+  /// binding decides (a value the engine made). fhir_node's [JsonNode] is
+  /// that content tree here: fhir_validation evaluates on it.
+  bool _isSystemValue(FhirNode node) =>
+      node is! JsonNode && binding.isSystemValue(node);
+
   /// The FHIRPath type-membership test shared by the `is` operator and the
   /// `is()` function: does [node] belong to the type named [name] in
   /// namespace [ns] (`'System'` or `'FHIR'`)? A resource is never a System
@@ -169,7 +177,7 @@ class FhirWorkerContext implements IWorkerContext {
   Future<bool> isValueOfType(FhirNode node, String ns, String name) async {
     if (ns == 'System') {
       if (node.isResource) return false;
-      if (binding.isSystemValue(node)) {
+      if (_isSystemValue(node)) {
         final t = node.fhirType.capitalize();
         if (name == t) return true;
         if (t == 'Date' && name == 'DateTime') return true;
@@ -179,8 +187,8 @@ class FhirWorkerContext implements IWorkerContext {
     } else if (ns == 'FHIR') {
       // Java funcIs: "a System value isn't of a FHIR type (FHIR.string is
       // not System.String)"; FHIR R4B fhirpath.html 2.9.1.2: "FHIR.string is
-      // a different type to System.String."
-      if (binding.isSystemValue(node)) return false;
+      // a different type to System.String." (read 2026-12-20).
+      if (_isSystemValue(node)) return false;
       return isSubtypeOf(node.fhirType, name);
     }
     return false;
@@ -195,11 +203,10 @@ class FhirWorkerContext implements IWorkerContext {
   @override
   Future<bool> matchesOfType(FhirNode node, String tn) async {
     if (tn.startsWith('System.')) {
-      // Java isOfResolvedType: isSystemValue(b) && b.hasType(name).
-      return binding.isSystemValue(node) && node.hasType([tn.substring(7)]);
+      return _isSystemValue(node) && node.hasType([tn.substring(7)]);
     } else if (tn.startsWith('FHIR.')) {
       // A System value isn't of a FHIR type (Java isOfResolvedType).
-      if (binding.isSystemValue(node)) return false;
+      if (_isSystemValue(node)) return false;
       final tnp = tn.substring(5);
       if (node.fhirType == tnp) return true;
       var step = await _resolveTypeNodeByName(node.fhirType);
