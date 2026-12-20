@@ -10,7 +10,10 @@ the Java reference types them with the whole package. Each is trimmed to
 what type checking reads: the header and, per snapshot element, its id,
 path, cardinality, base, types, contentReference and fixed value.
 
-Usage: tool/check_types/fixture.py ~/.fhir/packages/hl7.fhir.r4b.core#4.3.0/package
+Usage: tool/check_types/fixture.py ~/.fhir/packages/hl7.fhir.r4b.core#4.3.0/package [out]
+
+out defaults to test/fixtures/check_types_r4b; the fhir_r5_path and
+fhir_r6_path HL7 suite runners write theirs from the R5 and R6 packages.
 """
 import json
 import pathlib
@@ -23,7 +26,8 @@ ELEMENT = ('id', 'path', 'min', 'max', 'base', 'type', 'contentReference',
            'sliceName', 'isSummary', 'isModifier')
 
 src = pathlib.Path(sys.argv[1])
-out = pathlib.Path(__file__).resolve().parents[2] / 'test' / 'fixtures' / 'check_types_r4b'
+out = (pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else
+       pathlib.Path(__file__).resolve().parents[2] / 'test' / 'fixtures' / 'check_types_r4b')
 out.mkdir(parents=True, exist_ok=True)
 for old in out.glob('*.json'):
     old.unlink()
