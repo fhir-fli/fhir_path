@@ -18,6 +18,8 @@ void main() {
       'resourceType': 'Patient',
       'id': 'p',
       'birthDate': '1980-06-15',
+      'implicitRules': '2024-01-15',
+      'meta': {'versionId': '15-01-2024', 'source': '15-01-2024'},
     });
   });
 
@@ -123,6 +125,18 @@ void main() {
     // "If the input is not a string, the format parameter it ignored."
     gives("@2024-01-15T10:00.toDate('dd-MM-yyyy')", 'date:2024-01-15');
     gives("Patient.birthDate.toDate('ddMMyy')", 'date:1980-06-15');
+    // uri and id values are System.String: the template applies.
+    gives("Patient.implicitRules.toDate('dd-MM-yyyy')", null);
+    gives("Patient.meta.versionId.toDate('dd-MM-yyyy')", 'date:2024-01-15');
+    gives("Patient.meta.source.toDate('dd-MM-yyyy')", 'date:2024-01-15');
+    gives(
+      "Patient.implicitRules.convertsToDate('dd-MM-yyyy')",
+      'boolean:false',
+    );
+    gives(
+      "Patient.meta.versionId.convertsToDateTime('dd-MM-yyyy')",
+      'boolean:true',
+    );
     gives("{}.toDate('dd-MM-yyyy')", null);
     gives("'15-06-2024'.toDate({})", null);
     isError("('15-06-2024' | '16-06-2024').toDate('dd-MM-yyyy')");

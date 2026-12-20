@@ -418,7 +418,8 @@ class FhirPathFunctions {
         );
       case FpFunction.ConvertsToDateTime:
         if (exp.parameters.isNotEmpty &&
-            stringClassTypeNames.contains(focus.first.fhirType)) {
+            focus.length == 1 &&
+            _javaStringTypeNames.contains(focus.first.fhirType)) {
           return [
             fpContext.factory.boolean(
               (await _byFormat(execContext, focus, exp, dateTime: true))
@@ -435,7 +436,8 @@ class FhirPathFunctions {
         );
       case FpFunction.ConvertsToDate:
         if (exp.parameters.isNotEmpty &&
-            stringClassTypeNames.contains(focus.first.fhirType)) {
+            focus.length == 1 &&
+            _javaStringTypeNames.contains(focus.first.fhirType)) {
           return [
             fpContext.factory.boolean(
               (await _byFormat(execContext, focus, exp, dateTime: false))
@@ -3415,7 +3417,9 @@ class FhirPathFunctions {
     );
     if (focus.isEmpty) return [];
     final item = focus.first;
-    if (!stringClassTypeNames.contains(item.fhirType)) {
+    // Every FHIR type whose value is a System.String (uri, id, canonical
+    // ...) is a string here, as funcToDate reads it with no format.
+    if (!_javaStringTypeNames.contains(item.fhirType)) {
       return dateTime
           ? funcToDateTime(execContext, focus, exp)
           : funcToDate(execContext, focus, exp);
