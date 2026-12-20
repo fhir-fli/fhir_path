@@ -1,5 +1,6 @@
 // ignore_for_file: public_member_api_docs
 
+import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/src/internal.dart';
 
 /// Context object holding shared state and utilities for FHIRPath engine.
@@ -45,6 +46,114 @@ class FhirPathContext {
   bool doNotEnforceAsSingletonRule = false;
   bool doNotEnforceAsCaseSensitive = false;
   bool allowDoubleQuotes = false;
+
+  /// The longest an evaluation can take, in milliseconds (0 or less: no
+  /// limit). org.hl7.fhir.core 7.0.10 FHIRPathEngine.maxExecutionMillis,
+  /// MAX_EXECUTION_MILLIS unless set.
+  int maxExecutionMillis = ExecutionLimits.defaultMaxMillis;
+
+  /// The biggest collection an evaluation can make (0 or less: no limit);
+  /// Java's ExecutionLimits.DEFAULT_MAX_ITEMS.
+  int maxItems = ExecutionLimits.defaultMaxItems;
+
+  /// The longest string an evaluation can make (0 or less: no limit);
+  /// Java's ExecutionLimits.DEFAULT_MAX_STRING_LENGTH.
+  int maxStringLength = ExecutionLimits.defaultMaxStringLength;
+
+  /// How long one regular expression may run, in milliseconds: Java's
+  /// FHIRPathEngine.regexTimeoutMillis (500) and RegexTimeout's default.
+  int regexTimeoutMillis = 500;
+
+  /// A fresh budget for one evaluation (Java's makeExecutionLimits()).
+  ExecutionLimits makeExecutionLimits() => ExecutionLimits(
+        maxMillis: maxExecutionMillis,
+        maxItems: maxItems,
+        maxStringLength: maxStringLength,
+      );
+
+  /// Checks the evaluation's budget: the time, counting [work] units, and
+  /// the size of [list], a collection being made (Java's
+  /// FHIRPathEngine.checkLimits). Outside an evaluation there is no budget.
+  ///
+  /// [limits] is the evaluation's budget where the caller has it (from its
+  /// execution context); otherwise it is read from the zone.
+  void checkLimits(
+    ExpressionNode? exp,
+    List<Object?>? list, {
+    int work = 1,
+    ExecutionLimits? limits,
+  }) {
+    limits ??= ExecutionLimits.current;
+    if (limits == null) return;
+    if (limits.isOutOfTime(work)) {
+      throw limitException(
+        exp,
+        'FHIRPATH_TIMEOUT',
+        "it didn't finish within ${limits.maxSeconds()} seconds",
+      );
+    }
+    if (list != null && limits.isTooManyItems(list.length)) {
+      throw limitException(
+        exp,
+        'FHIRPATH_TOO_MANY_ITEMS',
+        'it made a collection of more than ${limits.maxItems} items',
+      );
+    }
+  }
+
+  /// As [checkLimits], but reads the clock now: before a step that may
+  /// itself take a while (Java's checkLimitsNow).
+  void checkLimitsNow(ExpressionNode? exp) {
+    final limits = ExecutionLimits.current;
+    if (limits == null) return;
+    if (limits.isOutOfTimeNow()) {
+      throw limitException(
+        exp,
+        'FHIRPATH_TIMEOUT',
+        "it didn't finish within ${limits.maxSeconds()} seconds",
+      );
+    }
+  }
+
+  /// Checks the length of a string about to be made (Java's checkLength:
+  /// `+`, `&`, replace(), join() can each double a string).
+  void checkLength(ExpressionNode? exp, int length) {
+    final limits = ExecutionLimits.current;
+    if (limits == null || !limits.isTooLong(length)) return;
+    throw stringTooLong(exp, limits.maxStringLength);
+  }
+
+  /// The strings a function made must not be too long (Java's
+  /// checkLengths).
+  List<FhirNode> checkLengths(ExpressionNode? exp, List<FhirNode> result) {
+    for (final b in result) {
+      final v = b.primitiveValue;
+      if (v != null) checkLength(exp, v.length);
+    }
+    return result;
+  }
+
+  /// Java's FHIRPATH_STRING_TOO_LONG.
+  PathEngineException stringTooLong(ExpressionNode? exp, int max) =>
+      limitException(
+        exp,
+        'FHIRPATH_STRING_TOO_LONG',
+        'it made a string of more than $max characters',
+      );
+
+  /// An error for a limit, worded as org.hl7.fhir.core 7.0.10
+  /// Messages.properties words [key].
+  PathEngineException limitException(
+    ExpressionNode? exp,
+    String key,
+    String what,
+  ) =>
+      PathEngineException(
+        'Error evaluating FHIRPath expression: $what',
+        location: exp?.start,
+        expression: exp?.toString(),
+        id: key,
+      );
 
   /// Runtime state
   String? location; // For error messages

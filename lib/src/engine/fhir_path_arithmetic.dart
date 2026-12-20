@@ -749,6 +749,12 @@ class FhirPathArithmetic {
       }
     } else if (hasType(l, fpContext.FHIR_TYPES_STRING) &&
         hasType(r, fpContext.FHIR_TYPES_STRING)) {
+      // As org.hl7.fhir.core 7.0.10 opPlus: checkLength before the string
+      // is made.
+      fpContext.checkLength(
+        expr,
+        (l.primitiveValue?.length ?? 0) + (r.primitiveValue?.length ?? 0),
+      );
       result.add(_factory.string('${l.primitiveValue}${r.primitiveValue}'));
     } else if (hasType(l, const ['integer']) && hasType(r, const ['integer'])) {
       final v =
@@ -1071,6 +1077,8 @@ class FhirPathArithmetic {
     }
     final l = left.isEmpty ? '' : (left.first.primitiveValue ?? '');
     final r = right.isEmpty ? '' : (right.first.primitiveValue ?? '');
+    // As org.hl7.fhir.core 7.0.10 opConcatenate.
+    fpContext.checkLength(expr, l.length + r.length);
     return [_factory.string('$l$r')];
   }
 

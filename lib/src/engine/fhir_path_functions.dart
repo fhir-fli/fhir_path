@@ -11,6 +11,8 @@ import 'package:fhir_path/src/model/model_binding.dart';
 import 'package:fhir_path/src/types/evaluation_clock.dart';
 import 'package:fhir_path/src/utils/date_format_codes.dart';
 import 'package:fhir_path/src/utils/path_string_extensions.dart';
+import 'package:fhir_path/src/utils/regex_timeout_direct.dart'
+    if (dart.library.isolate) 'package:fhir_path/src/utils/regex_timeout_isolate.dart';
 import 'package:ucum/ucum.dart' show UcumException;
 
 /// Internal functions class for FHIRPath engine.
@@ -318,14 +320,25 @@ class FhirPathFunctions {
         return funcAllTrue(execContext, focus, exp);
       case FpFunction.HasValue:
         return funcHasValue(execContext, focus, exp);
+      // org.hl7.fhir.core 7.0.10 evaluateFunction: the strings encode(),
+      // escape() and unescape() make are checked against the run's limit.
       case FpFunction.Encode:
-        return funcEncode(execContext, focus, exp);
+        return fpContext.checkLengths(
+          exp,
+          await funcEncode(execContext, focus, exp),
+        );
       case FpFunction.Decode:
         return funcDecode(execContext, focus, exp);
       case FpFunction.Escape:
-        return funcEscape(execContext, focus, exp);
+        return fpContext.checkLengths(
+          exp,
+          await funcEscape(execContext, focus, exp),
+        );
       case FpFunction.Unescape:
-        return funcUnescape(execContext, focus, exp);
+        return fpContext.checkLengths(
+          exp,
+          await funcUnescape(execContext, focus, exp),
+        );
       case FpFunction.Trim:
         return funcTrim(execContext, focus, exp);
       case FpFunction.Split:
@@ -577,6 +590,12 @@ class FhirPathFunctions {
     );
     var valid = true;
     for (final item in focus) {
+      fpContext.checkLimits(
+        exp,
+        null,
+        work: target.length,
+        limits: execContext.limits,
+      );
       var found = false;
       for (final t in target) {
         // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.8 and
@@ -598,6 +617,36 @@ class FhirPathFunctions {
     return [fpContext.factory.boolean(valid)];
   }
 
+  /// isDistinct() and distinct() compare every pair of items with
+  /// [FhirPathUtilities.doEquals], which is slow for a big collection.
+  /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.equalityKeys gives each item a
+  /// key instead when that is exact. Here: when every item is a primitive
+  /// with a value that is not a Quantity, date, dateTime, instant, time or
+  /// decimal, doEquals compares `primitiveValue` and nothing else, so two
+  /// items are equal exactly when their values are. Java also keys
+  /// decimals by their canonical number; doEquals reads a decimal by
+  /// [FhirPathUtilities.decEqual], so a collection with a decimal is
+  /// compared pair by pair.
+  ///
+  /// Returns a key for each item, or null when the items have to be
+  /// compared pair by pair.
+  List<String>? _equalityKeys(List<FhirNode> focus) {
+    final keys = <String>[];
+    for (final b in focus) {
+      final v = b.primitiveValue;
+      if (!b.isPrimitive ||
+          v == null ||
+          b.fhirType == 'decimal' ||
+          utilities.isQuantityNode(b) ||
+          utilities.isDateTimeNode(b) ||
+          utilities.isTimeNode(b)) {
+        return null;
+      }
+      keys.add(v);
+    }
+    return keys;
+  }
+
   List<FhirNode> funcIsDistinct(
     ExecutionContext execContext,
     List<FhirNode> focus,
@@ -610,8 +659,19 @@ class FhirPathFunctions {
       return utilities.makeBoolean(true);
     }
 
+    final keys = _equalityKeys(focus);
+    if (keys != null) {
+      return utilities.makeBoolean(keys.toSet().length == keys.length);
+    }
+
     var distinct = true;
     for (var i = 0; i < focus.length; i++) {
+      fpContext.checkLimits(
+        exp,
+        null,
+        work: focus.length - i,
+        limits: execContext.limits,
+      );
       for (var j = i + 1; j < focus.length; j++) {
         // Empty is not the same (see [funcDistinct]).
         if (utilities.doEquals(focus[j], focus[i]) ?? false) {
@@ -632,10 +692,29 @@ class FhirPathFunctions {
       return focus;
     }
 
+    final keys = _equalityKeys(focus);
+    if (keys != null) {
+      // The loop below keeps the last of a set of equal items, so walk
+      // backwards to keep the same ones, in the same order (org.hl7.fhir.core
+      // 7.0.10 funcDistinct does the same).
+      final seen = <String>{};
+      final kept = <FhirNode>[];
+      for (var i = focus.length - 1; i >= 0; i--) {
+        if (seen.add(keys[i])) kept.add(focus[i]);
+      }
+      return kept.reversed.toList();
+    }
+
     final result = <FhirNode>[];
 
     for (var i = 0; i < focus.length; i++) {
       var found = false;
+      fpContext.checkLimits(
+        exp,
+        null,
+        work: focus.length - i,
+        limits: execContext.limits,
+      );
 
       for (var j = i + 1; j < focus.length; j++) {
         // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.11,
@@ -717,6 +796,9 @@ class FhirPathFunctions {
           true,
         ),
       );
+      // org.hl7.fhir.core 7.0.10 funcSelect checks the run's budget after
+      // each item.
+      fpContext.checkLimits(exp, result, limits: execContext.limits);
     }
     return result;
   }
@@ -772,8 +854,20 @@ class FhirPathFunctions {
     final current = <FhirNode>[...focus];
     final added = <FhirNode>[];
     var more = true;
+    var rounds = 0;
 
     while (more) {
+      // org.hl7.fhir.core 7.0.10 funcRepeat: no more than MAX_REPEAT_ROUNDS
+      // rounds (FHIRPATH_REPEAT_TOO_MANY_ROUNDS).
+      rounds++;
+      if (rounds > ExecutionLimits.maxRepeatRounds) {
+        throw fpContext.limitException(
+          exp,
+          'FHIRPATH_REPEAT_TOO_MANY_ROUNDS',
+          'repeat() was still finding new items after '
+              '${ExecutionLimits.maxRepeatRounds} rounds',
+        );
+      }
       added.clear();
       final pc = <FhirNode>[];
 
@@ -783,14 +877,17 @@ class FhirPathFunctions {
           ..add(item);
 
         try {
+          // At entry, as org.hl7.fhir.core 7.0.10 funcRepeat evaluates its
+          // parameter: `$this` is the item (1.repeat($this + 1)).
           final ex = await engine.execute(
             execContext.changeThis(item, fpContext.worker),
             pc,
             exp.parameters.first,
-            false,
+            true,
           );
 
           added.addAll(ex);
+          fpContext.checkLimits(exp, added, limits: execContext.limits);
         } catch (e) {
           if (e is PathEngineException) {
             rethrow;
@@ -808,6 +905,12 @@ class FhirPathFunctions {
       current.clear();
 
       for (final b in added) {
+        fpContext.checkLimits(
+          exp,
+          result,
+          work: result.length,
+          limits: execContext.limits,
+        );
         var isNew = true;
 
         for (final t in result) {
@@ -959,6 +1062,10 @@ class FhirPathFunctions {
     mergeSort(
       keyed,
       compare: (a, b) {
+        // As org.hl7.fhir.core 7.0.10 FHIRPathBaseSorter.compare: each
+        // comparison is charged to the run's clock; nothing else checks it
+        // while a big collection is sorted.
+        fpContext.checkLimits(exp, null, limits: execContext.limits);
         if (keyExprs.isEmpty) {
           return _compareNatural(a.$2[0], b.$2[0], null);
         }
@@ -1294,8 +1401,16 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
+    // org.hl7.fhir.core 7.0.10 funcUnion checks the run's budget for each
+    // item, counting the items it compares against.
     final result = <FhirNode>[];
     for (final item in focus) {
+      fpContext.checkLimits(
+        exp,
+        result,
+        work: result.length,
+        limits: execContext.limits,
+      );
       if (!utilities.doContains(result, item)) {
         result.add(item);
       }
@@ -1311,6 +1426,12 @@ class FhirPathFunctions {
           );
 
     for (final item in other) {
+      fpContext.checkLimits(
+        exp,
+        result,
+        work: result.length,
+        limits: execContext.limits,
+      );
       if (!utilities.doContains(result, item)) {
         result.add(item);
       }
@@ -1351,6 +1472,13 @@ class FhirPathFunctions {
     );
 
     for (final item in focus) {
+      // As org.hl7.fhir.core 7.0.10 funcIntersect.
+      fpContext.checkLimits(
+        exp,
+        result,
+        work: result.length + other.length,
+        limits: execContext.limits,
+      );
       if (!utilities.doContains(result, item) &&
           utilities.doContains(other, item)) {
         result.add(item);
@@ -1373,6 +1501,13 @@ class FhirPathFunctions {
     );
 
     for (final item in focus) {
+      // As org.hl7.fhir.core 7.0.10 funcExclude.
+      fpContext.checkLimits(
+        exp,
+        result,
+        work: other.length,
+        limits: execContext.limits,
+      );
       if (!utilities.doContains(other, item)) {
         result.add(item);
       }
@@ -1746,7 +1881,7 @@ class FhirPathFunctions {
         result.add(fpContext.factory.boolean(false));
       } else {
         final regExp = _characterRegExp(sw, dotAll: true);
-        final match = regExp.hasMatch(st);
+        final match = await _hasMatch(regExp, st, sw, exp);
         result.add(fpContext.factory.boolean(match));
       }
     } else {
@@ -1832,10 +1967,38 @@ class FhirPathFunctions {
     }
     return [
       fpContext.factory.boolean(
-        whole.hasMatch(utilities.convertToString(focus.first)),
+        await _hasMatch(
+          whole,
+          utilities.convertToString(focus.first),
+          regex,
+          exp,
+        ),
       ),
     ];
   }
+
+  /// [re].hasMatch([input]) under org.hl7.fhir.core 7.0.10's regex deadline
+  /// (FHIRPathEngine.regexTimeoutMillis, 500 ms): a match that runs past it
+  /// is an error, "Timeout evaluating regex: " and the pattern, as Java's
+  /// funcMatches and funcMatchesFull fail.
+  Future<bool> _hasMatch(
+    RegExp re,
+    String input,
+    String source,
+    ExpressionNode exp,
+  ) async {
+    fpContext.checkLimitsNow(exp);
+    final found = await regexHasMatch(re, input, fpContext.regexTimeoutMillis);
+    if (found == null) throw _regexTimeout(source, exp);
+    return found;
+  }
+
+  PathEngineException _regexTimeout(String source, ExpressionNode exp) =>
+      PathEngineException(
+        'Timeout evaluating regex: $source',
+        location: exp.start,
+        expression: exp.toString(),
+      );
 
   /// The flags parameter of matchesFull (matches and replaceMatches do not
   /// take one yet).
@@ -1900,9 +2063,23 @@ class FhirPathFunctions {
       if (focus.first.hasType(fpContext.FHIR_TYPES_STRING) ||
           fpContext.doImplicitStringConversion) {
         final s = utilities.convertToString(focus.first);
-        result.add(
-          fpContext.factory.string(s.replaceAll(_characterRegExp(regex), repl)),
+        // As org.hl7.fhir.core 7.0.10 funcReplaceMatches: under the regex
+        // deadline (RegexTimeout.replaceAllWithLimit, 500 ms), and no longer
+        // than the run's string limit (FHIRPATH_STRING_TOO_LONG).
+        fpContext.checkLimitsNow(exp);
+        final max = ExecutionLimits.current?.maxStringLength ?? 0;
+        final replaced = await regexReplaceAll(
+          _characterRegExp(regex),
+          s,
+          repl,
+          max,
+          fpContext.regexTimeoutMillis,
         );
+        if (replaced == null) throw _regexTimeout(regex, exp);
+        if (identical(replaced, tooLong)) {
+          throw fpContext.stringTooLong(exp, max);
+        }
+        result.add(fpContext.factory.string(replaced as String));
       }
     } else {
       // A blank pattern (or non-singleton focus) returns the input unchanged
@@ -1975,6 +2152,9 @@ class FhirPathFunctions {
       if (f.isEmpty) {
         result.add(fpContext.factory.string(''));
       } else {
+        // As org.hl7.fhir.core 7.0.10 funcReplace: how long the result will
+        // be is checked before it is made.
+        fpContext.checkLength(exp, _replacedLength(f, t, r));
         // An empty pattern matches between characters (Unicode scalar
         // values), never inside a surrogate pair: FHIRPath 3.0.0,
         // replace(), "'a\uD83D\uDD25c'.replace('', 'x') // 'xax🔥xcx'".
@@ -1994,6 +2174,20 @@ class FhirPathFunctions {
       );
     }
     return result;
+  }
+
+  /// How long `f.replace(t, r)` will be, without making it
+  /// (org.hl7.fhir.core 7.0.10 replacedLength). An empty [t] matches
+  /// between Unicode scalar values, as [funcReplace] reads it.
+  static int _replacedLength(String f, String t, String r) {
+    if (t.isEmpty) return f.length + (f.runes.length + 1) * r.length;
+    var count = 0;
+    var i = f.indexOf(t);
+    while (i >= 0) {
+      count++;
+      i = f.indexOf(t, i + t.length);
+    }
+    return f.length + count * (r.length - t.length);
   }
 
   List<FhirNode> funcLength(
@@ -2048,9 +2242,12 @@ class FhirPathFunctions {
           added,
           holders: execContext.holders,
         );
+        // As org.hl7.fhir.core 7.0.10 funcDescendants.
+        fpContext.checkLimits(exp, added, limits: execContext.limits);
       }
       more = added.isNotEmpty;
       result.addAll(added);
+      fpContext.checkLimits(exp, result, limits: execContext.limits);
       current
         ..clear()
         ..addAll(added);
@@ -2415,6 +2612,8 @@ class FhirPathFunctions {
     FhirNode? refContext;
 
     for (final item in focus) {
+      // As org.hl7.fhir.core 7.0.10 funcResolve.
+      fpContext.checkLimits(exp, null, limits: execContext.limits);
       String? s = utilities.convertToString(item);
       if (item.fhirType == 'Reference') {
         refContext = item;
@@ -3035,6 +3234,13 @@ class FhirPathFunctions {
               _ArgType.string,
             ),
           );
+    // As org.hl7.fhir.core 7.0.10 funcJoin: how long the result will be is
+    // checked before it is made.
+    var length = 0;
+    for (final item in strings) {
+      length += (item.primitiveValue?.length ?? 0) + separator.length;
+    }
+    fpContext.checkLength(exp, length);
     final joined = strings.map((item) => item.primitiveValue).join(separator);
     return [fpContext.factory.string(joined, disallowExtensions: false)];
   }
@@ -4675,6 +4881,13 @@ class FhirPathFunctions {
 
     var valid = true;
     for (final item in target) {
+      // As org.hl7.fhir.core 7.0.10 funcSupersetOf.
+      fpContext.checkLimits(
+        exp,
+        null,
+        work: focus.length,
+        limits: execContext.limits,
+      );
       var found = false;
       for (final t in focus) {
         // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.1.8 and
@@ -4919,26 +5132,55 @@ class FhirPathFunctions {
     return item == null ? <FhirNode>[] : [item];
   }
 
+  /// Adds what trace() was given to the log (unless the host takes it). As
+  /// org.hl7.fhir.core 7.0.10 addToLog: the log is limited to the run's
+  /// string limit; past that it ends with an ellipsis and nothing more is
+  /// added, since trace() can be called for each item of a big collection.
   void writeToLog(String name, List<FhirNode> contents) {
     if (fpContext.hostServices == null ||
         !fpContext.hostServices!.fpLog(name, contents)) {
-      if (fpContext.fpLog.length > 0) {
-        fpContext.fpLog.write('; ');
+      final max =
+          ExecutionLimits.current?.maxStringLength ?? fpContext.maxStringLength;
+      final log = fpContext.fpLog;
+      if (_logIsFull(log, max)) return;
+      if (log.length > 0) {
+        log.write('; ');
       }
-      fpContext.fpLog
+      log
         ..write(name)
         ..write(': ');
       var first = true;
       for (final b in contents) {
+        if (_logIsFull(log, max)) return;
         if (first) {
           first = false;
         } else {
-          fpContext.fpLog.write(',');
+          log.write(',');
         }
-        fpContext.fpLog.write(utilities.convertToString(b));
+        log.write(utilities.convertToString(b));
       }
+      _logIsFull(log, max);
     }
   }
+
+  /// Whether [log] has reached [max] characters (0 or less: no limit). When
+  /// it first does, it is cut there and ends with an ellipsis
+  /// (org.hl7.fhir.core 7.0.10 logIsFull).
+  static bool _logIsFull(StringBuffer log, int max) {
+    if (max <= 0 || log.length < max) return false;
+    // A StringBuffer cannot be read a character at a time, so a log already
+    // cut is remembered rather than copied out again on every call.
+    if (log.length == max && _logCut[log] == max) return true;
+    final text = log.toString();
+    log
+      ..clear()
+      ..write(text.substring(0, max - 1))
+      ..write('\u2026');
+    _logCut[log] = max;
+    return true;
+  }
+
+  static final Expando<int> _logCut = Expando<int>();
 
   String forLog() {
     if (fpContext.fpLog.length > 0) {

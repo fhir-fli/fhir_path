@@ -4,13 +4,14 @@
 // here), on its own thread, with a hard timeout".
 //
 // Each test runs in its own process (hacker_one.dart, compiled once), with
-// a heap of [_heapMb] MB. A test passes only if it gives HL7's expected
-// outcome within [_limit], HL7 core's own limit, timed from after the engine
-// starts and the input loads. The process is killed at [_hardLimit]. A test
-// that takes longer than [_limit], or is killed, fails the same way, so a
-// faster or slower machine gives the same result unless a test takes
-// about [_limit]. Known failures are in known_failures.tsv under their ids,
-// as for the main file.
+// a heap of [_heapMb] MB, on an engine whose time limit is HL7 core's one
+// second (hacker_one.dart engineLimitMillis). A test passes only if it
+// gives HL7's expected outcome and ends within [_hardTimeout], timed from
+// after the engine starts and the input loads. HL7's file names no number
+// for the hard timeout; [_hardTimeout] is ours. The process is killed at
+// [_processLimit]. A test that ends after [_hardTimeout], or is killed,
+// fails the same way. Known failures are in known_failures.tsv under their
+// ids, as for the main file.
 @TestOn('linux || mac-os')
 library;
 
@@ -21,12 +22,11 @@ import 'package:test/test.dart';
 
 import 'suite.dart';
 
-/// HL7's file, verbatim: "Run it with an execution time limit (core uses
-/// one second here)".
-const _limit = Duration(seconds: 1);
+/// The hard timeout: five times the engine's limit.
+const _hardTimeout = Duration(seconds: 5);
 
 /// The process also starts the VM and loads the input.
-const _hardLimit = Duration(seconds: 10);
+const _processLimit = Duration(seconds: 20);
 const _heapMb = 2048;
 
 void main() {
@@ -68,7 +68,7 @@ void main() {
         final out = p.stdout.transform(utf8.decoder).join();
         final err = p.stderr.transform(utf8.decoder).join();
         final code = await p.exitCode.timeout(
-          _hardLimit,
+          _processLimit,
           onTimeout: () {
             p.kill(ProcessSignal.sigkill);
             return -1;
@@ -76,7 +76,7 @@ void main() {
         );
         final String detail;
         final bool passed;
-        final slow = 'did not stop within ${_limit.inSeconds} s';
+        final slow = 'did not stop within ${_hardTimeout.inSeconds} s';
         if (code == -1) {
           passed = false;
           detail = slow;
@@ -88,12 +88,15 @@ void main() {
         } else {
           final r = jsonDecode((await out).trim().split('\n').last)
               as Map<String, dynamic>;
-          if ((r['ms'] as int) > _limit.inMilliseconds) {
+          if ((r['ms'] as int) > _hardTimeout.inMilliseconds) {
             passed = false;
             detail = slow;
           } else {
             passed = r['passed'] as bool;
-            detail = r['detail'] as String;
+            // Where a time limit stops an expression depends on the
+            // machine's speed, so the place is left out of the detail.
+            detail = (r['detail'] as String)
+                .replaceAll(RegExp(r' Location: \(@char \d+\)'), '');
           }
         }
         if (known.containsKey(t.id)) {

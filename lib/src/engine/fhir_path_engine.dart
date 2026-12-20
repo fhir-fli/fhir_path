@@ -50,6 +50,24 @@ class FHIRPathEngine {
 
   StringBuffer get fpLog => fpContext.fpLog;
 
+  /// How long an evaluation can take, in milliseconds (0 or less: no limit).
+  /// org.hl7.fhir.core 7.0.10 FHIRPathEngine.get/setMaxExecutionMillis;
+  /// 60,000 unless set. An evaluation that runs longer is an error.
+  int get maxExecutionMillis => fpContext.maxExecutionMillis;
+  set maxExecutionMillis(int value) => fpContext.maxExecutionMillis = value;
+
+  /// Runs an evaluation from [context] with a fresh budget (Java's
+  /// limitsFor: a run inside another spends the outer budget) and one
+  /// instant for now().
+  Future<List<FhirNode>> _limited(
+    ExecutionContext context,
+    Future<List<FhirNode>> Function() body,
+  ) {
+    final limits = ExecutionLimits.current ?? fpContext.makeExecutionLimits();
+    context.holders.limits = limits;
+    return ExecutionLimits.run(limits, () => EvaluationClock.run(body));
+  }
+
   ///
   /// ***************************************
   /// PARSING AND PRECEDENCE MANAGEMENT
@@ -553,7 +571,7 @@ class FHIRPathEngine {
       thisItem: base,
     );
     context.holders.noting = _callsResolve(node);
-    return EvaluationClock.run(() => execute(context, list, node, true));
+    return _limited(context, () => execute(context, list, node, true));
   }
 
   // Evaluation with base and FHIRPath expression (String)
@@ -621,7 +639,7 @@ class FHIRPathEngine {
     )..definedVariables = environment;
     context.holders.noting = _callsResolve(node);
 
-    return EvaluationClock.run(() => execute(context, list, node, true));
+    return _limited(context, () => execute(context, list, node, true));
   }
 
   // Evaluation with appContext and path (String)
@@ -1135,6 +1153,9 @@ class FHIRPathEngine {
     ExpressionNode exp,
     bool atEntry,
   ) async {
+    // org.hl7.fhir.core 7.0.10 FHIRPathEngine.execute checks the run's
+    // budget as each expression starts and ends.
+    fpContext.checkLimits(exp, null, limits: inContext.limits);
     // Acquire context for special variables ($this, $total, $index, etc.)
     var context = contextForParameter(inContext);
 
@@ -1157,6 +1178,7 @@ class FHIRPathEngine {
           exp,
         );
         // The sign is applied: there is no operator chain to run.
+        fpContext.checkLimits(exp, work, limits: inContext.limits);
         return work;
 
       case ExpressionNodeKind.name:
@@ -1206,6 +1228,11 @@ class FHIRPathEngine {
     // If there's an inner expression (dot or bracket indexing), evaluate that
     // next
     if (exp.inner != null) {
+      // The collection this node made, before the next step reads it: a
+      // step such as count() would otherwise hide a collection past the
+      // limit from the check at the end (org.hl7.fhir.core 7.0.10 checks
+      // only there).
+      fpContext.checkLimits(exp, work, limits: inContext.limits);
       work = await execute(context, work, exp.inner!, false);
     }
 
@@ -1260,6 +1287,7 @@ class FHIRPathEngine {
       }
     }
 
+    fpContext.checkLimits(exp, work, limits: inContext.limits);
     return work;
   }
 
