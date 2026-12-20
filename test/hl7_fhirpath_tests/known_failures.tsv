@@ -253,39 +253,6 @@ testSystemQuantity/testSystemQuantity16[16]	item 0: expected d, got days
 testSystemQuantity/testSystemQuantity19[19]	expected 1 items, got 0: []
 testSystemQuantity/testSystemQuantity22[22]	expected 1 items, got 0: []
 testSystemQuantity/testQuantityUnitOnly1[24]	expected 0 items, got 1: [boolean true]
-hacker/testHackerReDoSMatches[1]	did not stop within 10 s
-hacker/testHackerReDoSMatchesFull[2]	did not stop within 10 s
-hacker/testHackerReDoSReplaceMatches[3]	did not stop within 10 s
-hacker/testHackerReDoSNested[4]	did not stop within 10 s
-hacker/testHackerStringReplaceMatches[7]	did not stop within 10 s
-hacker/testHackerStringReplaceEmpty[8]	did not stop within 10 s
-hacker/testHackerStringEncode[11]	did not stop within 10 s
-hacker/testHackerStringEscape[12]	did not stop within 10 s
-hacker/testHackerStringJoin[13]	did not stop within 10 s
-hacker/testHackerStringAggregate[14]	did not stop within 10 s
-hacker/testHackerCollectionSelect[15]	did not stop within 10 s
-hacker/testHackerCollectionDescendants[17]	did not stop within 10 s
-hacker/testHackerCollectionSplit[18]	did not stop within 10 s
-hacker/testHackerCollectionRepeat[19]	did not stop within 10 s
-hacker/testHackerQuadraticDistinct[20]	did not stop within 10 s
-hacker/testHackerQuadraticIsDistinct[21]	did not stop within 10 s
-hacker/testHackerQuadraticSubsetOf[22]	did not stop within 10 s
-hacker/testHackerQuadraticEquivalent[23]	did not stop within 10 s
-hacker/testHackerQuadraticIntersect[24]	did not stop within 10 s
-hacker/testHackerQuadraticExclude[25]	did not stop within 10 s
-hacker/testHackerQuadraticUnion[26]	did not stop within 10 s
-hacker/testHackerQuadraticSort[27]	did not stop within 10 s
-hacker/testHackerRepeatForever[28]	no execution error; got []
-hacker/testHackerTraceHuge[29]	did not stop within 10 s
-hacker/testHackerRepeatNested[30]	did not stop within 10 s
-hacker/testHackerNumberPower[35]	expected 0 items, got 1: [decimal 0]
-hacker/testHackerNumberBigQuantity[38]	expected 0 items, got 1: [boolean true]
-hacker/testHackerNumberRound[39]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: 999999999
-hacker/testHackerNumberDateAdd[41]	evaluate: PathEngineException: Message: Error in date arithmetic: the resulting year is out of range Location: (@char 13)
-hacker/testHackerNumberDateAddSeconds[42]	evaluate: PathEngineException: Message: Error in date arithmetic: the resulting year is out of range Location: (@char 23)
-hacker/testHackerNumberDateBoundary[43]	no execution error; got []
-hacker/testHackerNumberLongString[44]	expected 0 items, got 1: [integer 10000000]
-hacker/testHackerNumberQuantitySquare[50]	no execution error; got []
 warnings/testCollectionNotEqualEmpty	expected 1 warnings, got 0
 warnings/testSubSetOf3	expected 1 warnings, got 0
 warnings/testSuperSetOf1	expected 1 warnings, got 0
@@ -348,3 +315,40 @@ warnings/testTypeNames68	expected 1 warnings, got 0
 warnings/testResultTypes12	expected 1 warnings, got 0
 warnings/testResultTypes97	expected 1 warnings, got 0
 warnings/testQuantityArithmetic84	expected 1 warnings, got 0
+hacker/testHackerReDoSMatches[1]	did not stop within 1 s
+hacker/testHackerReDoSMatchesFull[2]	did not stop within 1 s
+hacker/testHackerReDoSReplaceMatches[3]	did not stop within 1 s
+hacker/testHackerReDoSNested[4]	did not stop within 1 s
+hacker/testHackerStringReplace[6]	did not stop within 1 s
+hacker/testHackerStringReplaceMatches[7]	did not stop within 1 s
+hacker/testHackerStringReplaceEmpty[8]	did not stop within 1 s
+hacker/testHackerStringConcat[9]	did not stop within 1 s
+hacker/testHackerStringAmpersand[10]	did not stop within 1 s
+hacker/testHackerStringEncode[11]	did not stop within 1 s
+hacker/testHackerStringEscape[12]	did not stop within 1 s
+hacker/testHackerStringJoin[13]	did not stop within 1 s
+hacker/testHackerStringAggregate[14]	did not stop within 1 s
+hacker/testHackerCollectionSelect[15]	did not stop within 1 s
+hacker/testHackerCollectionCombine[16]	did not stop within 1 s
+hacker/testHackerCollectionDescendants[17]	did not stop within 1 s
+hacker/testHackerCollectionSplit[18]	did not stop within 1 s
+hacker/testHackerCollectionRepeat[19]	did not stop within 1 s
+hacker/testHackerQuadraticDistinct[20]	did not stop within 1 s
+hacker/testHackerQuadraticIsDistinct[21]	did not stop within 1 s
+hacker/testHackerQuadraticSubsetOf[22]	did not stop within 1 s
+hacker/testHackerQuadraticEquivalent[23]	did not stop within 1 s
+hacker/testHackerQuadraticIntersect[24]	did not stop within 1 s
+hacker/testHackerQuadraticExclude[25]	did not stop within 1 s
+hacker/testHackerQuadraticUnion[26]	did not stop within 1 s
+hacker/testHackerQuadraticSort[27]	did not stop within 1 s
+hacker/testHackerRepeatForever[28]	no execution error; got []
+hacker/testHackerTraceHuge[29]	did not stop within 1 s
+hacker/testHackerRepeatNested[30]	did not stop within 1 s
+hacker/testHackerNumberPower[35]	expected 0 items, got 1: [decimal 0]
+hacker/testHackerNumberBigQuantity[38]	expected 0 items, got 1: [boolean true]
+hacker/testHackerNumberRound[39]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: 999999999
+hacker/testHackerNumberDateAdd[41]	evaluate: PathEngineException: Message: Error in date arithmetic: the resulting year is out of range Location: (@char 13)
+hacker/testHackerNumberDateAddSeconds[42]	evaluate: PathEngineException: Message: Error in date arithmetic: the resulting year is out of range Location: (@char 23)
+hacker/testHackerNumberDateBoundary[43]	no execution error; got []
+hacker/testHackerNumberLongString[44]	expected 0 items, got 1: [integer 10000000]
+hacker/testHackerNumberQuantitySquare[50]	no execution error; got []

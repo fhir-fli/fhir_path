@@ -4,10 +4,13 @@
 // here), on its own thread, with a hard timeout".
 //
 // Each test runs in its own process (hacker_one.dart, compiled once), with
-// a hard limit of [_hardLimit] and a heap of [_heapMb] MB. A test passes
-// only if that process gives HL7's expected outcome before the limit: one
-// that is killed, or runs out of memory, did not stop by itself. Known
-// failures are in known_failures.tsv under their ids, as for the main file.
+// a heap of [_heapMb] MB. A test passes only if it gives HL7's expected
+// outcome within [_limit], HL7 core's own limit, timed from after the engine
+// starts and the input loads. The process is killed at [_hardLimit]. A test
+// that takes longer than [_limit], or is killed, fails the same way, so a
+// faster or slower machine gives the same result unless a test takes
+// about [_limit]. Known failures are in known_failures.tsv under their ids,
+// as for the main file.
 @TestOn('linux || mac-os')
 library;
 
@@ -18,8 +21,11 @@ import 'package:test/test.dart';
 
 import 'suite.dart';
 
-/// HL7's core stops each at one second; the process also starts the VM and
-/// loads the input, which take most of a second on their own.
+/// HL7's file, verbatim: "Run it with an execution time limit (core uses
+/// one second here)".
+const _limit = Duration(seconds: 1);
+
+/// The process also starts the VM and loads the input.
 const _hardLimit = Duration(seconds: 10);
 const _heapMb = 2048;
 
@@ -70,9 +76,10 @@ void main() {
         );
         final String detail;
         final bool passed;
+        final slow = 'did not stop within ${_limit.inSeconds} s';
         if (code == -1) {
           passed = false;
-          detail = 'did not stop within ${_hardLimit.inSeconds} s';
+          detail = slow;
         } else if (code != 0) {
           passed = false;
           final e = (await err).trim().split('\n').first;
@@ -81,8 +88,13 @@ void main() {
         } else {
           final r = jsonDecode((await out).trim().split('\n').last)
               as Map<String, dynamic>;
-          passed = r['passed'] as bool;
-          detail = r['detail'] as String;
+          if ((r['ms'] as int) > _limit.inMilliseconds) {
+            passed = false;
+            detail = slow;
+          } else {
+            passed = r['passed'] as bool;
+            detail = r['detail'] as String;
+          }
         }
         if (known.containsKey(t.id)) {
           expect(
