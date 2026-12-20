@@ -984,9 +984,11 @@ class FhirPathFunctions {
     final parameter = expr.parameters[0];
     final tn = parameter.inner != null
         ? '${parameter.name}.${parameter.inner!.name}'
-        : 'FHIR.${parameter.name}';
-
-    if (!(await utilities.isKnownType(tn))) {
+        : parameter.name ?? '';
+    // FHIRPath 3.0.0 `as`: "If the identifier cannot be resolved to a valid
+    // type identifier, the evaluator will throw an error."
+    final rtn = await engine.resolveTypeName(tn);
+    if (rtn == null) {
       throw PathEngineException('The type $tn is not valid');
     }
 
@@ -997,7 +999,7 @@ class FhirPathFunctions {
     }
 
     for (final b in focus) {
-      if (await fpContext.worker.matchesOfType(b, tn)) {
+      if (await fpContext.worker.matchesOfType(b, rtn)) {
         result.add(b);
       }
     }
@@ -1225,19 +1227,17 @@ class FhirPathFunctions {
     ExpressionNode expr,
   ) async {
     final result = <FhirNode>[];
-    String? tn;
-    if (expr.parameters.isNotEmpty && expr.parameters.first.inner != null) {
-      tn = '${expr.parameters.first.name}.${expr.parameters.first.inner!.name}';
-    } else if (expr.parameters.isNotEmpty) {
-      tn = 'FHIR.${expr.parameters.first.name}';
-    }
-
-    if (!(await utilities.isKnownType(tn))) {
+    final p = expr.parameters.first;
+    final tn = p.inner != null ? '${p.name}.${p.inner!.name}' : p.name ?? '';
+    // Java funcOfType: a name that resolves to no type is an error, as
+    // FHIRPath 3.0.0 says for `is` and `as`.
+    final rtn = await engine.resolveTypeName(tn);
+    if (rtn == null) {
       throw PathEngineException('The type $tn is not valid');
     }
 
     for (final b in focus) {
-      if (await fpContext.worker.matchesOfType(b, tn!)) {
+      if (await fpContext.worker.matchesOfType(b, rtn)) {
         result.add(b);
       }
     }
@@ -1253,9 +1253,6 @@ class FhirPathFunctions {
     if (focus.isEmpty || focus.length > 1) {
       return utilities.makeNull();
     }
-
-    String? ns;
-    String? n;
 
     final texp = expr.parameters[0];
     if (texp.kind != ExpressionNodeKind.name) {
@@ -1282,30 +1279,21 @@ class FhirPathFunctions {
           ],
         );
       }
-      ns = texp.name;
-      n = texp.inner!.name;
-    } else if ([
-      'Boolean',
-      'Integer',
-      'Decimal',
-      'String',
-      'DateTime',
-      'Date',
-      'Time',
-      'SimpleTypeInfo',
-      'ClassInfo',
-    ].contains(texp.name)) {
-      ns = 'System';
-      n = texp.name;
-    } else {
-      ns = 'FHIR';
-      n = texp.name;
     }
+    // Java funcIs: an unresolvable name gives false.
+    final rtn = await engine.resolveTypeName(
+      texp.inner != null ? '${texp.name}.${texp.inner!.name}' : texp.name ?? '',
+    );
+    if (rtn == null) {
+      return utilities.makeBoolean(false);
+    }
+    final ns = rtn.substring(0, rtn.indexOf('.'));
+    final n = rtn.substring(rtn.indexOf('.') + 1);
 
     // The one type-membership predicate (System-vs-FHIR namespace, System-value
     // distinction, FHIR subtype hierarchy) lives binding-side on the worker.
     return utilities.makeBoolean(
-      await fpContext.worker.isValueOfType(focus.first, ns!, n!),
+      await fpContext.worker.isValueOfType(focus.first, ns, n),
     );
   }
 

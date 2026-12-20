@@ -931,9 +931,14 @@ class FhirPathOperations {
       // `x is T` is equivalent to `x.is(T)` (FHIRPath spec §6.3), so the
       // operator resolves the specifier's namespace the same way and shares
       // the one type-membership predicate with the function form.
-      final (ns, name) = utilities.resolveTypeSpecifier(tn);
-      final matches =
-          await fpContext.worker.isValueOfType(left.first, ns, name);
+      // Java opIs: an unresolvable name gives false.
+      final rtn = await engine.resolveTypeName(tn);
+      final matches = rtn != null &&
+          await fpContext.worker.isValueOfType(
+            left.first,
+            rtn.substring(0, rtn.indexOf('.')),
+            rtn.substring(rtn.indexOf('.') + 1),
+          );
       result.add(fpContext.factory.boolean(negate ? !matches : matches));
     }
 
@@ -952,7 +957,10 @@ class FhirPathOperations {
 
     final tn = utilities.convertListToString(right);
 
-    if (!(await utilities.isKnownType(tn))) {
+    // FHIRPath 3.0.0 `as`: "If the identifier cannot be resolved to a valid
+    // type identifier, the evaluator will throw an error."
+    final rtn = await engine.resolveTypeName(tn);
+    if (rtn == null) {
       throw PathEngineException('The type $tn is not valid');
     }
     if (!fpContext.doNotEnforceAsSingletonRule && left.length > 1) {
@@ -961,8 +969,9 @@ class FhirPathOperations {
       );
     }
 
+    // Java opAs: isOfResolvedType(nextLeft, rtn, false), the ofType() test.
     for (final nextLeft in left) {
-      if (utilities.compareTypeNames(tn, nextLeft.fhirType)) {
+      if (await fpContext.worker.matchesOfType(nextLeft, rtn)) {
         result.add(nextLeft);
       }
     }

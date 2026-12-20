@@ -193,47 +193,8 @@ documentFunctions/testSameSubjectSection6[140]	parse: FHIRLexerException: Error 
 documentFunctions/testSameSubjectSection7[141]	parse: FHIRLexerException: Error @1, 16: The name section is not a known function name
 documentFunctions/testSameSubjectSection8[142]	parse: FHIRLexerException: Error @1, 16: The name section is not a known function name
 documentFunctions/testSameSubjectSection9[143]	parse: FHIRLexerException: Error @1, 17: The name section is not a known function name
-testTypeNames/testTypeNames14[14]	expected 1 items, got 0: []
-testTypeNames/testTypeNames15[15]	item 0: expected true, got false
-testTypeNames/testTypeNames37[37]	no execution error; got []
-testTypeNames/testTypeNames38[38]	no execution error; got []
-testTypeNames/testTypeNames39[39]	no execution error; got []
-testTypeNames/testTypeNames45[45]	item 0: expected false, got true
-testTypeNames/testTypeNames46[46]	item 0: expected false, got true
-testTypeNames/testTypeNames47[47]	item 0: expected 1, got 0
-testTypeNames/testTypeNames48[48]	item 0: expected true, got false
-testTypeNames/testTypeNames50[50]	item 0: expected true, got false
-testTypeNames/testTypeNames52[52]	item 0: expected false, got true
-testTypeNames/testTypeNames54[54]	item 0: expected false, got true
-testTypeNames/testTypeNames56[56]	item 0: expected false, got true
-testTypeNames/testTypeNames58[58]	item 0: expected false, got true
-testTypeNames/testTypeNames60[60]	item 0: expected false, got true
-testTypeNames/testTypeNames62[62]	item 0: expected false, got true
-testTypeNames/testTypeNames63[63]	item 0: expected false, got true
-testTypeNames/testTypeNames65[65]	item 0: expected false, got true
-testTypeNames/testTypeNames68[68]	item 0: expected true, got false
-testTypeNames/testTypeNames84[84]	item 0: expected 1, got 0
-testTypeNames/testTypeNames85[85]	item 0: expected 1, got 2
 testFunctionArgumentContext/testFunctionArgumentContext5[5]	expected 2 items, got 5: [string Peter, string James, string Jim, string Peter, string James]
-testResultTypes/testResultTypes3[3]	item 0: expected false, got true
-testResultTypes/testResultTypes4[4]	item 0: expected false, got true
-testResultTypes/testResultTypes10[10]	expected 1 items, got 0: []
-testResultTypes/testResultTypes11[11]	expected 1 items, got 0: []
-testResultTypes/testResultTypes12[12]	item 0: expected true, got false
-testResultTypes/testResultTypes21[21]	item 0: expected false, got true
-testResultTypes/testResultTypes22[22]	item 0: expected false, got true
-testResultTypes/testResultTypes25[25]	item 0: expected false, got true
-testResultTypes/testResultTypes26[26]	item 0: expected false, got true
-testResultTypes/testResultTypes27[27]	expected 1 items, got 0: []
-testResultTypes/testResultTypes29[29]	item 0: expected false, got true
-testResultTypes/testResultTypes43[43]	item 0: expected false, got true
-testResultTypes/testResultTypes50[50]	item 0: expected false, got true
-testResultTypes/testResultTypes52[52]	item 0: expected false, got true
-testResultTypes/testResultTypes55[54]	item 0: expected false, got true
 testResultTypes/testResultTypes66[65]	item 0: expected true, got false
-testResultTypes/testResultTypes68[67]	item 0: expected false, got true
-testQuantityArithmetic/testQuantityArithmetic8[8]	item 0: expected false, got true
-testQuantityArithmetic/testQuantityArithmetic9[9]	item 0: expected false, got true
 testQuantityArithmetic/testQuantityArithmetic30[30]	expected 1 items, got 0: []
 testQuantityArithmetic/testQuantityArithmetic34[34]	expected 1 items, got 0: []
 testQuantityArithmetic/testQuantityArithmetic35[35]	expected 1 items, got 0: []
@@ -245,7 +206,6 @@ testQuantityArithmetic/testQuantityArithmetic42[42]	expected 1 items, got 0: []
 testQuantityArithmetic/testQuantityArithmetic43[43]	expected 1 items, got 0: []
 testQuantityArithmetic/testQuantityArithmetic44[44]	expected 1 items, got 0: []
 testQuantityArithmetic/testQuantityArithmetic45[45]	expected 1 items, got 0: []
-testQuantityArithmetic/testQuantityArithmetic93[93]	item 0: expected false, got true
 testSystemQuantity/testSystemQuantity10[10]	expected 1 items, got 0: []
 testSystemQuantity/testSystemQuantity11[11]	expected 1 items, got 0: []
 testSystemQuantity/testSystemQuantity16[16]	item 0: expected d, got days

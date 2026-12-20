@@ -1,3 +1,26 @@
+## 0.15.31
+
+- **Type names in `is`, `as` and `ofType` are looked up as FHIRPath 3.0.0
+  says** (Types and Reflection, Models: the context model first, then the
+  System model), as HL7's Java engine 7.0.10 resolves them
+  (`FHIRPathEngine.resolveTypeName`). A bare name is the FHIR type when FHIR
+  has one, else a System type: `string` is FHIR.string, `String` is
+  System.String, `Quantity` is FHIR.Quantity. Names are matched exactly, so
+  `FHIR.String` names no type: `as` and `ofType` give an error, `is` gives
+  false, as in Java. Before R5 the engine no longer turns case-insensitive
+  matching on by itself (Java 7.0.10 doesn't); `doNotEnforceAsCaseSensitive`
+  still turns it on.
+- **A literal or computed value is never of a FHIR type** (FHIR R4B
+  fhirpath.html 2.9.1.2: FHIR.string is a different type to System.String).
+  `'abc' is string`, `1 is integer` and `(4 'mg') is Quantity` are false;
+  `'abc'.ofType(String)` keeps the string; `(1 + 2) is FHIR.integer` is
+  false. A value read from a resource is unchanged: `Patient.name.given` is
+  still FHIR.string. fhirpath.js, fhirpathpy and Firely give true for
+  `(4 'mg') is Quantity`; HL7's tests and Java give false.
+- `as` (operator and function) now filters as `ofType` does, as in Java.
+- New `IWorkerContext.isTypeName`, an exact-case type-name check.
+- HL7's R4B suite: 40 more tests pass, all 21 of testTypeNames among them.
+
 ## 0.15.30
 
 - **Limits on one evaluation**, ported from HL7's Java engine

@@ -121,6 +121,11 @@ class _TypedStubWorkerContext extends StubWorkerContext {
   @override
   Future<bool> isValueOfType(FhirNode node, String ns, String name) async =>
       ns == 'FHIR' && node.fhirType == name;
+
+  // `is Patient` resolves its type name through the worker first.
+  @override
+  Future<bool> isTypeName(String typeName) async =>
+      const {'Patient', 'Group', 'Observation'}.contains(typeName);
 }
 
 void main() {

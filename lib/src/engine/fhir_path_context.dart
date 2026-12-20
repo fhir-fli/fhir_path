@@ -187,8 +187,10 @@ class FhirPathContext {
   Future<void> initialize() async {
     allTypeNames.addAll(await worker.specializedTypeNames());
     primitiveTypes.addAll(await worker.primitiveTypeNames());
+    // Java 7.0.10 FHIRPathEngine.initFlags relaxes only the singleton rule
+    // before R5; type names stay case-sensitive in every version (its
+    // fhirPathTypesCaseInsensitive is off unless a caller sets it).
     if (!VersionUtilities.isR5VerOrLater(worker.getVersion())) {
-      doNotEnforceAsCaseSensitive = true;
       doNotEnforceAsSingletonRule = true;
     }
   }

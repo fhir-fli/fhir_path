@@ -109,41 +109,6 @@ class FhirPathUtilities {
     'unsignedInt',
   };
 
-  /// The FHIRPath System type names — a bare (unqualified) type specifier
-  /// resolves to the `System` namespace iff it is one of these; every other
-  /// bare name is a `FHIR` type. Mirrors the Java reference `funcIs` list
-  /// (org.hl7.fhir.r4 FHIRPathEngine.funcIs; note `Quantity` is deliberately
-  /// NOT in it — bare `Quantity` is the FHIR type, matched through the
-  /// subtype hierarchy so Age/Duration/... qualify).
-  static const Set<String> systemTypeNames = {
-    'Boolean',
-    'Integer',
-    'Decimal',
-    'String',
-    'DateTime',
-    'Date',
-    'Time',
-    'SimpleTypeInfo',
-    'ClassInfo',
-  };
-
-  /// Splits a FHIRPath type-specifier string into its `(namespace, name)`:
-  /// an explicit `System.`/`FHIR.` prefix wins; otherwise a bare name is
-  /// `System` iff it is in [systemTypeNames], else `FHIR`. This is the same
-  /// resolution the parse-tree function form (`is()`) applies, so the `is`
-  /// OPERATOR shares the one type-membership predicate with it — the FHIRPath
-  /// spec (§6.3 Types) defines `x is T` and `x.is(T)` as equivalent, and the
-  /// official test suite asserts the same expectations through both forms.
-  (String, String) resolveTypeSpecifier(String tn) {
-    if (tn.startsWith('System.')) {
-      return ('System', tn.substring(7));
-    }
-    if (tn.startsWith('FHIR.')) {
-      return ('FHIR', tn.substring(5));
-    }
-    return systemTypeNames.contains(tn) ? ('System', tn) : ('FHIR', tn);
-  }
-
   /// The FHIR primitive type names FHIRPath treats as `System.DateTime` /
   /// `System.Date`. Mirrors the `FhirDateTimeBase` hierarchy.
   static const Set<String> dateTimeTypeNames = {
@@ -798,52 +763,6 @@ class FhirPathUtilities {
       return fpContext.worker.ucumService.getCanonicalForm(p);
     } on UcumException catch (_) {
       return null;
-    }
-  }
-
-  Future<bool> isKnownType(String? tn) async {
-    if (tn == null) {
-      return false;
-    } else if (!tn.contains('.')) {
-      // SimpleTypeInfo/ClassInfo are FHIRPath reflection types (engine-side);
-      // every model-type-name test is the worker's (which fast-paths on the
-      // generated model's type-name classification).
-      if (['SimpleTypeInfo', 'ClassInfo'].contains(tn)) {
-        return true;
-      }
-      return fpContext.worker.isKnownType(tn);
-    }
-    final t = tn.split('.');
-    if (t.length != 2) {
-      return false;
-    }
-    if ('System' == t[0]) {
-      return [
-        'String',
-        'Boolean',
-        'Integer',
-        'Decimal',
-        'Quantity',
-        'DateTime',
-        'Time',
-        'SimpleTypeInfo',
-        'ClassInfo',
-      ].contains(t[1]);
-    } else if ('FHIR' == t[0]) {
-      if (['SimpleTypeInfo', 'ClassInfo'].contains(t[1])) {
-        return true;
-      }
-      return fpContext.worker.isKnownType(t[1]);
-    } else {
-      return false;
-    }
-  }
-
-  bool compareTypeNames(String left, String right) {
-    if (fpContext.doNotEnforceAsCaseSensitive) {
-      return left.equalsIgnoreCase(right);
-    } else {
-      return left == right;
     }
   }
 

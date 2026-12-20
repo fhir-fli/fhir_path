@@ -76,7 +76,6 @@ const _cases = <(String, String)>[
   ('(-1).type().namespace', '[F.string:System, ]'),
   ('(1 + 1).type().namespace', '[F.string:System, ]'),
   ("5 'mg'", '[S.Quantity:5 u=mg c=mg s=http://unitsofmeasure.org, ]'),
-  ("5 'mg' is Quantity", '[S.boolean:true, ]'),
   ("5 ''", '[S.Quantity:5 u=null c=null s=http://unitsofmeasure.org, ]'),
   ("5 'mg' + 2 'mg'", '[S.Quantity:7 u=mg c=mg s=http://unitsofmeasure.org, ]'),
   ("5 'mg' - 2 'mg'", '[S.Quantity:3 u=mg c=mg s=http://unitsofmeasure.org, ]'),
@@ -212,7 +211,6 @@ const _cases = <(String, String)>[
     '[S.Quantity:1.5625 u=mg c=mg s=http://unitsofmeasure.org, ]'
   ),
   (r"1 'a\'b'", "[S.Quantity:1 u=a'b c=a'b s=http://unitsofmeasure.org, ]"),
-  ("5 'mg' + 2 'mg' is Quantity", '[S.boolean:true, ]'),
   ('-2147483648 - 1', '[S.decimal:-2147483649, ]'),
   ('2147483647 + 0', '[S.integer:2147483647, ]'),
   ('-5 mod 3', '[S.integer:-2, ]'),
@@ -352,6 +350,26 @@ void main() {
         "5.0 'mg' / 2",
         '[S.Quantity:2.5 u=mg c=mg s=http://unitsofmeasure.org, ]',
       ),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression), expected);
+      });
+    }
+  });
+
+  group('a quantity literal is a System.Quantity', () {
+    // The 2026-12-15 run above had no FHIR definitions loaded, so Java fell
+    // back to System.Quantity for bare `Quantity`. With R4B loaded
+    // (validator_cli 7.0.10 `fhirpath` command, -version 4.3, run
+    // 2026-12-20) Java gives false for the first two and true for the last
+    // two. FHIRPath 3.0.0 (hl7.org/fhirpath/STU3) Models: the context model
+    // is searched first, so bare `Quantity` is FHIR.Quantity; and a literal
+    // has a System type (Literals).
+    for (final (expression, expected) in const [
+      ("5 'mg' is Quantity", '[S.boolean:false, ]'),
+      ("5 'mg' + 2 'mg' is Quantity", '[S.boolean:false, ]'),
+      ("5 'mg' is System.Quantity", '[S.boolean:true, ]'),
+      ("(5 'mg' + 2 'mg') is System.Quantity", '[S.boolean:true, ]'),
     ]) {
       test(expression, () async {
         expect(await run(expression), expected);

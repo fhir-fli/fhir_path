@@ -104,6 +104,20 @@ class FhirWorkerContext implements IWorkerContext {
     }
   }
 
+  @override
+  Future<bool> isTypeName(String typeName) async {
+    final entry = _table[typeName];
+    if (entry != null) return entry.derivation != 'constraint';
+    try {
+      final sd = await fetchTypeDefinition(typeName);
+      return sd != null &&
+          _s(sd, 'type') == typeName &&
+          _s(sd, 'derivation') != 'constraint';
+    } on Exception catch (_) {
+      return false;
+    }
+  }
+
   /// The canonical-URL ancestry chain of the type at [uri]: this type, then
   /// each successive `baseDefinition`, as `(url, typeName)` pairs. Mirrors
   /// the walk in the Java reference's `TypeDetails.hasType`, including its
@@ -160,6 +174,10 @@ class FhirWorkerContext implements IWorkerContext {
       }
       return false;
     } else if (ns == 'FHIR') {
+      // Java funcIs: "a System value isn't of a FHIR type (FHIR.string is
+      // not System.String)"; FHIR R4B fhirpath.html 2.9.1.2: "FHIR.string is
+      // a different type to System.String."
+      if (binding.isSystemValue(node)) return false;
       return isSubtypeOf(node.fhirType, name);
     }
     return false;
@@ -174,8 +192,11 @@ class FhirWorkerContext implements IWorkerContext {
   @override
   Future<bool> matchesOfType(FhirNode node, String tn) async {
     if (tn.startsWith('System.')) {
-      return binding.isSystemPrimitive(node) && node.hasType([tn.substring(7)]);
+      // Java isOfResolvedType: isSystemValue(b) && b.hasType(name).
+      return binding.isSystemValue(node) && node.hasType([tn.substring(7)]);
     } else if (tn.startsWith('FHIR.')) {
+      // A System value isn't of a FHIR type (Java isOfResolvedType).
+      if (binding.isSystemValue(node)) return false;
       final tnp = tn.substring(5);
       if (node.fhirType == tnp) return true;
       var step = await _resolveTypeNodeByName(node.fhirType);
