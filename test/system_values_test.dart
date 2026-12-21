@@ -17,7 +17,8 @@ import 'package:fhir_r4_path/fhir_r4_path.dart' show WorkerContext;
 import 'package:test/test.dart';
 
 const _patient = '''
-{"resourceType":"Patient","id":"p1","active":true,
+{"resourceType":"Patient","id":"p1","active":true,"multipleBirthInteger":2,
+"deceasedDateTime":"2021-02-03T04:05:06Z","meta":{"lastUpdated":"2022-01-01T00:00:00Z"},
 "birthDate":"2020-01-01","name":[{"given":["Ann"]}]}''';
 
 void main() {
@@ -48,10 +49,16 @@ void main() {
       ('1.toQuantity() is System.Quantity', 'true'),
       (r"'5 \'mg\''.toQuantity() is System.Quantity", 'true'),
       ('(1 | 2).sum() is System.Integer', 'true'),
+      // One item read from content: still a new System value.
+      ('Patient.multipleBirthInteger.sum() is System.Integer', 'true'),
+      ('Patient.multipleBirthInteger.sum()', '2'),
+      ('Patient.deceasedDateTime.toDateTime() is System.DateTime', 'true'),
+      ('Patient.deceasedDateTime.toDateTime()', '2021-02-03T04:05:06Z'),
+      ('Patient.meta.lastUpdated.toDateTime() is System.DateTime', 'true'),
       ("(5 'mg' + 1 'mg') is System.Quantity", 'true'),
       // FHIRPath 3.0.0 signature (Java differs, see the file comment).
       ("(5 'mg').abs() is System.Quantity", 'true'),
-      // Content stays content: Java returns a dateTime input as it is.
+      // Content read from the resource stays FHIR content.
       ('Patient.birthDate is FHIR.date', 'true'),
       ('Patient.name.given.first() is System.String', 'false'),
     ]) {

@@ -3453,7 +3453,14 @@ class FhirPathFunctions {
     if (focus.length == 1) {
       final item = focus.first;
       if (utilities.isQuantityNode(item)) {
-        result.add(item);
+        // FHIRPath 3.0.0 `toQuantity() : Quantity`, a System Quantity: the
+        // same quantity, its value string kept.
+        result.add(
+          fpContext.factory.quantityWithValueString(
+            item,
+            item.getChildByName('value')?.primitiveValue,
+          ),
+        );
       } else if (item.fhirType == 'string') {
         final q = parseQuantityString(item.primitiveValue);
         if (q != null) {
@@ -3636,9 +3643,10 @@ class FhirPathFunctions {
     }
     if (focus.isEmpty) return [];
     final item = focus.first;
-    // Java funcToDateTime (core 7.0.10): a dateTime is returned as it is;
-    // a date (or instant) becomes a new System DateTime (noExtensions).
-    if (item.fhirType == 'dateTime') return [item];
+    // FHIRPath 3.0.0 `toDateTime() : DateTime`, a System DateTime. Java
+    // core 7.0.10 marks a converted date (noExtensions) and returns its own
+    // DateTimeType unchanged, but gives empty for a dateTime read from
+    // content and for an instant; here each becomes a System DateTime.
     if (utilities.isDateTimeNode(item) && item.primitiveValue != null) {
       return [
         fpContext.factory.dateTimeOfType(
@@ -4358,7 +4366,14 @@ class FhirPathFunctions {
       )) {
         return [];
       }
-      var total = <FhirNode>[focus.first];
+      // FHIRPath 3.0.0 `sum() : ... | Quantity`: one item is still a new
+      // System Quantity, as a total of several is.
+      var total = <FhirNode>[
+        fpContext.factory.quantityWithValueString(
+          focus.first,
+          focus.first.getChildByName('value')?.primitiveValue,
+        ),
+      ];
       for (final item in focus.skip(1)) {
         total = operations.opPlus(total, [item], expr);
         if (total.isEmpty) {
@@ -4391,7 +4406,18 @@ class FhirPathFunctions {
       }
     }
 
-    return unknown || sum == null ? [] : [sum];
+    if (unknown || sum == null) return [];
+    // One item: still a new System value (FHIRPath 3.0.0
+    // `sum() : Integer | Long | Decimal | Quantity`), its text kept.
+    if (identical(sum, focus.first)) {
+      return [
+        if (sum.fhirType == 'decimal')
+          fpContext.factory.decimalFromString(sum.primitiveValue)
+        else
+          fpContext.factory.integer(utilities.nodeNum(sum)),
+      ];
+    }
+    return [sum];
   }
 
   List<FhirNode> funcExp(

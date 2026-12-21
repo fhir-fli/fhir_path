@@ -6,8 +6,11 @@
   `not()`, `hasValue()`, `round()`, `precision()`, `sum()`, every
   `convertsTo…()`, `$index`, `toQuantity()` and `toDateTime()` of a date
   were FHIR content, so `'a '.trim() is System.String` was false (Java:
-  true). 63 places changed, each compared with Java's code. A FHIR
-  dateTime passed to `toDateTime()` is returned as it is, as in Java.
+  true). 63 places changed, each compared with Java's code.
+  `toDateTime()`, `toQuantity()` and a one-item `sum()` also give a new
+  System value, as their FHIRPath 3.0.0 signatures say (Java returns its
+  own DateTimeType unchanged, and gives empty for a dateTime or instant
+  read from content).
   HL7 testResultTypes66 (`Patient.active.not() is Boolean`) now passes.
 - The `type()` value for content held in another node class (fhir_node's
   `JsonNode`) is built by the binding without a cast; the bindings from

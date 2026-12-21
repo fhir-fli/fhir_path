@@ -8,11 +8,10 @@ import 'package:fhir_node/fhir_node.dart';
 /// constructs goes through this factory, whose implementation lives in the
 /// FHIR binding (reached via `IWorkerContext.valueFactory`).
 ///
-/// Results stay FHIR-typed (the value model is behavior-preserving).
-/// `disallowExtensions` mirrors the engine's historical `.noExtensions()`
-/// usage: FHIRPath results are System values that disallow extensions, but
-/// a handful of call sites constructed bare primitives, and that per-site
-/// behavior is preserved exactly.
+/// What the engine makes is a FHIRPath System value, as HL7 Java marks it
+/// with `.noExtensions()`; `disallowExtensions: false` is kept only for
+/// values the engine uses internally (comparison operands) and for a
+/// primitive's `.value`, which Java also leaves unmarked.
 abstract class IFhirValueFactory {
   /// Builds a `boolean` result.
   FhirNode boolean(bool? value, {bool disallowExtensions = true});
