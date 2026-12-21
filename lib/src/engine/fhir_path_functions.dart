@@ -3452,7 +3452,9 @@ class FhirPathFunctions {
     final result = <FhirNode>[];
     if (focus.length == 1) {
       final item = focus.first;
-      if (utilities.isQuantityNode(item)) {
+      // Java funcToQuantity: `instanceof Quantity`, so an Age, Duration or
+      // other Quantity profile too.
+      if (FhirPathArithmetic.isQuantityValue(item)) {
         // FHIRPath 3.0.0 `toQuantity() : Quantity`, a System Quantity: the
         // same quantity, its value string kept.
         result.add(
@@ -4007,8 +4009,17 @@ class FhirPathFunctions {
   List<FhirNode> funcIsQuantity(List<FhirNode> focus) {
     if (focus.length != 1) {
       return [fpContext.factory.boolean(false)];
-    } else if (const {'integer', 'decimal', 'Quantity', 'boolean'}
-        .contains(focus.first.fhirType)) {
+    } else if (const {
+          'integer',
+          // Java IntegerType's subclasses (core 7.0.10, R4/R5 model).
+          'unsignedInt',
+          'positiveInt',
+          'decimal',
+          'boolean',
+        }.contains(focus.first.fhirType) ||
+        // Java funcIsQuantity: `instanceof Quantity`, so an Age, Duration,
+        // Count, Distance, SimpleQuantity or MoneyQuantity too.
+        FhirPathArithmetic.isQuantityValue(focus.first)) {
       return [fpContext.factory.boolean(true)];
     } else if (focus.first.fhirType == 'string') {
       final quantity = parseQuantityString(focus.first.toString());
@@ -4673,9 +4684,8 @@ class FhirPathFunctions {
         ),
       );
     } else if (base.hasType(['Quantity'])) {
-      // Quantity.value is a direct decimal child (Java reference reads
-      // getValue().toPlainString()); getNamedValue is for polymorphic
-      // wrappers and returned null here. The boundary string is preserved.
+      // Quantity.value, read as Java's getNamedValue(base, "value") does
+      // (core 7.0.10). The boundary string is preserved.
       final value = base.getChildByName('value')?.primitiveValue;
       result.add(
         fpContext.factory.quantityWithValueString(
@@ -4859,13 +4869,13 @@ class FhirPathFunctions {
     return result;
   }
 
+  /// Java FHIRPathEngine.getNamedValue (core 7.0.10): the primitive value
+  /// of [base]'s single [name] child, or null. This read the child's own
+  /// children instead, so a Quantity's system and code were always null and
+  /// comparable() was false even for the same unit.
   String? getNamedValue(FhirNode base, String name) {
-    final property = base.getChildByName(name);
-    final propertyChildren = property?.listChildrenNames();
-    if (property != null && propertyChildren!.length == 1) {
-      return property.getChildByName(propertyChildren.first)?.primitiveValue;
-    }
-    return null;
+    final values = base.getChildrenByName(name);
+    return values.length == 1 ? values.first.primitiveValue : null;
   }
 
   Future<List<FhirNode>> funcSupersetOf(

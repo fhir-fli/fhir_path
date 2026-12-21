@@ -1,3 +1,21 @@
+## 0.15.34
+
+- **Fix: `comparable()` was false even for the same unit.** It read a
+  Quantity's system and code one level too deep, so both were always
+  missing. HL7 Java's `getNamedValue` reads the child itself. Now
+  `3 'mg'.comparable(2 'mg')` and `1 'cm'.comparable(1 '[in_i]')` are true
+  (HL7 Comparable1 passes). This matters for the R5 Range invariant
+  rng-2 (StructureDefinition-Range, hl7.fhir.r5.core 5.0.0), which
+  compares `low.lowBoundary()` with `high.highBoundary()` only when they
+  are `comparable()`: a range from 3.0 mg to 2.0 mg, or 3 g to 2 mg,
+  passed it. (3 mg to 2 mg still passes: the boundaries of 3 and 2 meet at
+  2.5, as the rule is written.)
+- `convertsToQuantity()` is true for an unsignedInt or positiveInt, which
+  `toQuantity()` already converted (Java: `instanceof IntegerType`).
+- `toQuantity()` and `convertsToQuantity()` accept an Age, Duration,
+  Count, Distance, SimpleQuantity or MoneyQuantity, as Java's
+  `instanceof Quantity` does; they gave empty and false.
+
 ## 0.15.33
 
 - **Values the engine makes are FHIRPath System values**, as HL7's Java
