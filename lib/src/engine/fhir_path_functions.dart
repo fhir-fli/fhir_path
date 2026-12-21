@@ -376,7 +376,7 @@ class FhirPathFunctions {
       case FpFunction.IsInteger:
         return operations.opIs(
           focus,
-          [fpContext.factory.string('integer', disallowExtensions: false)],
+          [fpContext.factory.string('integer')],
           exp,
         );
       case FpFunction.ConvertsToInteger:
@@ -384,7 +384,7 @@ class FhirPathFunctions {
       case FpFunction.IsDecimal:
         return operations.opIs(
           focus,
-          [fpContext.factory.string('decimal', disallowExtensions: false)],
+          [fpContext.factory.string('decimal')],
           exp,
         );
       case FpFunction.ConvertsToDecimal:
@@ -392,7 +392,7 @@ class FhirPathFunctions {
       case FpFunction.IsString:
         return operations.opIs(
           focus,
-          [fpContext.factory.string('string', disallowExtensions: false)],
+          [fpContext.factory.string('string')],
           exp,
         );
       case FpFunction.ConvertsToString:
@@ -400,7 +400,7 @@ class FhirPathFunctions {
       case FpFunction.IsBoolean:
         return operations.opIs(
           focus,
-          [fpContext.factory.string('boolean', disallowExtensions: false)],
+          [fpContext.factory.string('boolean')],
           exp,
         );
       case FpFunction.ConvertsToBoolean:
@@ -408,7 +408,7 @@ class FhirPathFunctions {
       case FpFunction.IsQuantity:
         return operations.opIs(
           focus,
-          [fpContext.factory.string('Quantity', disallowExtensions: false)],
+          [fpContext.factory.string('Quantity')],
           exp,
         );
       case FpFunction.ConvertsToQuantity:
@@ -426,7 +426,7 @@ class FhirPathFunctions {
       case FpFunction.IsDateTime:
         return operations.opIs(
           focus,
-          [fpContext.factory.string('dateTime', disallowExtensions: false)],
+          [fpContext.factory.string('dateTime')],
           exp,
         );
       case FpFunction.ConvertsToDateTime:
@@ -444,7 +444,7 @@ class FhirPathFunctions {
       case FpFunction.IsDate:
         return operations.opIs(
           focus,
-          [fpContext.factory.string('date', disallowExtensions: false)],
+          [fpContext.factory.string('date')],
           exp,
         );
       case FpFunction.ConvertsToDate:
@@ -462,7 +462,7 @@ class FhirPathFunctions {
       case FpFunction.IsTime:
         return operations.opIs(
           focus,
-          [fpContext.factory.string('time', disallowExtensions: false)],
+          [fpContext.factory.string('time')],
           exp,
         );
       case FpFunction.ConvertsToTime:
@@ -536,8 +536,7 @@ class FhirPathFunctions {
 
     if (v != FpEquality.null_) {
       result.add(
-        fpContext.factory
-            .boolean(v != FpEquality.true_, disallowExtensions: false),
+        fpContext.factory.boolean(v != FpEquality.true_),
       );
     }
 
@@ -2766,11 +2765,10 @@ class FhirPathFunctions {
       final b = focus.first;
       final s = b.isPrimitive ? utilities.convertToString(b) : b.primitiveValue;
       return [
-        fpContext.factory
-            .boolean(!Utilities.noString(s), disallowExtensions: false),
+        fpContext.factory.boolean(!Utilities.noString(s)),
       ];
     } else {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     }
   }
 
@@ -2927,19 +2925,16 @@ class FhirPathFunctions {
         final bytes = utf8.encode(cnt);
         if (param == 'hex') {
           return [
-            fpContext.factory
-                .string(bytesToHex(bytes), disallowExtensions: false),
+            fpContext.factory.string(bytesToHex(bytes)),
           ];
         } else if (param == 'base64') {
           return [
-            fpContext.factory
-                .string(base64Encode(bytes), disallowExtensions: false),
+            fpContext.factory.string(base64Encode(bytes)),
           ];
         } else if (param == 'urlbase64') {
           return [
             fpContext.factory.string(
               base64UrlEncode(bytes),
-              disallowExtensions: false,
             ),
           ];
         } else if (param == 'ascii') {
@@ -2948,7 +2943,6 @@ class FhirPathFunctions {
               String.fromCharCodes(
                 cnt.runes.map((c) => c > 127 ? 0x3F : c),
               ),
-              disallowExtensions: false,
             ),
           ];
         }
@@ -3013,21 +3007,18 @@ class FhirPathFunctions {
       return [
         fpContext.factory.string(
           utf8.decode(hexStringToByteArray(cnt)),
-          disallowExtensions: false,
         ),
       ];
     } else if (param == 'base64') {
       return [
         fpContext.factory.string(
           utf8.decode(base64Decode(cnt)),
-          disallowExtensions: false,
         ),
       ];
     } else if (param == 'urlbase64') {
       return [
         fpContext.factory.string(
           utf8.decode(base64Url.decode(cnt)),
-          disallowExtensions: false,
         ),
       ];
     }
@@ -3077,13 +3068,11 @@ class FhirPathFunctions {
       if (cnt != null) {
         if (param == 'html') {
           return [
-            fpContext.factory
-                .string(cnt.escapeXml(), disallowExtensions: false),
+            fpContext.factory.string(cnt.escapeXml()),
           ];
         } else if (param == 'json') {
           return [
-            fpContext.factory
-                .string(cnt.escapeJson(), disallowExtensions: false),
+            fpContext.factory.string(cnt.escapeJson()),
           ];
         }
       }
@@ -3117,13 +3106,11 @@ class FhirPathFunctions {
       if (cnt != null) {
         if (param == 'html') {
           return [
-            fpContext.factory
-                .string(cnt.unescapeXml(), disallowExtensions: false),
+            fpContext.factory.string(cnt.unescapeXml()),
           ];
         } else if (param == 'json') {
           return [
-            fpContext.factory
-                .string(cnt.unescapeJson(), disallowExtensions: false),
+            fpContext.factory.string(cnt.unescapeJson()),
           ];
         }
       }
@@ -3140,7 +3127,7 @@ class FhirPathFunctions {
       final cnt = focus.first.primitiveValue;
       if (cnt != null) {
         return [
-          fpContext.factory.string(cnt.trim(), disallowExtensions: false),
+          fpContext.factory.string(cnt.trim()),
         ];
       }
     }
@@ -3177,9 +3164,7 @@ class FhirPathFunctions {
             ? [for (final c in cnt.runes) String.fromCharCode(c)]
             : cnt.split(param);
         // Java reference funcToChars: new StringType(...).
-        return parts
-            .map((c) => fpContext.factory.string(c, disallowExtensions: false))
-            .toList();
+        return parts.map(fpContext.factory.string).toList();
       }
     }
     return [];
@@ -3232,7 +3217,7 @@ class FhirPathFunctions {
     }
     fpContext.checkLength(exp, length);
     final joined = strings.map((item) => item.primitiveValue).join(separator);
-    return [fpContext.factory.string(joined, disallowExtensions: false)];
+    return [fpContext.factory.string(joined)];
   }
 
   /// `htmlChecks()`: txt-1, the narrative's markup. As HL7's FHIRPathEngine
@@ -3261,13 +3246,13 @@ class FhirPathFunctions {
     final binding = _binding;
     final problems = binding?.narrativeMarkupProblems(xhtml);
     if (binding == null || problems == null) {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     }
     var ok = problems.isEmpty;
     if (ok && VersionUtilities.isR6Ver(fpContext.worker.getVersion())) {
       ok = binding.narrativeHasContent(xhtml) ?? false;
     }
-    return [fpContext.factory.boolean(ok, disallowExtensions: false)];
+    return [fpContext.factory.boolean(ok)];
   }
 
   /// `htmlChecks2()`: txt-2, some text or an image. As HL7's FHIRPathEngine:
@@ -3281,7 +3266,7 @@ class FhirPathFunctions {
         ? focus.first.primitiveValue
         : null;
     final ok = value == null ? null : _binding?.narrativeHasContent(value);
-    return [fpContext.factory.boolean(ok ?? false, disallowExtensions: false)];
+    return [fpContext.factory.boolean(ok ?? false)];
   }
 
   FhirModelBinding? get _binding {
@@ -3476,10 +3461,13 @@ class FhirPathFunctions {
         }
       } else if (utilities.isNumericNode(item)) {
         result.add(
+          // A System Quantity, as Java funcToQuantity marks it
+          // (noExtensions, core 7.0.10).
           fpContext.factory.quantity(
             value: utilities.nodeNum(item),
             system: 'http://unitsofmeasure.org',
             code: '1',
+            disallowExtensions: true,
           ),
         );
       } else if (item.fhirType == 'boolean') {
@@ -3563,6 +3551,7 @@ class FhirPathFunctions {
           value: int.tryParse(s) ?? double.parse(s),
           system: 'http://unitsofmeasure.org',
           code: '1',
+          disallowExtensions: true,
         );
       } else {
         return null;
@@ -3647,9 +3636,16 @@ class FhirPathFunctions {
     }
     if (focus.isEmpty) return [];
     final item = focus.first;
+    // Java funcToDateTime (core 7.0.10): a dateTime is returned as it is;
+    // a date (or instant) becomes a new System DateTime (noExtensions).
+    if (item.fhirType == 'dateTime') return [item];
     if (utilities.isDateTimeNode(item) && item.primitiveValue != null) {
       return [
-        fpContext.factory.dateTimeOfType('dateTime', item.primitiveValue!),
+        fpContext.factory.dateTimeOfType(
+          'dateTime',
+          item.primitiveValue!,
+          disallowExtensions: true,
+        ),
       ];
     }
     // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-13), toDateTime(),
@@ -3836,31 +3832,29 @@ class FhirPathFunctions {
 
   List<FhirNode> funcIsInteger(List<FhirNode> focus) {
     if (focus.length != 1) {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     } else if (focus.first.fhirType == 'integer' ||
         focus.first.fhirType == 'boolean') {
-      return [fpContext.factory.boolean(true, disallowExtensions: false)];
+      return [fpContext.factory.boolean(true)];
     } else if (focus.first.fhirType == 'string') {
       return [
         fpContext.factory.boolean(
           Utilities.isInteger(focus.first.toString()),
-          disallowExtensions: false,
         ),
       ];
     } else {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     }
   }
 
   List<FhirNode> funcIsBoolean(List<FhirNode> focus) {
     if (focus.length != 1) {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     } else if (focus.first.fhirType == 'integer') {
       final value = utilities.nodeNum(focus.first);
       return [
         fpContext.factory.boolean(
           value != null && value >= 0 && value <= 1,
-          disallowExtensions: false,
         ),
       ];
     } else if (focus.first.fhirType == 'decimal') {
@@ -3868,30 +3862,28 @@ class FhirPathFunctions {
       return [
         fpContext.factory.boolean(
           value != null && (value == 0 || value == 1),
-          disallowExtensions: false,
         ),
       ];
     } else if (focus.first.fhirType == 'boolean') {
-      return [fpContext.factory.boolean(true, disallowExtensions: false)];
+      return [fpContext.factory.boolean(true)];
     } else if (focus.first.fhirType == 'string') {
       final value = focus.first.toString().toLowerCase();
       return [
         fpContext.factory.boolean(
           value == 'true' || value == 'false',
-          disallowExtensions: false,
         ),
       ];
     } else {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     }
   }
 
   List<FhirNode> funcIsDateTime(List<FhirNode> focus) {
     if (focus.length != 1) {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     } else if (focus.first.fhirType == 'dateTime' ||
         focus.first.fhirType == 'date') {
-      return [fpContext.factory.boolean(true, disallowExtensions: false)];
+      return [fpContext.factory.boolean(true)];
     } else if (stringClassTypeNames.contains(focus.first.fhirType)) {
       // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.5.5
       // convertsToDateTime(), verbatim: "If the item is not one of the above
@@ -3906,11 +3898,10 @@ class FhirPathFunctions {
           value != null &&
               _javaDateTimeRegex.hasMatch(value) &&
               fpContext.factory.tryDateTime(value) != null,
-          disallowExtensions: false,
         ),
       ];
     } else {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     }
   }
 
@@ -3921,7 +3912,6 @@ class FhirPathFunctions {
     return [
       fpContext.factory.boolean(
         focus.length == 1 && _asFhirPathDate(focus.first) != null,
-        disallowExtensions: false,
       ),
     ];
   }
@@ -3959,9 +3949,9 @@ class FhirPathFunctions {
 
   List<FhirNode> funcIsTime(List<FhirNode> focus) {
     if (focus.length != 1) {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     } else if (focus.first.fhirType == 'time') {
-      return [fpContext.factory.boolean(true, disallowExtensions: false)];
+      return [fpContext.factory.boolean(true)];
     } else if (stringClassTypeNames.contains(focus.first.fhirType)) {
       final regex = RegExp(
         r'(T)?([01]\d|2[0-3])(:[0-5]\d(:[0-5]\d(\.\d+)?)?)?(Z|([-+](0[0-9]|1[0-3]):[0-5]\d|14:00))?',
@@ -3970,17 +3960,16 @@ class FhirPathFunctions {
       return [
         fpContext.factory.boolean(
           regex.hasMatch(focus.first.toString()),
-          disallowExtensions: false,
         ),
       ];
     } else {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     }
   }
 
   List<FhirNode> funcIsString(List<FhirNode> focus) {
     if (focus.length != 1) {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     } else if (const {
       'string',
       'integer',
@@ -3991,9 +3980,9 @@ class FhirPathFunctions {
       'boolean',
       'Quantity',
     }.contains(focus.first.fhirType)) {
-      return [fpContext.factory.boolean(true, disallowExtensions: false)];
+      return [fpContext.factory.boolean(true)];
     } else {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     }
   }
 
@@ -4009,17 +3998,17 @@ class FhirPathFunctions {
 
   List<FhirNode> funcIsQuantity(List<FhirNode> focus) {
     if (focus.length != 1) {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     } else if (const {'integer', 'decimal', 'Quantity', 'boolean'}
         .contains(focus.first.fhirType)) {
-      return [fpContext.factory.boolean(true, disallowExtensions: false)];
+      return [fpContext.factory.boolean(true)];
     } else if (focus.first.fhirType == 'string') {
       final quantity = parseQuantityString(focus.first.toString());
       return [
-        fpContext.factory.boolean(quantity != null, disallowExtensions: false),
+        fpContext.factory.boolean(quantity != null),
       ];
     } else {
-      return [fpContext.factory.boolean(false, disallowExtensions: false)];
+      return [fpContext.factory.boolean(false)];
     }
   }
 
@@ -4078,8 +4067,7 @@ class FhirPathFunctions {
       }
       final valueString = value.toStringAsFixed(precision);
       result.add(
-        fpContext.factory
-            .decimalFromString(valueString, disallowExtensions: false),
+        fpContext.factory.decimalFromString(valueString),
       );
     } else {
       throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
@@ -4820,21 +4808,18 @@ class FhirPathFunctions {
       result.add(
         fpContext.factory.integer(
           (base.primitiveValue ?? '').getDecimalPrecision(),
-          disallowExtensions: false,
         ),
       );
     } else if (base.hasType(['date', 'dateTime'])) {
       result.add(
         fpContext.factory.integer(
           (base.primitiveValue ?? '').getDatePrecision(),
-          disallowExtensions: false,
         ),
       );
     } else if (base.hasType(['time'])) {
       result.add(
         fpContext.factory.integer(
           (base.primitiveValue ?? '').getTimePrecision(),
-          disallowExtensions: false,
         ),
       );
     } else {
@@ -5198,6 +5183,7 @@ class FhirPathFunctions {
       value: int.tryParse(v) ?? double.parse(v),
       system: 'http://unitsofmeasure.org',
       code: code,
+      disallowExtensions: true,
     );
   }
 }

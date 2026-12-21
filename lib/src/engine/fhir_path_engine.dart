@@ -1202,7 +1202,7 @@ class FHIRPathEngine {
           work.addAll(context.total ?? []);
         } else if (atEntry && exp.name == r'$index') {
           work.add(
-            fpContext.factory.integer(context.index, disallowExtensions: false),
+            fpContext.factory.integer(context.index),
           );
         } else {
           for (final item in focus) {
@@ -1617,13 +1617,11 @@ class FHIRPathEngine {
       result.add(
         fpContext.factory.string(
           '${next.name}.${next.inner!.name}',
-          disallowExtensions: false,
         ),
       );
     } else if (next.name != null) {
       // Handle nodes with a name
-      result
-          .add(fpContext.factory.string(next.name, disallowExtensions: false));
+      result.add(fpContext.factory.string(next.name));
     } else if (next.kind == ExpressionNodeKind.group) {
       // Process group nodes recursively
 

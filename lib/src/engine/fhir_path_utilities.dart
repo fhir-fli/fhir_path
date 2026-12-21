@@ -181,8 +181,8 @@ class FhirPathUtilities {
   FhirNode numericResult(num value, FhirNode l, FhirNode r) {
     final eitherDecimal = l.fhirType == 'decimal' || r.fhirType == 'decimal';
     return eitherDecimal || value is! int
-        ? fpContext.factory.decimal(value, disallowExtensions: false)
-        : fpContext.factory.integer(value, disallowExtensions: false);
+        ? fpContext.factory.decimal(value)
+        : fpContext.factory.integer(value);
   }
 
   /// Whether [node] is a FHIR primitive with no value (extensions only).

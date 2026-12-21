@@ -194,7 +194,6 @@ documentFunctions/testSameSubjectSection7[141]	parse: FHIRLexerException: Error 
 documentFunctions/testSameSubjectSection8[142]	parse: FHIRLexerException: Error @1, 16: The name section is not a known function name
 documentFunctions/testSameSubjectSection9[143]	parse: FHIRLexerException: Error @1, 17: The name section is not a known function name
 testFunctionArgumentContext/testFunctionArgumentContext5[5]	expected 2 items, got 5: [string Peter, string James, string Jim, string Peter, string James]
-testResultTypes/testResultTypes66[65]	item 0: expected true, got false
 testQuantityArithmetic/testQuantityArithmetic30[30]	expected 1 items, got 0: []
 testQuantityArithmetic/testQuantityArithmetic34[34]	expected 1 items, got 0: []
 testQuantityArithmetic/testQuantityArithmetic35[35]	expected 1 items, got 0: []

@@ -89,6 +89,7 @@ abstract class IFhirValueFactory {
 
   /// Builds the `type()` reflection value for [instance] (the
   /// System-vs-FHIR namespace decision needs the binding's System-value
-  /// marker).
+  /// marker). [instance] may be a node of another class, such as fhir_node's
+  /// JsonNode: that is FHIR content, never a System value.
   FhirNode classTypeInfo(FhirNode instance);
 }
