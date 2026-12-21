@@ -38,9 +38,25 @@ void main() {
     ("1 'cm'.comparable(1 '[in_i]')", 'true'),
     ("1 'cm'.comparable(1 '[s]')", 'false'),
     ("1 'cm'.comparable(1 's')", 'false'),
-    // A reversed range is caught: the R5/R6 Range invariant's
-    // `comparable(...).not() or (low <= high)` part.
-    ("(3 'mg').comparable(2 'mg').not() or (3 'mg' <= 2 'mg')", 'false'),
+    // R5 rng-2 (hl7.fhir.r5.core 5.0.0 StructureDefinition-Range) with
+    // low 3.0 mg and high 2.0 mg: a reversed range now fails it. Main
+    // gave true (comparable() was false, so the rule passed).
+    (
+      "(3.0 'mg').lowBoundary().comparable((2.0 'mg').highBoundary()).not()"
+          " or ((3.0 'mg').lowBoundary() <= (2.0 'mg').highBoundary())",
+      'false',
+    ),
+    (
+      "(3 'g').lowBoundary().comparable((2 'mg').highBoundary()).not()"
+          " or ((3 'g').lowBoundary() <= (2 'mg').highBoundary())",
+      'false',
+    ),
+    // Units that are not comparable: the rule passes.
+    (
+      "(3 'mg').lowBoundary().comparable((2 's').highBoundary()).not()"
+          " or ((3 'mg').lowBoundary() <= (2 's').highBoundary())",
+      'true',
+    ),
     ('Condition.onset.toQuantity().value', '40.5'),
     ('Condition.onset.convertsToQuantity()', 'true'),
     // Java funcComparable takes fhirType "Quantity" only.
@@ -50,4 +66,18 @@ void main() {
       expect(await run(expression), [expected]);
     });
   }
+
+  test('an unsignedInt converts to a Quantity (Java IntegerType)', () async {
+    final group = Resource.fromJson(const {
+      'resourceType': 'Group',
+      'type': 'person',
+      'actual': true,
+      'quantity': 3,
+    });
+    final r = await engine.evaluate(
+      group,
+      engine.parse('Group.quantity.convertsToQuantity()'),
+    );
+    expect([for (final x in r) x.primitiveValue], ['true']);
+  });
 }

@@ -4009,8 +4009,14 @@ class FhirPathFunctions {
   List<FhirNode> funcIsQuantity(List<FhirNode> focus) {
     if (focus.length != 1) {
       return [fpContext.factory.boolean(false)];
-    } else if (const {'integer', 'decimal', 'boolean'}
-            .contains(focus.first.fhirType) ||
+    } else if (const {
+          'integer',
+          // Java IntegerType's subclasses (core 7.0.10, R4/R5 model).
+          'unsignedInt',
+          'positiveInt',
+          'decimal',
+          'boolean',
+        }.contains(focus.first.fhirType) ||
         // Java funcIsQuantity: `instanceof Quantity`, so an Age, Duration,
         // Count, Distance, SimpleQuantity or MoneyQuantity too.
         FhirPathArithmetic.isQuantityValue(focus.first)) {
@@ -4678,9 +4684,8 @@ class FhirPathFunctions {
         ),
       );
     } else if (base.hasType(['Quantity'])) {
-      // Quantity.value is a direct decimal child (Java reference reads
-      // getValue().toPlainString()); getNamedValue is for polymorphic
-      // wrappers and returned null here. The boundary string is preserved.
+      // Quantity.value, read as Java's getNamedValue(base, "value") does
+      // (core 7.0.10). The boundary string is preserved.
       final value = base.getChildByName('value')?.primitiveValue;
       result.add(
         fpContext.factory.quantityWithValueString(
