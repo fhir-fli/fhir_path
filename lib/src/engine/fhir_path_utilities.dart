@@ -176,13 +176,13 @@ class FhirPathUtilities {
   /// [l] and [r] whose computed value is [value], mirroring
   /// `FhirNumber._operateOrNull`: a decimal when either operand is a decimal,
   /// otherwise an integer when [value] is a Dart `int` (`FhirNumber.fromNum`),
-  /// else a decimal. Bare (extensions allowed). Used by sum(); the
+  /// else a decimal, as a System value. Used by sum(); the
   /// arithmetic operators are [FhirPathArithmetic]'s.
   FhirNode numericResult(num value, FhirNode l, FhirNode r) {
     final eitherDecimal = l.fhirType == 'decimal' || r.fhirType == 'decimal';
     return eitherDecimal || value is! int
-        ? fpContext.factory.decimal(value, disallowExtensions: false)
-        : fpContext.factory.integer(value, disallowExtensions: false);
+        ? fpContext.factory.decimal(value)
+        : fpContext.factory.integer(value);
   }
 
   /// Whether [node] is a FHIR primitive with no value (extensions only).

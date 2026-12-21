@@ -1,3 +1,22 @@
+## 0.15.33
+
+- **Values the engine makes are FHIRPath System values**, as HL7's Java
+  engine 7.0.10 marks them (`noExtensions()`). Results of `trim()`,
+  `split()`, `join()`, `encode()`/`decode()`, `escape()`/`unescape()`,
+  `not()`, `hasValue()`, `round()`, `precision()`, `sum()`, every
+  `convertsTo…()`, `$index`, `toQuantity()` and `toDateTime()` of a date
+  were FHIR content, so `'a '.trim() is System.String` was false (Java:
+  true). 63 places changed, each compared with Java's code.
+  `toDateTime()`, `toQuantity()` and a one-item `sum()` also give a new
+  System value, as their FHIRPath 3.0.0 signatures say (Java returns its
+  own DateTimeType unchanged, and gives empty for a dateTime or instant
+  read from content).
+  HL7 testResultTypes66 (`Patient.active.not() is Boolean`) now passes.
+- The `type()` value for content held in another node class (fhir_node's
+  `JsonNode`) is built by the binding without a cast; the bindings from
+  fhir_r4/r5/r6_path 0.17.1 do so. `type()`, `abs()` and the boundary
+  functions no longer crash on fhir_validation's JSON content.
+
 ## 0.15.32
 
 - **Fix: content held in another node class is FHIR content again.** 0.15.31
