@@ -7,6 +7,8 @@
 // (hl7.org/fhirpath/STU3, read 2026-12-20) gives the type and Java differs:
 // `now() : DateTime`, `timeOfDay() : Time` and `abs() : ... | Quantity` are
 // System types there; Java returns an unmarked now() and a copied Quantity.
+// today(), now(), timeOfDay() and JSON content are tested in the bindings
+// (fhir_r4/r5/r6_path test/system_values_test.dart): the binding makes them.
 
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/fhir_path.dart';
@@ -34,7 +36,6 @@ void main() {
 
   group('results the engine makes are System values (HL7 Java)', () {
     for (final (expression, expected) in const [
-      ('today() is System.Date', 'true'),
       ("'a '.trim() is System.String", 'true'),
       ("'a,b'.split(',').first() is System.String", 'true'),
       ("('a' | 'b').join(',') is System.String", 'true'),
@@ -48,9 +49,7 @@ void main() {
       (r"'5 \'mg\''.toQuantity() is System.Quantity", 'true'),
       ('(1 | 2).sum() is System.Integer', 'true'),
       ("(5 'mg' + 1 'mg') is System.Quantity", 'true'),
-      // FHIRPath 3.0.0 signatures (Java differs, see the file comment).
-      ('now() is System.DateTime', 'true'),
-      ('timeOfDay() is System.Time', 'true'),
+      // FHIRPath 3.0.0 signature (Java differs, see the file comment).
       ("(5 'mg').abs() is System.Quantity", 'true'),
       // Content stays content: Java returns a dateTime input as it is.
       ('Patient.birthDate is FHIR.date', 'true'),
@@ -64,7 +63,7 @@ void main() {
 
   group('type() names the namespace as Java ClassTypeInfo does', () {
     for (final (expression, expected) in const [
-      ("today().type().namespace + '.' + today().type().name", 'System.Date'),
+      ("'a'.type().namespace", 'System'),
       ("'a '.trim().type().name", 'String'),
       ('Patient.birthDate.type().namespace', 'FHIR'),
       ('Patient.birthDate.type().name', 'date'),
@@ -73,39 +72,6 @@ void main() {
     ]) {
       test(expression, () async {
         expect(await run(patient, expression), [expected]);
-      });
-    }
-  });
-
-  group('JSON content (fhir_validation evaluates on JsonNode)', () {
-    final observation = JsonNode.resource(const {
-      'resourceType': 'Observation',
-      'status': 'final',
-      'code': {'text': 'x'},
-      'valueQuantity': {
-        'value': -5.5,
-        'unit': 'mg',
-        'system': 'http://unitsofmeasure.org',
-        'code': 'mg',
-      },
-      'component': [
-        {
-          'code': {'text': 'n'},
-          'valueInteger': -3,
-        },
-      ],
-    });
-    for (final (expression, expected) in const [
-      ('Observation.type().name', 'Observation'),
-      ('Observation.status.type().namespace', 'FHIR'),
-      ('Observation.component.value.type().name', 'integer'),
-      ('(Observation.value as Quantity).abs().value', '5.5'),
-      ('(Observation.value as Quantity).abs().code', 'mg'),
-      ('Observation.component.value.abs()', '3'),
-      ('(Observation.value as Quantity).lowBoundary().code', 'mg'),
-    ]) {
-      test(expression, () async {
-        expect(await run(observation, expression), [expected]);
       });
     }
   });
