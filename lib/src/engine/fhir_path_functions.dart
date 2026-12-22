@@ -4587,6 +4587,20 @@ class FhirPathFunctions {
     return rolled ?? '';
   }
 
+  /// A decimal or Quantity boundary is computed only for a precision of 0
+  /// to 16, as in HL7 Java core 7.0.10 (funcLowBoundary/funcHighBoundary:
+  /// `precision >= 0 && precision < 17`). FHIRPath 3.0.0, lowBoundary,
+  /// verbatim: "If the precision is greater than the maximum possible
+  /// precision of the implementation, the result is empty". The spec is
+  /// silent on a negative precision; HL7 Java and fhirpath.js 6.0.0 give
+  /// empty (run 2026-12-21), as does HL7's tests-fhir-r4b.xml.
+  ///
+  /// A value too large to expand (1e999999999) also gives empty: HL7 Java's
+  /// isNormalSizeDecimal guard, and HL7's tests-fhir-r4b.xml
+  /// (testLargeExponentDecLowBoundary). The spec is silent on magnitude.
+  static bool _boundaryPrecisionOk(int? precision) =>
+      precision == null || (precision >= 0 && precision < 17);
+
   Future<List<FhirNode>> funcLowBoundary(
     ExecutionContext execContext,
     List<FhirNode> focus,
@@ -4639,7 +4653,8 @@ class FhirPathFunctions {
     final result = <FhirNode>[];
 
     if (base.hasType(['decimal', 'integer'])) {
-      if (precision == null || (precision >= 0 && precision < 17)) {
+      if (_boundaryPrecisionOk(precision) &&
+          FhirPathArithmetic.isNormalSizeDecimalText(base.primitiveValue)) {
         // The boundary is an exact decimal STRING (trailing zeros are
         // significant); construct from the string to preserve it (Java
         // reference: new DecimalType(Utilities.lowBoundaryForDecimal(...))).
@@ -4687,12 +4702,15 @@ class FhirPathFunctions {
       // Quantity.value, read as Java's getNamedValue(base, "value") does
       // (core 7.0.10). The boundary string is preserved.
       final value = base.getChildByName('value')?.primitiveValue;
-      result.add(
-        fpContext.factory.quantityWithValueString(
-          base,
-          (value ?? '').lowBoundaryForDecimal(precision ?? 8),
-        ),
-      );
+      if (_boundaryPrecisionOk(precision) &&
+          FhirPathArithmetic.isNormalSizeDecimalText(value)) {
+        result.add(
+          fpContext.factory.quantityWithValueString(
+            base,
+            (value ?? '').lowBoundaryForDecimal(precision ?? 8),
+          ),
+        );
+      }
     } else {
       throw fpContext.makeException(
         expr,
@@ -4756,7 +4774,8 @@ class FhirPathFunctions {
     final result = <FhirNode>[];
 
     if (base.hasType(['decimal', 'integer'])) {
-      if (precision == null || (precision >= 0 && precision < 17)) {
+      if (_boundaryPrecisionOk(precision) &&
+          FhirPathArithmetic.isNormalSizeDecimalText(base.primitiveValue)) {
         // See funcLowBoundary — the exact string form is preserved.
         result.add(
           fpContext.factory.decimalFromString(
@@ -4801,12 +4820,15 @@ class FhirPathFunctions {
     } else if (base.hasType(['Quantity'])) {
       // See the lowBoundary Quantity branch.
       final value = base.getChildByName('value')?.primitiveValue;
-      result.add(
-        fpContext.factory.quantityWithValueString(
-          base,
-          (value ?? '').highBoundaryForDecimal(precision ?? 8),
-        ),
-      );
+      if (_boundaryPrecisionOk(precision) &&
+          FhirPathArithmetic.isNormalSizeDecimalText(value)) {
+        result.add(
+          fpContext.factory.quantityWithValueString(
+            base,
+            (value ?? '').highBoundaryForDecimal(precision ?? 8),
+          ),
+        );
+      }
     } else {
       throw fpContext.makeException(
         expr,
