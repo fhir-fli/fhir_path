@@ -820,21 +820,25 @@ Future<void> testNoArgFxns() async {
       var node = testEngine.parse("'4 days'.toQuantity()");
       expect(
         (await testEngine.evaluate(patient3, node)).first.toR4Json(),
-        Quantity(
-          value: 4.0.toFhirDecimal,
-          system: 'http://unitsofmeasure.org'.toFhirUri,
-          code: 'd'.toFhirCode,
-        ).toJson(),
+        // FHIRPath 3.0.0: a Quantity's unit is a UCUM unit or a calendar
+        // keyword; the written value '4' is kept.
+        {
+          'value': 4,
+          'unit': 'days',
+          'system': 'http://unitsofmeasure.org',
+          'code': 'd',
+        },
       );
 
       node = testEngine.parse(r"'10 \'mm[Hg]\''.toQuantity()");
       expect(
         (await testEngine.evaluate(patient3, node)).first.toR4Json(),
-        Quantity(
-          value: 10.0.toFhirDecimal,
-          system: 'http://unitsofmeasure.org'.toFhirUri,
-          code: 'mm[Hg]'.toFhirCode,
-        ).toJson(),
+        {
+          'value': 10,
+          'unit': 'mm[Hg]',
+          'system': 'http://unitsofmeasure.org',
+          'code': 'mm[Hg]',
+        },
       );
     });
 

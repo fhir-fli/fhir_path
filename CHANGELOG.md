@@ -1,3 +1,54 @@
+## 0.15.36
+
+- **Fix: `toQuantity()` made a quantity with no unit.** `5.toQuantity().unit`
+  and `'3 \'mg\''.toQuantity().unit` were empty; they are now `'1'` and
+  `mg`, as FHIRPath 3.0.0 says ("the UCUM default unit ('1')", and a
+  Quantity's unit "is required to be either a valid ... [UCUM] unit or one
+  of the calendar duration keywords"). HL7 Java agrees.
+- `toQuantity()` keeps the value's precision: `'1.50 \'mg\''.toQuantity()`
+  is 1.50 mg, not 1.5 mg. The value is printed as HL7 Java's BigDecimal
+  prints it (`+5` and `007` are 5 and 7).
+- A string converts only if it matches the spec's toQuantity() format
+  (`(\+|-)?\d+(\.\d+)?`, then a quoted unit of one character or more, or
+  a word). `'1e3 \'g\''`, `'.5 \'g\''`, `'5. \'g\''` and `'1 \'\''` no
+  longer convert, as in HL7 Java.
+- **A calendar keyword in a string is a calendar duration.**
+  `'1 year'.toQuantity()` is the calendar year `1 year`, and
+  `'1 month'.toQuantity()` the calendar month (30 days by FHIRPath's
+  table). They were the UCUM year `'a'` and the synodal month `'mo_s'`
+  (29.53 days). FHIRPath 3.0.0 does not say this in so many words: an
+  unquoted unit can only be a calendar keyword. fhirpath.js, fhirpathpy and
+  Firely read it this way; HL7 Java uses `'a'` "until the committee
+  decides". So `'1 year'.toQuantity() = 1 year` is now true and
+  `= 1 'a'` empty. `'4 days'.toQuantity().toString()` is `4 days`.
+- **Fix: a FHIR Quantity with a display unit but no UCUM code compared as
+  if the unit were UCUM.** `<`, `<=`, `>` and `>=` against `5 'mg'` gave a
+  boolean while `=` gave empty; all now give empty, as does a UCUM-system
+  Quantity with no code (read as unit '1', as HL7 Java does). FHIR R4B fhirpath.html
+  2.9.1.3: a FHIR Quantity maps to a System.Quantity only "if the FHIR
+  Quantity has a UCUM code". This is HL7 Java's `sameUnit`. Two quantities
+  with no code still compare by unit (tablets and tablets).
+- **Fix: quantities of different dimensions compared as numbers.**
+  `5 'mg' < 1 'm'` was true; it is empty, as FHIRPath 3.0.0 says ("units of
+  'cm2' and 'cm' cannot" be compared). Quantities are compared in UCUM
+  canonical form only when the canonical units match (HL7 Java
+  `compareQuantities`).
+- **Fix: quantity comparison and equality read the value as a double.**
+  Digits past 17 were lost (`100000000000000000001 'mg' > 100000000000000000 'g'`
+  was false) and values of 1e21 or more, or below 1e-6, were not converted
+  (`0.0000001 'g' = 0.1 'ug'` was empty). They now use the exact value, as
+  HL7 Java does, and values too large to write out are not converted.
+  Quantity `=` now compares exactly too (`1.0000000000000000001 'g' = 1 'g'`
+  was true).
+- **Fix: values too large to write out could take minutes or gigabytes.**
+  `toQuantity()` on 1e999999999, `toQuantity('g')` on 1e999999999 kg and
+  `toQuantity('h')` or `~ 1 day` on 1e999999999 days took seconds to
+  never finishing, as did adding one to a time (`@T10:00 + ...`). They now
+  give empty (`~` gives false, `convertsToQuantity()` false), as HL7
+  Java's isNormalSizeDecimal guard does.
+- HL7's R4B suite: 12 more tests pass; testSystemQuantity20 (which expects
+  `1 'a'`) joins testSystemQuantity19 on the known-failure list.
+
 ## 0.15.35
 
 - **Fix: decimal `lowBoundary()` and `highBoundary()` crashed or gave

@@ -3469,16 +3469,12 @@ class FhirPathFunctions {
           result.add(q);
         }
       } else if (utilities.isNumericNode(item)) {
-        result.add(
-          // A System Quantity, as Java funcToQuantity marks it
-          // (noExtensions, core 7.0.10).
-          fpContext.factory.quantity(
-            value: utilities.nodeNum(item),
-            system: 'http://unitsofmeasure.org',
-            code: '1',
-            disallowExtensions: true,
-          ),
-        );
+        // A System Quantity, as Java funcToQuantity marks it (noExtensions,
+        // core 7.0.10). A value too large to write out gives empty, as in
+        // Java (isNormalSizeDecimal).
+        if (FhirPathArithmetic.isNormalSizeDecimalText(item.primitiveValue)) {
+          result.add(quantityFromUcum(item.primitiveValue ?? '', '1'));
+        }
       } else if (item.fhirType == 'boolean') {
         // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19),
         // toQuantity(), verbatim: "the item is a Boolean, where true
@@ -3492,11 +3488,7 @@ class FhirPathFunctions {
         };
         if (value != null) {
           result.add(
-            FhirPathArithmetic(fpContext, utilities).makeSystemQuantity(
-              value: value,
-              system: 'http://unitsofmeasure.org',
-              code: '1',
-            ),
+            quantityFromUcum(value, '1'),
           );
         }
       }
@@ -3504,69 +3496,60 @@ class FhirPathFunctions {
     return result.isEmpty ? null : result.first;
   }
 
+  /// FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, saved text, read
+  /// 2026-12-21), toQuantity(), verbatim: a String "convertible to a
+  /// Quantity using the regex format:
+  /// (?'value'(\+|-)?\d+(\.\d+)?)\s*('(?'unit'[^']+)'|(?'time'[a-zA-Z]+))?"
+  /// and "where the resulting quantity has no unit, it will have the UCUM
+  /// default unit ('1')". A quoted unit is a UCUM code. An unquoted word can
+  /// only be a calendar duration keyword (the Quantity type, verbatim: the
+  /// unit "is required to be either a valid ... [UCUM] unit or one of the
+  /// calendar duration keywords"), so '1 year' is the calendar year, as the
+  /// literal 1 year is. The spec never says this in so many words; fhirpath.js
+  /// 6.0.0, fhirpathpy and Firely SDK 5.13.4 make '1 year'.toQuantity() =
+  /// 1 year true, HL7 Java 7.0.10 uses the UCUM 'a' "until the committee
+  /// decides" (run 2026-12-21; Grey, 2026-12-21). The value keeps its
+  /// written precision ('1.50' stays 1.50), as HL7 Java's does.
   FhirNode? parseQuantityString(String? str) {
     if (str == null) {
       return null;
     }
-    var s = str.trim();
-    if (s.contains(' ')) {
-      final v = s.substring(0, s.indexOf(' ')).trim();
-
-      s = s.substring(s.indexOf(' ')).trim();
-
-      if (!Utilities.isDecimal(v)) {
-        return null;
-      }
-
-      if (s.startsWith("'") && s.endsWith("'")) {
-        return quantityFromUcum(v, s.substring(1, s.length - 1));
-      }
-
-      // Only the calendar keywords may appear unquoted (FHIRPath quantity
-      // grammar; Java reference parseQuantityString). A bare UCUM code like
-      // `1 wk` does NOT convert — UCUM codes must be quoted (`1 'wk'`,
-      // handled above). Official testStringQuantityWeekConvertsToQuantityFalse.
-      switch (s) {
-        case 'year':
-        case 'years':
-          return quantityFromUcum(v, 'a');
-        case 'month':
-        case 'months':
-          return quantityFromUcum(v, 'mo_s');
-        case 'week':
-        case 'weeks':
-          return quantityFromUcum(v, 'wk');
-        case 'day':
-        case 'days':
-          return quantityFromUcum(v, 'd');
-        case 'hour':
-        case 'hours':
-          return quantityFromUcum(v, 'h');
-        case 'minute':
-        case 'minutes':
-          return quantityFromUcum(v, 'min');
-        case 'second':
-        case 'seconds':
-          return quantityFromUcum(v, 's');
-        case 'millisecond':
-        case 'milliseconds':
-          return quantityFromUcum(v, 'ms');
-        default:
-          return null;
-      }
-    } else {
-      if (Utilities.isDecimal(s)) {
-        return fpContext.factory.quantity(
-          value: int.tryParse(s) ?? double.parse(s),
-          system: 'http://unitsofmeasure.org',
-          code: '1',
-          disallowExtensions: true,
-        );
-      } else {
+    final m = _quantityString.firstMatch(str.trim());
+    if (m == null) return null;
+    final v = m.group(1)!;
+    // A value too large to write out (HL7 Java parseQuantityString:
+    // isNormalSizeDecimal). The regex has no exponent, so this is only a
+    // very long run of digits.
+    if (!FhirPathArithmetic.isNormalSizeDecimalText(v)) return null;
+    final unit = m.group(2);
+    final word = m.group(3);
+    if (unit != null) {
+      try {
+        return quantityFromUcum(v, unit);
+      } on FormatException {
+        // A unit this model cannot hold as a code (' ').
         return null;
       }
     }
+    if (word != null) {
+      // Only the calendar keywords may appear unquoted. A bare UCUM code
+      // like `1 wk` does NOT convert: UCUM codes must be quoted (HL7
+      // testStringQuantityWeekConvertsToQuantityFalse).
+      return FhirPathArithmetic.isCalendarWord(word)
+          ? FhirPathArithmetic(fpContext, utilities)
+              .calendarQuantity(_plainDecimal(v), word)
+          : null;
+    }
+    return quantityFromUcum(v, '1');
   }
+
+  /// FHIRPath 3.0.0 toQuantity(), the string format, verbatim:
+  /// (?'value'(\+|-)?\d+(\.\d+)?)\s*('(?'unit'[^']+)'|(?'time'[a-zA-Z]+))?
+  /// anchored to the whole string. No exponent, no bare `.5` or `5.`, and a
+  /// quoted unit of at least one character (HL7 Java rejects the same
+  /// values: Utilities.isDecimal(v, false)).
+  static final _quantityString =
+      RegExp(r"^((?:\+|-)?\d+(?:\.\d+)?)\s*(?:'([^']+)'|([a-zA-Z]+))?$");
 
   /// The Java reference's RegexConstants.DATE_TIME_REGEX
   /// (hapifhir/org.hl7.fhir.core master, read 2026-12-13), anchored as its
@@ -4020,6 +4003,14 @@ class FhirPathFunctions {
         // Java funcIsQuantity: `instanceof Quantity`, so an Age, Duration,
         // Count, Distance, SimpleQuantity or MoneyQuantity too.
         FhirPathArithmetic.isQuantityValue(focus.first)) {
+      // A number too large to write out does not convert: toQuantity()
+      // gives empty for it (Java isNormalSizeDecimal), so this agrees.
+      if (utilities.isNumericNode(focus.first) &&
+          !FhirPathArithmetic.isNormalSizeDecimalText(
+            focus.first.primitiveValue,
+          )) {
+        return [fpContext.factory.boolean(false)];
+      }
       return [fpContext.factory.boolean(true)];
     } else if (focus.first.fhirType == 'string') {
       final quantity = parseQuantityString(focus.first.toString());
@@ -5236,12 +5227,22 @@ class FhirPathFunctions {
     return false;
   }
 
+  /// [v] as HL7 Java's `new BigDecimal(v)` prints it: the written
+  /// precision kept (1.50), a sign or leading zeros dropped (+5 and 005 are
+  /// 5).
+  static String _plainDecimal(String v) =>
+      JavaBigDecimal.tryParse(v)?.toPlainString() ?? v;
+
+  /// A System.Quantity [v] [code] in UCUM: the unit is the code, as in a
+  /// quantity literal (FHIRPath 3.0.0: a Quantity's unit "is required to be
+  /// either a valid ... [UCUM] unit or one of the calendar duration
+  /// keywords"), and the value keeps its written string.
   FhirNode quantityFromUcum(String v, String code) {
-    return fpContext.factory.quantity(
-      value: int.tryParse(v) ?? double.parse(v),
+    return FhirPathArithmetic(fpContext, utilities).makeSystemQuantity(
+      value: _plainDecimal(v),
+      unit: code,
       system: 'http://unitsofmeasure.org',
       code: code,
-      disallowExtensions: true,
     );
   }
 }

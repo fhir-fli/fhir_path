@@ -210,8 +210,8 @@ void main() {
     gives("1 year.toQuantity('g')", null);
     // "the item is a Boolean, where true results in the quantity 1.0 '1',
     // and false results in the quantity 0.0 '1'"
-    gives('true.toQuantity()', '1.0 null|1');
-    gives('false.toQuantity()', '0.0 null|1');
+    gives('true.toQuantity()', '1.0 1|1');
+    gives('false.toQuantity()', '0.0 1|1');
     gives("true.convertsToQuantity('1')", 'true');
   });
 

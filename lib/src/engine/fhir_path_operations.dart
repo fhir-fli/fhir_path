@@ -328,26 +328,15 @@ class FhirPathOperations {
         if (calendar != null) {
           return opLessThan([calendar[0]], [calendar[1]], expr);
         }
-        var lUnit = l.getChildrenByName('code');
-        if (lUnit.isEmpty) {
-          lUnit = l.getChildrenByName('unit');
-        }
-        var rUnit = r.getChildrenByName('code');
-        if (rUnit.isEmpty) {
-          rUnit = r.getChildrenByName('unit');
-        }
-        if (utilities.deepEqualLists(lUnit, rUnit, true)) {
+        if (utilities.sameQuantityUnit(l, r)) {
           return opLessThan(
             l.getChildrenByName('value'),
             r.getChildrenByName('value'),
             expr,
           );
         } else {
-          final lQuantity = utilities.qtyToCanonicalDecimal(l);
-          final rQuantity = utilities.qtyToCanonicalDecimal(r);
-          final dl = lQuantity == null ? <FhirNode>[] : [lQuantity];
-          final dr = rQuantity == null ? <FhirNode>[] : [rQuantity];
-          return opLessThan(dl, dr, expr);
+          final c = utilities.compareCanonical(l, r);
+          return c == null ? <FhirNode>[] : utilities.makeBoolean(c < 0);
         }
       }
     }
@@ -409,26 +398,15 @@ class FhirPathOperations {
         if (calendar != null) {
           return opGreater([calendar[0]], [calendar[1]], expr);
         }
-        var lUnit = l.getChildrenByName('code');
-        if (lUnit.isEmpty) {
-          lUnit = l.getChildrenByName('unit');
-        }
-        var rUnit = r.getChildrenByName('code');
-        if (rUnit.isEmpty) {
-          rUnit = r.getChildrenByName('unit');
-        }
-        if (utilities.deepEqualLists(lUnit, rUnit, true)) {
+        if (utilities.sameQuantityUnit(l, r)) {
           return opGreater(
             l.getChildrenByName('value'),
             r.getChildrenByName('value'),
             expr,
           );
         } else {
-          final lQuantity = utilities.qtyToCanonicalDecimal(l);
-          final rQuantity = utilities.qtyToCanonicalDecimal(r);
-          final dl = lQuantity == null ? <FhirNode>[] : [lQuantity];
-          final dr = rQuantity == null ? <FhirNode>[] : [rQuantity];
-          return opGreater(dl, dr, expr);
+          final c = utilities.compareCanonical(l, r);
+          return c == null ? <FhirNode>[] : utilities.makeBoolean(c > 0);
         }
       }
     }
@@ -492,26 +470,15 @@ class FhirPathOperations {
         if (calendar != null) {
           return opLessOrEqual([calendar[0]], [calendar[1]], expr);
         }
-        var lUnit = l.getChildrenByName('code');
-        if (lUnit.isEmpty) {
-          lUnit = l.getChildrenByName('unit');
-        }
-        var rUnit = r.getChildrenByName('code');
-        if (rUnit.isEmpty) {
-          rUnit = r.getChildrenByName('unit');
-        }
-        if (utilities.deepEqualLists(lUnit, rUnit, true)) {
+        if (utilities.sameQuantityUnit(l, r)) {
           return opLessOrEqual(
             l.getChildrenByName('value'),
             r.getChildrenByName('value'),
             expr,
           );
         } else {
-          final lQuantity = utilities.qtyToCanonicalDecimal(l);
-          final rQuantity = utilities.qtyToCanonicalDecimal(r);
-          final dl = lQuantity == null ? <FhirNode>[] : [lQuantity];
-          final dr = rQuantity == null ? <FhirNode>[] : [rQuantity];
-          return opLessOrEqual(dl, dr, expr);
+          final c = utilities.compareCanonical(l, r);
+          return c == null ? <FhirNode>[] : utilities.makeBoolean(c <= 0);
         }
       }
     }
@@ -575,26 +542,15 @@ class FhirPathOperations {
         if (calendar != null) {
           return opGreaterOrEqual([calendar[0]], [calendar[1]], expr);
         }
-        var lUnit = l.getChildrenByName('code');
-        if (lUnit.isEmpty) {
-          lUnit = l.getChildrenByName('unit');
-        }
-        var rUnit = r.getChildrenByName('code');
-        if (rUnit.isEmpty) {
-          rUnit = r.getChildrenByName('unit');
-        }
-        if (utilities.deepEqualLists(lUnit, rUnit, true)) {
+        if (utilities.sameQuantityUnit(l, r)) {
           return opGreaterOrEqual(
             l.getChildrenByName('value'),
             r.getChildrenByName('value'),
             expr,
           );
         } else {
-          final lQuantity = utilities.qtyToCanonicalDecimal(l);
-          final rQuantity = utilities.qtyToCanonicalDecimal(r);
-          final dl = lQuantity == null ? <FhirNode>[] : [lQuantity];
-          final dr = rQuantity == null ? <FhirNode>[] : [rQuantity];
-          return opGreaterOrEqual(dl, dr, expr);
+          final c = utilities.compareCanonical(l, r);
+          return c == null ? <FhirNode>[] : utilities.makeBoolean(c >= 0);
         }
       }
     }

@@ -252,6 +252,24 @@ class FhirPathUtilities {
   /// The `Quantity.code` of [node], read via the node contract.
   String? qtyCode(FhirNode node) => _firstChildPrimitive(node, 'code');
 
+  /// HL7 Java core 7.0.10 sameUnit (compareQuantities), on nodes: with a
+  /// code on either side the codes decide, so a FHIR Quantity's display
+  /// unit with no code ('mg') is not the UCUM 'mg'. FHIR R4B fhirpath.html
+  /// 2.9.1.3: the mapping to a System.Quantity "can only be applied if the
+  /// FHIR Quantity has a UCUM code". With no code on either side the units
+  /// decide, singular and plural alike (tablets and tablets, 1 year and
+  /// 1 years). [qtyEqual] applies the same rule to =.
+  bool sameQuantityUnit(FhirNode left, FhirNode right) {
+    final lc = qtyCode(left);
+    final rc = qtyCode(right);
+    if ((lc?.isNotEmpty ?? false) || (rc?.isNotEmpty ?? false)) {
+      return lc != null && rc != null && lc == rc;
+    }
+    final lu = FhirPathArithmetic.calendarUnit(qtyUnit(left));
+    final ru = FhirPathArithmetic.calendarUnit(qtyUnit(right));
+    return lu == ru;
+  }
+
   /// The `Quantity.system` of [node], read via the node contract.
   String? qtySystem(FhirNode node) => _firstChildPrimitive(node, 'system');
 
@@ -522,12 +540,10 @@ class FhirPathUtilities {
 
     if (dl != null && dr != null) {
       if (dl.unit == dr.unit) {
-        return doEquals(
-          fpContext.factory
-              .decimal(dl.value.asDouble, disallowExtensions: false),
-          fpContext.factory
-              .decimal(dr.value.asDouble, disallowExtensions: false),
-        );
+        // Exact, as Java's decEqual (BigDecimal.compareTo): a double loses
+        // digits past 17
+        // (1.0000000000000000001 'g' = 1 'g' was true).
+        return dl.value.comparesTo(dr.value) == 0;
       } else {
         return false;
       }
@@ -592,7 +608,14 @@ class FhirPathUtilities {
     final rv = JavaBigDecimal.tryParse(
       right.getChildByName('value')?.primitiveValue?.toString(),
     );
-    if (lv == null || rv == null) return null;
+    // A value too large to write out is not expanded (Java
+    // isNormalSizeDecimal): ten.pow(999999999) below would never finish.
+    if (lv == null ||
+        rv == null ||
+        !FhirPathArithmetic.isNormalSizeDecimal(lv) ||
+        !FhirPathArithmetic.isNormalSizeDecimal(rv)) {
+      return null;
+    }
     final yearAndMonth = {lu, ru}.containsAll(const ['year', 'month']);
     int size(String unit) =>
         yearAndMonth ? (unit == 'year' ? 12 : 1) : _calendarMillis[unit]!;
@@ -631,7 +654,14 @@ class FhirPathUtilities {
     final rv = JavaBigDecimal.tryParse(
       right.getChildByName('value')?.primitiveValue?.toString(),
     );
-    if (lv == null || rv == null) return null;
+    // A value too large to write out is not expanded (Java
+    // isNormalSizeDecimal): ten.pow(999999999) below would never finish.
+    if (lv == null ||
+        rv == null ||
+        !FhirPathArithmetic.isNormalSizeDecimal(lv) ||
+        !FhirPathArithmetic.isNormalSizeDecimal(rv)) {
+      return null;
+    }
     final yearAndMonth = {lu, ru}.containsAll(const ['year', 'month']);
     BigInt size(String unit) => BigInt.from(
           yearAndMonth ? (unit == 'year' ? 12 : 1) : _calendarMillis[unit]!,
@@ -712,6 +742,20 @@ class FhirPathUtilities {
     'millisecond': 1,
   };
 
+  /// A Quantity's value for the UCUM library, from its exact string as
+  /// Java's BigDecimal.toPlainString() gives it: a double loses digits past
+  /// 17 and writes 1e21 or 1e-7 in exponent form, which the conversion then
+  /// refused. Only values of a normal size are converted (Java
+  /// isNormalSizeDecimal); null otherwise.
+  UcumDecimal? ucumValue(FhirNode q) {
+    final text = _firstChildPrimitive(q, 'value');
+    if (text == null || !FhirPathArithmetic.isNormalSizeDecimalText(text)) {
+      return null;
+    }
+    final plain = JavaBigDecimal.tryParse(text)?.toPlainString();
+    return plain == null ? null : UcumDecimal.fromString(plain);
+  }
+
   /// [qtyToCanonicalPair] with the FHIRPath §6.1.2 equivalence extension:
   /// a system-less calendar-duration quantity (`1 year`, `1 month`, ... —
   /// which the parser deliberately leaves without a UCUM code) is mapped to
@@ -731,10 +775,10 @@ class FhirPathUtilities {
       };
       final ucum = calendarToUcum[qtyUnit(q)];
       if (ucum != null) {
-        final value = qtyValue(q);
+        final value = ucumValue(q);
         if (value == null) return null;
         try {
-          final p = Pair(value: UcumDecimal.fromNum(value), unit: ucum);
+          final p = Pair(value: value, unit: ucum);
           return fpContext.worker.ucumService.getCanonicalForm(p);
         } on UcumException catch (_) {
           return null;
@@ -755,15 +799,32 @@ class FhirPathUtilities {
     if (qtySystem(q) != 'http://unitsofmeasure.org') {
       return null;
     }
-    final value = qtyValue(q);
+    final value = ucumValue(q);
     if (value == null) return null;
     try {
-      final p =
-          Pair(value: UcumDecimal.fromNum(value), unit: qtyCode(q) ?? '1');
+      final p = Pair(
+        value: value,
+        unit: qtyCode(q) ?? '1',
+      );
       return fpContext.worker.ucumService.getCanonicalForm(p);
     } on UcumException catch (_) {
       return null;
     }
+  }
+
+  /// HL7 Java core 7.0.10 compareQuantities, canonical branch: both
+  /// quantities in UCUM canonical form, compared only when the canonical
+  /// units match; otherwise null (empty). FHIRPath 3.0.0 (saved text, read
+  /// 2026-12-21), Comparison, verbatim: "units of 'cm' and 'm' can be
+  /// compared, but units of 'cm2' and 'cm' cannot" and "If this process
+  /// returns empty (e.g. because the units are not valid, or not
+  /// commensurable), then the result of the comparison is empty". A UCUM
+  /// quantity with no code is read as unit '1', as Java does.
+  int? compareCanonical(FhirNode left, FhirNode right) {
+    final dl = qtyToCanonicalPair(left);
+    final dr = qtyToCanonicalPair(right);
+    if (dl == null || dr == null || dl.unit != dr.unit) return null;
+    return dl.value.comparesTo(dr.value);
   }
 
   bool? doEquivalent(FhirNode left, FhirNode right) {
@@ -909,26 +970,6 @@ class FhirPathUtilities {
       }
     }
     return false;
-  }
-
-  FhirNode? qtyToCanonicalDecimal(FhirNode q) {
-    if (qtySystem(q) != 'http://unitsofmeasure.org') {
-      return null;
-    }
-    final value = qtyValue(q);
-    if (value == null) return null;
-    try {
-      final pair = Pair(
-        value: UcumDecimal.fromNum(value),
-        unit: qtyCode(q) ?? '1',
-      );
-      final canonicalPair = fpContext.worker.ucumService.getCanonicalForm(pair);
-      final canonical = canonicalPair.value.asDouble;
-      if (!canonical.isFinite) return null;
-      return fpContext.factory.decimal(canonical, disallowExtensions: false);
-    } on UcumException catch (_) {
-      return null;
-    }
   }
 
   List<FhirNode> makeNull() => <FhirNode>[];
@@ -1084,10 +1125,10 @@ class FhirPathUtilities {
     if (qtySystem(q) != 'http://unitsofmeasure.org') {
       return null;
     }
-    final value = qtyValue(q);
+    final value = ucumValue(q);
     if (value == null) return null;
     try {
-      return Pair(value: UcumDecimal.fromNum(value), unit: qtyCode(q) ?? '1');
+      return Pair(value: value, unit: qtyCode(q) ?? '1');
     } on UcumException catch (_) {
       return null;
     }

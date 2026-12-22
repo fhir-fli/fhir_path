@@ -177,6 +177,37 @@ class FhirPathArithmetic {
     return _factory.quantityWithValueString(q, value);
   }
 
+  /// A FHIRPath calendar duration keyword ([FhirPathArithmetic.isCalendarWord])
+  /// as a System.Quantity built from [value] (its exact string kept), as the
+  /// quantity literal `4 days` is: unit the keyword, and for week and less
+  /// the equal UCUM code (FHIRPath 3.0.0, Time-valued Quantities table:
+  /// "day/days | 'day' | = 1 'd'"); year and month have no UCUM equal
+  /// ("year/years | 'year' | ~ 1 'a'"), so no system or code.
+  FhirNode calendarQuantity(String value, String word) {
+    final ucum = calendarWordUcum(word);
+    return makeSystemQuantity(
+      value: value,
+      unit: word,
+      system: ucum == null ? null : 'http://unitsofmeasure.org',
+      code: ucum,
+    );
+  }
+
+  /// True for a calendar duration keyword, singular or plural.
+  static bool isCalendarWord(String word) => _calendarWords.contains(word);
+
+  /// The UCUM code equal to a calendar keyword (week and less), or null
+  /// (year, month, or not a keyword).
+  static String? calendarWordUcum(String word) => switch (word) {
+        'week' || 'weeks' => 'wk',
+        'day' || 'days' => 'd',
+        'hour' || 'hours' => 'h',
+        'minute' || 'minutes' => 'min',
+        'second' || 'seconds' => 's',
+        'millisecond' || 'milliseconds' => 'ms',
+        _ => null,
+      };
+
   static const _calendarWords = [
     'year',
     'years',
@@ -252,7 +283,11 @@ class FhirPathArithmetic {
   /// quantity of UCUM '1'.
   FhirNode? convertQuantity(ArithmeticQuantity q, String target) {
     final value = q.value;
-    if (value == null || target.isEmpty) return null;
+    // A value too large to write out is not converted (Java
+    // isNormalSizeDecimal): 1e999999999 days in hours never finished.
+    if (value == null || target.isEmpty || !isNormalSizeDecimal(value)) {
+      return null;
+    }
     final from = calendarKeyword(q);
     final to = _calendarWords.contains(target)
         ? (target.endsWith('s') ? target : '${target}s')
@@ -357,6 +392,9 @@ class FhirPathArithmetic {
   /// [value] in UCUM [from] as UCUM [to], or null when either is not a
   /// valid unit or they measure different things.
   JavaBigDecimal? _ucumConvert(JavaBigDecimal value, String from, String to) {
+    // Only values of a normal size go to the UCUM library, which works on
+    // plain digits (Java isNormalSizeDecimal).
+    if (!isNormalSizeDecimal(value)) return null;
     try {
       final service = fpContext.worker.ucumService;
       final fu = service.getCanonicalUnits(from);
@@ -392,7 +430,8 @@ class FhirPathArithmetic {
     return null;
   }
 
-  static String? _calendarUnit(String? unit) {
+  /// A plural calendar keyword made singular; any other unit as it is.
+  static String? calendarUnit(String? unit) {
     const plural = [
       'years',
       'months',
@@ -415,8 +454,8 @@ class FhirPathArithmetic {
     if (left.hasCode || right.hasCode) {
       return left.hasCode && right.hasCode && left.code == right.code;
     }
-    final lu = _calendarUnit(left.unit);
-    final ru = _calendarUnit(right.unit);
+    final lu = calendarUnit(left.unit);
+    final ru = calendarUnit(right.unit);
     return lu == null ? ru == null : lu == ru;
   }
 
@@ -776,8 +815,14 @@ class FhirPathArithmetic {
         result.add(utilities.dateAdd(l, r, false, expr));
       }
     } else if (hasType(l, const ['time']) && isQuantityValue(r)) {
-      final t = timeAdd(l, makeQuantity(r)!, false, expr);
-      if (t != null) result.add(t);
+      // Java opPlus/opMinus (core 7.0.10): only a value of normal size
+      // (isNormalSizeDecimal); timeAdd's range check never finished on
+      // 1e999999999.
+      final q = makeQuantity(r)!;
+      if (isNormalSizeDecimal(q.value)) {
+        final t = timeAdd(l, q, false, expr);
+        if (t != null) result.add(t);
+      }
     } else {
       _incompatible(expr, '+', l, r);
     }
@@ -831,8 +876,14 @@ class FhirPathArithmetic {
         result.add(utilities.dateAdd(l, r, true, expr));
       }
     } else if (hasType(l, const ['time']) && isQuantityValue(r)) {
-      final t = timeAdd(l, makeQuantity(r)!, true, expr);
-      if (t != null) result.add(t);
+      // Java opPlus/opMinus (core 7.0.10): only a value of normal size
+      // (isNormalSizeDecimal); timeAdd's range check never finished on
+      // 1e999999999.
+      final q = makeQuantity(r)!;
+      if (isNormalSizeDecimal(q.value)) {
+        final t = timeAdd(l, q, true, expr);
+        if (t != null) result.add(t);
+      }
     } else {
       _incompatible(expr, '-', l, r);
     }
