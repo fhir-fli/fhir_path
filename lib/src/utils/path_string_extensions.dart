@@ -371,83 +371,117 @@ extension PathStringExtensions on String {
     return PathDecimalStatus.ok;
   }
 
-  /// Checks if the string is a valid date
+  /// The lowest value this decimal string can stand for, to [precision]
+  /// decimal places. A port of HL7 Java core 7.0.10
+  /// Utilities.lowBoundaryForDecimal; see [_boundaryForDecimal].
   String lowBoundaryForDecimal(int precision) {
-    var value = this;
-    if (value.isEmpty) {
+    if (isEmpty) {
       throw Exception(
         'Unable to calculate lowBoundary for a null decimal string',
       );
     }
-    final e =
-        value.contains('e') ? value.substring(value.indexOf('e') + 1) : null;
-    if (value.contains('e')) {
-      value = value.substring(0, value.indexOf('e'));
-    }
-    if (value.isZero()) {
-      return applyPrecision('-0.5000000000000000000000000', precision, true);
-    } else if (value.startsWith('-')) {
-      return '-${value.substring(1).highBoundaryForDecimal(precision)}'
-          '${e ?? ''}';
-    } else {
-      if (value.contains('.')) {
-        return applyPrecision(
-              '${minusOne(value)}50000000000000000000000000000',
-              precision,
-              true,
-            ) +
-            (e ?? '');
-      } else {
-        return applyPrecision(
-              '${minusOne(value)}.50000000000000000000000000000',
-              precision,
-              true,
-            ) +
-            (e ?? '');
-      }
-    }
+    return _boundaryForDecimal(this, precision, false);
   }
 
-  /// Returns the upper boundary for a decimal
+  /// The highest value this decimal string can stand for, to [precision]
+  /// decimal places. A port of HL7 Java core 7.0.10
+  /// Utilities.highBoundaryForDecimal; see [_boundaryForDecimal].
   String highBoundaryForDecimal(int precision) {
-    var value = this;
-    if (value.isEmpty) {
+    if (isEmpty) {
       throw Exception(
         'Unable to calculate highBoundary for a null decimal string',
       );
     }
-    final e =
-        value.contains('e') ? value.substring(value.indexOf('e') + 1) : null;
-    if (value.contains('e')) {
-      value = value.substring(0, value.indexOf('e'));
+    return _boundaryForDecimal(this, precision, true);
+  }
+
+  /// FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, saved text, read
+  /// 2026-12-21), lowBoundary/highBoundary: "The least [greatest] possible
+  /// value of the input to the specified precision", with the examples
+  /// 1.587.lowBoundary(0) // 1 and (-1.587).lowBoundary(0) // -2: the
+  /// half-unit interval at the value's own precision, then floored (low)
+  /// or ceiled (high) to the requested precision, carrying or borrowing
+  /// across digits (9.95.highBoundary(1) is 10.0; 10.lowBoundary(0) is 9).
+  ///
+  /// A value written with an exponent (9.5e2, which FHIR's decimal allows)
+  /// keeps the precision of its mantissa: FHIR R4B datatypes.html, decimal,
+  /// verbatim: "Implementations SHALL handle decimal values in ways that
+  /// preserve and respect the precision of the value as represented". So
+  /// 9.5e2 is precise to the tens and its boundaries are 945 and 955, as
+  /// in HL7 Java core 7.0.10 (Utilities.boundaryForDecimal). The result
+  /// never has an exponent. (Grey, 2026-12-21.)
+  static String _boundaryForDecimal(
+    String input,
+    int precision,
+    bool high,
+  ) {
+    var value = input;
+    var exponent = 0;
+    final e = value.indexOf('e') > value.indexOf('E')
+        ? value.indexOf('e')
+        : value.indexOf('E');
+    if (e > -1) {
+      exponent = int.parse(value.substring(e + 1));
+      value = value.substring(0, e);
     }
     if (value.isZero()) {
-      return applyPrecision(
-            '0.50000000000000000000000000000',
-            precision,
-            false,
-          ) +
-          (e ?? '');
+      return high
+          ? _applyPrecision('0.50000000000000000000000000000', precision, false)
+          : _applyPrecision('-0.5000000000000000000000000', precision, true);
     } else if (value.startsWith('-')) {
-      return '-${value.substring(1).lowBoundaryForDecimal(precision)}'
-          '${e ?? ""}';
+      // The high boundary of a negative number is the negative of the low
+      // boundary of its magnitude, and vice versa.
+      return '-${_boundaryForPositiveDecimal(
+        value.substring(1),
+        exponent,
+        precision,
+        !high,
+      )}';
     } else {
-      if (value.contains('.')) {
-        return applyPrecision(
-              '${value}50000000000000000000000000000',
-              precision,
-              false,
-            ) +
-            (e ?? '');
-      } else {
-        return applyPrecision(
-              '$value.50000000000000000000000000000',
-              precision,
-              false,
-            ) +
-            (e ?? '');
-      }
+      return _boundaryForPositiveDecimal(value, exponent, precision, high);
     }
+  }
+
+  static String _boundaryForPositiveDecimal(
+    String value,
+    int exponent,
+    int precision,
+    bool high,
+  ) {
+    final v = value.contains('.') ? value : '$value.';
+    final boundary = '${high ? v : _minusOne(v)}50000000000000000000000000000';
+    return _applyPrecision(
+      _stripLeadingZeros(_moveDecimalPoint(boundary, exponent)),
+      precision,
+      !high,
+    );
+  }
+
+  /// Moves the decimal point (which must be present) [places] to the right
+  /// (left if negative); at least one digit stays on each side.
+  static String _moveDecimalPoint(String value, int places) {
+    if (places == 0) return value;
+    final dp = value.indexOf('.');
+    var digits = value.substring(0, dp) + value.substring(dp + 1);
+    var ndp = dp + places;
+    if (ndp < 1) {
+      digits = '0' * (1 - ndp) + digits;
+      ndp = 1;
+    }
+    if (ndp >= digits.length) {
+      digits = digits + '0' * (ndp + 1 - digits.length);
+    }
+    return '${digits.substring(0, ndp)}.${digits.substring(ndp)}';
+  }
+
+  /// _minusOne leaves a leading zero when it borrows from the first digit
+  /// (10 to 09).
+  static String _stripLeadingZeros(String value) {
+    var i = 0;
+    while (i < value.length - 1 && value[i] == '0' && value[i + 1] != '.') {
+      i++;
+    }
+    return value.substring(i);
   }
 
   /// Returns the decimal precision
@@ -737,10 +771,11 @@ extension PathStringExtensions on String {
     }
   }
 
-  /// Adjusts the decimal string [v] to precision [p], rounding [down] or up
-  String applyPrecision(String v, int p, bool down) {
+  /// Adjusts the decimal string [v] to [p] decimal places, rounding [down]
+  /// or up (HL7 Java core 7.0.10 Utilities.applyPrecision).
+  static String _applyPrecision(String v, int p, bool down) {
     var nv = v;
-    final dp = nv.indexOf('.');
+    var dp = nv.indexOf('.');
     if (dp != -1) {
       nv = nv.substring(0, dp) + nv.substring(dp + 1);
     }
@@ -750,21 +785,19 @@ extension PathStringExtensions on String {
     if (d == 0) {
       s = nv;
     } else if (d > 0) {
-      s = nv + List.filled(d, '0').join();
+      s = nv + '0' * d;
     } else {
-      // NB: length of the ORIGINAL string (with its decimal point), per the
-      // Java reference (Utilities.applyPrecision: `int l = v.length()`); the
-      // dot is then compensated by the `ld--` below. Using the dot-stripped
-      // length here double-counted the dot, truncating one digit too many
-      // (1.587.lowBoundary(2) gave 1.5 instead of 1.58) and producing an
-      // empty string at precision 0.
-      final l = v.length;
-      var ld = l + d;
+      // The ORIGINAL string's length (with its decimal point), compensated
+      // by the ld-- below, as in Java.
+      var ld = v.length + d;
       if (dp != -1) ld--;
-
       if (nv.codeUnitAt(ld) >= '5'.codeUnitAt(0) && !down) {
-        s = nv.substring(0, ld - 1) +
-            String.fromCharCode(nv.codeUnitAt(ld - 1) + 1);
+        s = _plusOne(nv.substring(0, ld));
+        if (s.length > ld && dp > -1) {
+          // The carry added a leading digit (9.96 to 10.0), so the decimal
+          // point moves one place right.
+          dp++;
+        }
       } else {
         s = nv.substring(0, ld);
       }
@@ -779,8 +812,22 @@ extension PathStringExtensions on String {
         : '${s.substring(0, dp)}.${s.substring(dp)}';
   }
 
-  /// Subtracts one from the string
-  String minusOne(String value) {
+  /// Adds one to a string of digits, carrying (99 to 100).
+  static String _plusOne(String digits) {
+    final chars = digits.split('');
+    for (var i = chars.length - 1; i >= 0; i--) {
+      if (chars[i] == '9') {
+        chars[i] = '0';
+      } else {
+        chars[i] = String.fromCharCode(chars[i].codeUnitAt(0) + 1);
+        return chars.join();
+      }
+    }
+    return '1${chars.join()}';
+  }
+
+  /// Subtracts one from a decimal string, borrowing (10. to 09.).
+  static String _minusOne(String value) {
     final chars = value.split('');
     for (var i = chars.length - 1; i >= 0; i--) {
       if (chars[i] == '0') {
