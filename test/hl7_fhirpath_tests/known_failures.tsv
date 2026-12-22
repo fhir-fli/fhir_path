@@ -246,7 +246,6 @@ hacker/testHackerReDoSNested[4]	evaluate: PathEngineException: Message: Timeout 
 hacker/testHackerQuadraticDistinct[20]	evaluate: PathEngineException: Message: Error evaluating FHIRPath expression: it didn't finish within 1 seconds ID: FHIRPATH_TIMEOUT
 hacker/testHackerQuadraticIsDistinct[21]	evaluate: PathEngineException: Message: Error evaluating FHIRPath expression: it didn't finish within 1 seconds ID: FHIRPATH_TIMEOUT
 hacker/testHackerNumberPower[35]	expected 0 items, got 1: [decimal 0]
-hacker/testHackerNumberBigQuantity[38]	expected 0 items, got 1: [boolean true]
 hacker/testHackerNumberRound[39]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: 999999999
 hacker/testHackerNumberDateAdd[41]	evaluate: PathEngineException: Message: Error in date arithmetic: the resulting year is out of range
 hacker/testHackerNumberDateAddSeconds[42]	evaluate: PathEngineException: Message: Error in date arithmetic: the resulting year is out of range

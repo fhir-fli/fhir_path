@@ -86,6 +86,21 @@ void main() {
     ("5 'mg' < 1 'm'", <String>[]),
     ("5 'mg' >= 1 'm'", <String>[]),
     ("5 'mg' < 1 'g'", ['true']),
+    // Strings the spec's regex does not match: no exponent, no bare `.5`
+    // or `5.` (HL7 Java's isDecimal(v, false) refuses them too).
+    (r"'1e3 \'g\''.toQuantity()", <String>[]),
+    (r"'1e999999999 \'kg\''.convertsToQuantity()", ['false']),
+    (r"'.5 \'g\''.toQuantity()", <String>[]),
+    (r"'5. \'g\''.toQuantity()", <String>[]),
+    ("'1e3'.toQuantity()", <String>[]),
+    (r"'1 \'\'\''.toQuantity()", <String>[]),
+    // Compared from the exact value, not a double: digits past 17 count,
+    // and 1e21 or 1e-7 still convert (HL7 Java toPlainString).
+    ("0.0000001 'g' = 0.1 'ug'", ['true']),
+    ("0.0000001 'g' < 1 'ug'", ['true']),
+    ("1000000000000000000000 'mg' > 1 'g'", ['true']),
+    ("100000000000000000001 'mg' > 100000000000000000 'g'", ['true']),
+    ("1 'mg' < 0.0010000000000000000001 'g'", ['true']),
   ]) {
     test('$expression is $expected', () async {
       expect(await run(expression), expected);

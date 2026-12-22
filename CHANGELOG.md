@@ -7,8 +7,11 @@
   of the calendar duration keywords"). HL7 Java agrees.
 - `toQuantity()` keeps the value's precision: `'1.50 \'mg\''.toQuantity()`
   is 1.50 mg, not 1.5 mg. The value is printed as HL7 Java's BigDecimal
-  prints it (`+5` and `007` are 5 and 7). An empty quoted unit
-  (`'1 \'\''`) no longer converts: the spec's regex needs a unit.
+  prints it (`+5` and `007` are 5 and 7).
+- A string converts only if it matches the spec's toQuantity() format
+  (`(\+|-)?\d+(\.\d+)?`, then a quoted unit of one character or more, or
+  a word). `'1e3 \'g\''`, `'.5 \'g\''`, `'5. \'g\''` and `'1 \'\''` no
+  longer convert, as in HL7 Java.
 - **A calendar keyword in a string is a calendar duration.**
   `'1 year'.toQuantity()` is the calendar year `1 year`, and
   `'1 month'.toQuantity()` the calendar month (30 days by FHIRPath's
@@ -30,7 +33,12 @@
   'cm2' and 'cm' cannot" be compared). Quantities are compared in UCUM
   canonical form only when the canonical units match (HL7 Java
   `compareQuantities`).
-- HL7's R4B suite: 11 more tests pass; testSystemQuantity20 (which expects
+- **Fix: quantity comparison and equality read the value as a double.**
+  Digits past 17 were lost (`100000000000000000001 'mg' > 100000000000000000 'g'`
+  was false) and values of 1e21 or more, or below 1e-6, were not converted
+  (`0.0000001 'g' = 0.1 'ug'` was empty). They now use the exact value, as
+  HL7 Java does, and values too large to write out are not converted.
+- HL7's R4B suite: 12 more tests pass; testSystemQuantity20 (which expects
   `1 'a'`) joins testSystemQuantity19 on the known-failure list.
 
 ## 0.15.35

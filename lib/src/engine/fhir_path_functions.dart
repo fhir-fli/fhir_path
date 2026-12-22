@@ -3513,31 +3513,42 @@ class FhirPathFunctions {
     if (str == null) {
       return null;
     }
-    final arithmetic = FhirPathArithmetic(fpContext, utilities);
-    var s = str.trim();
-    if (s.contains(' ')) {
-      final v = s.substring(0, s.indexOf(' ')).trim();
-      s = s.substring(s.indexOf(' ')).trim();
-      if (!Utilities.isDecimal(v)) {
+    final m = _quantityString.firstMatch(str.trim());
+    if (m == null) return null;
+    final v = m.group(1)!;
+    // A value too large to write out (HL7 Java parseQuantityString:
+    // isNormalSizeDecimal). The regex has no exponent, so this is only a
+    // very long run of digits.
+    if (!FhirPathArithmetic.isNormalSizeDecimalText(v)) return null;
+    final unit = m.group(2);
+    final word = m.group(3);
+    if (unit != null) {
+      try {
+        return quantityFromUcum(v, unit);
+      } on FormatException {
+        // A unit this model cannot hold as a code (' ').
         return null;
       }
-      // The spec's regex '(?'unit'[^']+)' needs at least one character.
-      if (s.length > 2 && s.startsWith("'") && s.endsWith("'")) {
-        return quantityFromUcum(v, s.substring(1, s.length - 1));
-      }
+    }
+    if (word != null) {
       // Only the calendar keywords may appear unquoted. A bare UCUM code
       // like `1 wk` does NOT convert: UCUM codes must be quoted (HL7
       // testStringQuantityWeekConvertsToQuantityFalse).
-      if (FhirPathArithmetic.isCalendarWord(s)) {
-        return arithmetic.calendarQuantity(_plainDecimal(v), s);
-      }
-      return null;
-    } else if (Utilities.isDecimal(s)) {
-      return quantityFromUcum(s, '1');
-    } else {
-      return null;
+      return FhirPathArithmetic.isCalendarWord(word)
+          ? FhirPathArithmetic(fpContext, utilities)
+              .calendarQuantity(_plainDecimal(v), word)
+          : null;
     }
+    return quantityFromUcum(v, '1');
   }
+
+  /// FHIRPath 3.0.0 toQuantity(), the string format, verbatim:
+  /// (?'value'(\+|-)?\d+(\.\d+)?)\s*('(?'unit'[^']+)'|(?'time'[a-zA-Z]+))?
+  /// anchored to the whole string. No exponent, no bare `.5` or `5.`, and a
+  /// quoted unit of at least one character (HL7 Java rejects the same
+  /// values: Utilities.isDecimal(v, false)).
+  static final _quantityString =
+      RegExp(r"^((?:\+|-)?\d+(?:\.\d+)?)\s*(?:'([^']+)'|([a-zA-Z]+))?$");
 
   /// The Java reference's RegexConstants.DATE_TIME_REGEX
   /// (hapifhir/org.hl7.fhir.core master, read 2026-12-13), anchored as its

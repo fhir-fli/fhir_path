@@ -730,6 +730,20 @@ class FhirPathUtilities {
     'millisecond': 1,
   };
 
+  /// A Quantity's value for the UCUM library, from its exact string as
+  /// Java's BigDecimal.toPlainString() gives it: a double loses digits past
+  /// 17 and writes 1e21 or 1e-7 in exponent form, which the conversion then
+  /// refused. Only values of a normal size are converted (Java
+  /// isNormalSizeDecimal); null otherwise.
+  UcumDecimal? ucumValue(FhirNode q) {
+    final text = _firstChildPrimitive(q, 'value');
+    if (text == null || !FhirPathArithmetic.isNormalSizeDecimalText(text)) {
+      return null;
+    }
+    final plain = JavaBigDecimal.tryParse(text)?.toPlainString();
+    return plain == null ? null : UcumDecimal.fromString(plain);
+  }
+
   /// [qtyToCanonicalPair] with the FHIRPath §6.1.2 equivalence extension:
   /// a system-less calendar-duration quantity (`1 year`, `1 month`, ... —
   /// which the parser deliberately leaves without a UCUM code) is mapped to
@@ -749,10 +763,10 @@ class FhirPathUtilities {
       };
       final ucum = calendarToUcum[qtyUnit(q)];
       if (ucum != null) {
-        final value = qtyValue(q);
+        final value = ucumValue(q);
         if (value == null) return null;
         try {
-          final p = Pair(value: UcumDecimal.fromNum(value), unit: ucum);
+          final p = Pair(value: value, unit: ucum);
           return fpContext.worker.ucumService.getCanonicalForm(p);
         } on UcumException catch (_) {
           return null;
@@ -773,11 +787,13 @@ class FhirPathUtilities {
     if (qtySystem(q) != 'http://unitsofmeasure.org') {
       return null;
     }
-    final value = qtyValue(q);
+    final value = ucumValue(q);
     if (value == null) return null;
     try {
-      final p =
-          Pair(value: UcumDecimal.fromNum(value), unit: qtyCode(q) ?? '1');
+      final p = Pair(
+        value: value,
+        unit: qtyCode(q) ?? '1',
+      );
       return fpContext.worker.ucumService.getCanonicalForm(p);
     } on UcumException catch (_) {
       return null;
@@ -1097,10 +1113,10 @@ class FhirPathUtilities {
     if (qtySystem(q) != 'http://unitsofmeasure.org') {
       return null;
     }
-    final value = qtyValue(q);
+    final value = ucumValue(q);
     if (value == null) return null;
     try {
-      return Pair(value: UcumDecimal.fromNum(value), unit: qtyCode(q) ?? '1');
+      return Pair(value: value, unit: qtyCode(q) ?? '1');
     } on UcumException catch (_) {
       return null;
     }
