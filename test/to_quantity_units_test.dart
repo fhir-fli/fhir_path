@@ -16,6 +16,8 @@ import 'package:fhir_r4/fhir_r4.dart';
 import 'package:fhir_r4_path/fhir_r4_path.dart' show WorkerContext;
 import 'package:test/test.dart';
 
+import 'hl7_fhirpath_tests/suite.dart' show loadInput;
+
 void main() {
   late FHIRPathEngine engine;
   final patient = Resource.fromJson(const {'resourceType': 'Patient'});
@@ -101,11 +103,45 @@ void main() {
     ("1000000000000000000000 'mg' > 1 'g'", ['true']),
     ("100000000000000000001 'mg' > 100000000000000000 'g'", ['true']),
     ("1 'mg' < 0.0010000000000000000001 'g'", ['true']),
+    // = uses the exact value too, so it agrees with < (HL7 Java).
+    ("0.0010000000000000000001 'g' = 1 'mg'", ['false']),
+    ("1.0000000000000000001 'g' = 1 'g'", ['false']),
+    ("1 'g' = 1000 'mg'", ['true']),
+    ("1.0 'g' = 1 'g'", ['true']),
   ]) {
     test('$expression is $expected', () async {
       expect(await run(expression), expected);
     });
   }
+
+  // Values too large to write out (HL7 parameters-example-large-exponents:
+  // 1e999999999 kg, 1e-999999999 kg, 1e999999999, 1e-999999999,
+  // 1e999999999 days) are never expanded: each of these took seconds and
+  // gigabytes, or never finished. HL7 Java (isNormalSizeDecimal) gives
+  // empty.
+  group('values too large to write out', () {
+    late Resource large;
+    setUpAll(() {
+      large = loadInput('parameters-example-large-exponents.xml') as Resource;
+    });
+    for (final (expression, expected) in const [
+      ('Parameters.parameter[2].value.toQuantity()', <String>[]),
+      ("Parameters.parameter[3].value.toQuantity() = 1 '1'", <String>[]),
+      ("Parameters.parameter[0].value.toQuantity('g')", <String>[]),
+      ("Parameters.parameter[1].value.toQuantity('g')", <String>[]),
+      ("Parameters.parameter[4].value.toQuantity('h')", <String>[]),
+      ('Parameters.parameter[4].value ~ 1 day', ['false']),
+      ("Parameters.parameter[1].value < 1 'g'", <String>[]),
+    ]) {
+      test(
+        expression,
+        () async {
+          expect(await run(expression, large), expected);
+        },
+        timeout: const Timeout(Duration(seconds: 20)),
+      );
+    }
+  });
 
   group('FHIR Quantity with a display unit and no code', () {
     for (final (expression, expected) in const [

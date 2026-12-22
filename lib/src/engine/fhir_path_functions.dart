@@ -3469,11 +3469,12 @@ class FhirPathFunctions {
           result.add(q);
         }
       } else if (utilities.isNumericNode(item)) {
-        result.add(
-          // A System Quantity, as Java funcToQuantity marks it
-          // (noExtensions, core 7.0.10).
-          quantityFromUcum(item.primitiveValue ?? '', '1'),
-        );
+        // A System Quantity, as Java funcToQuantity marks it (noExtensions,
+        // core 7.0.10). A value too large to write out gives empty, as in
+        // Java (isNormalSizeDecimal).
+        if (FhirPathArithmetic.isNormalSizeDecimalText(item.primitiveValue)) {
+          result.add(quantityFromUcum(item.primitiveValue ?? '', '1'));
+        }
       } else if (item.fhirType == 'boolean') {
         // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19),
         // toQuantity(), verbatim: "the item is a Boolean, where true

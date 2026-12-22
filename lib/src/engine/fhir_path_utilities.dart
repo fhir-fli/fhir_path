@@ -540,12 +540,9 @@ class FhirPathUtilities {
 
     if (dl != null && dr != null) {
       if (dl.unit == dr.unit) {
-        return doEquals(
-          fpContext.factory
-              .decimal(dl.value.asDouble, disallowExtensions: false),
-          fpContext.factory
-              .decimal(dr.value.asDouble, disallowExtensions: false),
-        );
+        // Exact, as Java's comparesTo: a double loses digits past 17
+        // (1.0000000000000000001 'g' = 1 'g' was true).
+        return dl.value.comparesTo(dr.value) == 0;
       } else {
         return false;
       }
@@ -610,7 +607,14 @@ class FhirPathUtilities {
     final rv = JavaBigDecimal.tryParse(
       right.getChildByName('value')?.primitiveValue?.toString(),
     );
-    if (lv == null || rv == null) return null;
+    // A value too large to write out is not expanded (Java
+    // isNormalSizeDecimal): ten.pow(999999999) below would never finish.
+    if (lv == null ||
+        rv == null ||
+        !FhirPathArithmetic.isNormalSizeDecimal(lv) ||
+        !FhirPathArithmetic.isNormalSizeDecimal(rv)) {
+      return null;
+    }
     final yearAndMonth = {lu, ru}.containsAll(const ['year', 'month']);
     int size(String unit) =>
         yearAndMonth ? (unit == 'year' ? 12 : 1) : _calendarMillis[unit]!;
@@ -649,7 +653,14 @@ class FhirPathUtilities {
     final rv = JavaBigDecimal.tryParse(
       right.getChildByName('value')?.primitiveValue?.toString(),
     );
-    if (lv == null || rv == null) return null;
+    // A value too large to write out is not expanded (Java
+    // isNormalSizeDecimal): ten.pow(999999999) below would never finish.
+    if (lv == null ||
+        rv == null ||
+        !FhirPathArithmetic.isNormalSizeDecimal(lv) ||
+        !FhirPathArithmetic.isNormalSizeDecimal(rv)) {
+      return null;
+    }
     final yearAndMonth = {lu, ru}.containsAll(const ['year', 'month']);
     BigInt size(String unit) => BigInt.from(
           yearAndMonth ? (unit == 'year' ? 12 : 1) : _calendarMillis[unit]!,

@@ -283,7 +283,11 @@ class FhirPathArithmetic {
   /// quantity of UCUM '1'.
   FhirNode? convertQuantity(ArithmeticQuantity q, String target) {
     final value = q.value;
-    if (value == null || target.isEmpty) return null;
+    // A value too large to write out is not converted (Java
+    // isNormalSizeDecimal): 1e999999999 days in hours never finished.
+    if (value == null || target.isEmpty || !isNormalSizeDecimal(value)) {
+      return null;
+    }
     final from = calendarKeyword(q);
     final to = _calendarWords.contains(target)
         ? (target.endsWith('s') ? target : '${target}s')
@@ -388,6 +392,9 @@ class FhirPathArithmetic {
   /// [value] in UCUM [from] as UCUM [to], or null when either is not a
   /// valid unit or they measure different things.
   JavaBigDecimal? _ucumConvert(JavaBigDecimal value, String from, String to) {
+    // Only values of a normal size go to the UCUM library, which works on
+    // plain digits (Java isNormalSizeDecimal).
+    if (!isNormalSizeDecimal(value)) return null;
     try {
       final service = fpContext.worker.ucumService;
       final fu = service.getCanonicalUnits(from);

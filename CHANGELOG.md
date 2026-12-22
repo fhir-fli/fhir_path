@@ -38,6 +38,13 @@
   was false) and values of 1e21 or more, or below 1e-6, were not converted
   (`0.0000001 'g' = 0.1 'ug'` was empty). They now use the exact value, as
   HL7 Java does, and values too large to write out are not converted.
+  Quantity `=` now compares exactly too (`1.0000000000000000001 'g' = 1 'g'`
+  was true).
+- **Fix: values too large to write out could take minutes or gigabytes.**
+  `toQuantity()` on 1e999999999, `toQuantity('g')` on 1e999999999 kg and
+  `toQuantity('h')` or `~ 1 day` on 1e999999999 days took seconds to
+  never finishing. They now give empty (`~` gives false), as HL7 Java's
+  isNormalSizeDecimal guard does.
 - HL7's R4B suite: 12 more tests pass; testSystemQuantity20 (which expects
   `1 'a'`) joins testSystemQuantity19 on the known-failure list.
 
