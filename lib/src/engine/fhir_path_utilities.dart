@@ -252,6 +252,24 @@ class FhirPathUtilities {
   /// The `Quantity.code` of [node], read via the node contract.
   String? qtyCode(FhirNode node) => _firstChildPrimitive(node, 'code');
 
+  /// HL7 Java core 7.0.10 sameUnit (compareQuantities), on nodes: with a
+  /// code on either side the codes decide, so a FHIR Quantity's display
+  /// unit with no code ('mg') is not the UCUM 'mg'. FHIR R4B fhirpath.html
+  /// 2.9.1.3: the mapping to a System.Quantity "can only be applied if the
+  /// FHIR Quantity has a UCUM code". With no code on either side the units
+  /// decide, singular and plural alike (tablets and tablets, 1 year and
+  /// 1 years). [qtyEqual] applies the same rule to =.
+  bool sameQuantityUnit(FhirNode left, FhirNode right) {
+    final lc = qtyCode(left);
+    final rc = qtyCode(right);
+    if ((lc?.isNotEmpty ?? false) || (rc?.isNotEmpty ?? false)) {
+      return lc != null && rc != null && lc == rc;
+    }
+    final lu = FhirPathArithmetic.calendarUnit(qtyUnit(left));
+    final ru = FhirPathArithmetic.calendarUnit(qtyUnit(right));
+    return lu == ru;
+  }
+
   /// The `Quantity.system` of [node], read via the node contract.
   String? qtySystem(FhirNode node) => _firstChildPrimitive(node, 'system');
 

@@ -328,15 +328,7 @@ class FhirPathOperations {
         if (calendar != null) {
           return opLessThan([calendar[0]], [calendar[1]], expr);
         }
-        var lUnit = l.getChildrenByName('code');
-        if (lUnit.isEmpty) {
-          lUnit = l.getChildrenByName('unit');
-        }
-        var rUnit = r.getChildrenByName('code');
-        if (rUnit.isEmpty) {
-          rUnit = r.getChildrenByName('unit');
-        }
-        if (utilities.deepEqualLists(lUnit, rUnit, true)) {
+        if (utilities.sameQuantityUnit(l, r)) {
           return opLessThan(
             l.getChildrenByName('value'),
             r.getChildrenByName('value'),
@@ -409,15 +401,7 @@ class FhirPathOperations {
         if (calendar != null) {
           return opGreater([calendar[0]], [calendar[1]], expr);
         }
-        var lUnit = l.getChildrenByName('code');
-        if (lUnit.isEmpty) {
-          lUnit = l.getChildrenByName('unit');
-        }
-        var rUnit = r.getChildrenByName('code');
-        if (rUnit.isEmpty) {
-          rUnit = r.getChildrenByName('unit');
-        }
-        if (utilities.deepEqualLists(lUnit, rUnit, true)) {
+        if (utilities.sameQuantityUnit(l, r)) {
           return opGreater(
             l.getChildrenByName('value'),
             r.getChildrenByName('value'),
@@ -492,15 +476,7 @@ class FhirPathOperations {
         if (calendar != null) {
           return opLessOrEqual([calendar[0]], [calendar[1]], expr);
         }
-        var lUnit = l.getChildrenByName('code');
-        if (lUnit.isEmpty) {
-          lUnit = l.getChildrenByName('unit');
-        }
-        var rUnit = r.getChildrenByName('code');
-        if (rUnit.isEmpty) {
-          rUnit = r.getChildrenByName('unit');
-        }
-        if (utilities.deepEqualLists(lUnit, rUnit, true)) {
+        if (utilities.sameQuantityUnit(l, r)) {
           return opLessOrEqual(
             l.getChildrenByName('value'),
             r.getChildrenByName('value'),
@@ -575,15 +551,7 @@ class FhirPathOperations {
         if (calendar != null) {
           return opGreaterOrEqual([calendar[0]], [calendar[1]], expr);
         }
-        var lUnit = l.getChildrenByName('code');
-        if (lUnit.isEmpty) {
-          lUnit = l.getChildrenByName('unit');
-        }
-        var rUnit = r.getChildrenByName('code');
-        if (rUnit.isEmpty) {
-          rUnit = r.getChildrenByName('unit');
-        }
-        if (utilities.deepEqualLists(lUnit, rUnit, true)) {
+        if (utilities.sameQuantityUnit(l, r)) {
           return opGreaterOrEqual(
             l.getChildrenByName('value'),
             r.getChildrenByName('value'),

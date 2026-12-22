@@ -1,3 +1,30 @@
+## 0.15.36
+
+- **Fix: `toQuantity()` made a quantity with no unit.** `5.toQuantity().unit`
+  and `'3 \'mg\''.toQuantity().unit` were empty; they are now `'1'` and
+  `mg`, as FHIRPath 3.0.0 says ("the UCUM default unit ('1')", and a
+  Quantity's unit "is required to be either a valid ... [UCUM] unit or one
+  of the calendar duration keywords"). HL7 Java agrees.
+- `toQuantity()` keeps the value as written: `'1.50 \'mg\''.toQuantity()`
+  is 1.50 mg, not 1.5 mg (HL7 Java does the same).
+- **A calendar keyword in a string is a calendar duration.**
+  `'1 year'.toQuantity()` is the calendar year `1 year`, and
+  `'1 month'.toQuantity()` the calendar month (30 days by FHIRPath's
+  table). They were the UCUM year `'a'` and the synodal month `'mo_s'`
+  (29.53 days). FHIRPath 3.0.0 does not say this in so many words: an
+  unquoted unit can only be a calendar keyword. fhirpath.js, fhirpathpy and
+  Firely read it this way; HL7 Java uses `'a'` "until the committee
+  decides". So `'1 year'.toQuantity() = 1 year` is now true and
+  `= 1 'a'` empty. `'4 days'.toQuantity().toString()` is `4 days`.
+- **Fix: a FHIR Quantity with a display unit but no UCUM code compared as
+  if the unit were UCUM.** `<`, `<=`, `>` and `>=` against `5 'mg'` gave a
+  boolean while `=` gave empty; all now give empty. FHIR R4B fhirpath.html
+  2.9.1.3: a FHIR Quantity maps to a System.Quantity only "if the FHIR
+  Quantity has a UCUM code". This is HL7 Java's `sameUnit`. Two quantities
+  with no code still compare by unit (tablets and tablets).
+- HL7's R4B suite: 9 more tests pass; testSystemQuantity20 (which expects
+  `1 'a'`) joins testSystemQuantity19 on the known-failure list.
+
 ## 0.15.35
 
 - **Fix: decimal `lowBoundary()` and `highBoundary()` crashed or gave

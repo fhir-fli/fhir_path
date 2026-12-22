@@ -1,0 +1,93 @@
+// toQuantity() units and value precision, and comparing a FHIR Quantity
+// that has a display unit but no UCUM code.
+//
+// FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, saved text, read 2026-12-21),
+// toQuantity(), verbatim: numbers give "the UCUM default unit ('1')", and
+// "42.toQuantity() // 42 '1'". A string with an unquoted calendar keyword
+// ('1 year') is the calendar duration, as fhirpath.js 6.0.0, fhirpathpy and
+// Firely SDK 5.13.4 make it (run 2026-12-21; the spec does not say it in so
+// many words; HL7 Java 7.0.10 uses the UCUM 'a'). Grey, 2026-12-21.
+// FHIR R4B fhirpath.html 2.9.1.3: a FHIR Quantity maps to a System.Quantity
+// only "if the FHIR Quantity has a UCUM code"; HL7 Java's sameUnit and
+// tests-fhir-r4b.xml testQuantityUnitOnly1 give empty.
+
+import 'package:fhir_path/fhir_path.dart';
+import 'package:fhir_r4/fhir_r4.dart';
+import 'package:fhir_r4_path/fhir_r4_path.dart' show WorkerContext;
+import 'package:test/test.dart';
+
+void main() {
+  late FHIRPathEngine engine;
+  final patient = Resource.fromJson(const {'resourceType': 'Patient'});
+  final parameters = Resource.fromJson(const {
+    'resourceType': 'Parameters',
+    'parameter': [
+      {
+        'name': 'unit-mg',
+        'valueQuantity': {'value': 10, 'unit': 'mg'},
+      },
+      {
+        'name': 'unit-text',
+        'valueQuantity': {'value': 1, 'unit': 'tablets'},
+      },
+      {
+        'name': 'unit-text-2',
+        'valueQuantity': {'value': 2, 'unit': 'tablets'},
+      },
+    ],
+  });
+
+  setUpAll(() async {
+    engine = await FHIRPathEngine.create(WorkerContext());
+  });
+
+  Future<List<String>> run(String expression, [Resource? on]) async {
+    final result =
+        await engine.evaluate(on ?? patient, engine.parse(expression));
+    return [for (final x in result) x.primitiveValue ?? x.fhirType];
+  }
+
+  for (final (expression, expected) in const [
+    (r"'3 \'mg\''.toQuantity().unit", ['mg']),
+    ('5.toQuantity().unit', ['1']),
+    ("'7'.toQuantity().unit", ['1']),
+    ("'1 day'.toQuantity().unit", ['day']),
+    ("'4 days'.toQuantity().toString()", ['4 days']),
+    ("'1 year'.toQuantity().unit", ['year']),
+    ("'1 year'.toQuantity() = 1 year", ['true']),
+    ("'1 year'.toQuantity() = 1 'a'", <String>[]),
+    ("'1 year'.toQuantity() ~ 1 'a'", ['true']),
+    ("'1 month'.toQuantity() = 1 month", ['true']),
+    // A calendar month is 30 days (FHIRPath 3.0.0 conversion table), not
+    // the synodal month 'mo_s' (29.53 days) it was read as.
+    ("'1 month'.toQuantity().toQuantity('d').value", ['30']),
+    (r"'1.50 \'mg\''.toQuantity().value", ['1.50']),
+    (r"'1.50 \'mg\''.toQuantity().toString()", ["1.50 'mg'"]),
+    ('1.0.toQuantity().value', ['1.0']),
+    (r"'1 \'wk\''.toQuantity() = 1 week", ['true']),
+    ("'1 wk'.toQuantity()", <String>[]),
+  ]) {
+    test('$expression is $expected', () async {
+      expect(await run(expression), expected);
+    });
+  }
+
+  group('FHIR Quantity with a display unit and no code', () {
+    for (final (expression, expected) in const [
+      ("Parameters.parameter[0].value > 5 'mg'", <String>[]),
+      ("Parameters.parameter[0].value < 50 'mg'", <String>[]),
+      ("Parameters.parameter[0].value >= 10 'mg'", <String>[]),
+      ("Parameters.parameter[0].value <= 10 'mg'", <String>[]),
+      ("Parameters.parameter[0].value = 10 'mg'", <String>[]),
+      // No code on either side: the units are compared.
+      (
+        'Parameters.parameter[1].value < Parameters.parameter[2].value',
+        ['true'],
+      ),
+    ]) {
+      test(expression, () async {
+        expect(await run(expression, parameters), expected);
+      });
+    }
+  });
+}

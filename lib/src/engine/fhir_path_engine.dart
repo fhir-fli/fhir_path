@@ -221,27 +221,8 @@ class FHIRPathEngine {
         if (lexer.hasTokenList(_calendarUnits)) {
           final s = lexer.take();
           unit = s;
-          switch (s) {
-            // year and month have no UCUM equivalent
-            case 'week':
-            case 'weeks':
-              ucum = 'wk';
-            case 'day':
-            case 'days':
-              ucum = 'd';
-            case 'hour':
-            case 'hours':
-              ucum = 'h';
-            case 'minute':
-            case 'minutes':
-              ucum = 'min';
-            case 'second':
-            case 'seconds':
-              ucum = 's';
-            case 'millisecond':
-            case 'milliseconds':
-              ucum = 'ms';
-          }
+          // year and month have no UCUM equivalent
+          ucum = FhirPathArithmetic.calendarWordUcum(s);
         } else {
           result.end = lexer.currentLocation.copy();
           ucum = lexer.readConstant('units');
