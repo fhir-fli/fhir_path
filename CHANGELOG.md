@@ -7,16 +7,18 @@
   (`1.587.lowBoundary(0) // 1`, `(-1.587).lowBoundary(0) // -2`). The code
   is a port of HL7 Java core 7.0.10 `Utilities.boundaryForDecimal`.
 - A decimal written with an exponent in FHIR data (`9.5e2`, `1.5e-3`)
-  keeps the precision of its mantissa, as FHIR R4B requires ("preserve and
-  respect the precision of the value as represented"): `9.5e2` is precise
-  to the tens, so its boundaries are 945 and 955. HL7 Java does the same;
-  fhirpath.js and Firely read it as exactly 950. These crashed or gave
+  keeps the precision of its mantissa: `9.5e2` is precise to the tens, so
+  its boundaries are 945 and 955. This follows HL7 Java and HL7's tests
+  (LowBoundaryDecimalExponent1, HighBoundaryDecimalExponent1). FHIRPath is
+  silent on exponents; FHIR R4B asks that precision be kept "for
+  presentation purposes" and does not require it in calculations.
+  fhirpath.js and Firely read `9.5e2` as exactly 950. These crashed or gave
   values like 92 before.
-- A boundary with a precision below 0 or above 16, on a decimal or a
-  Quantity, is empty (HL7 Java). A Quantity with precision 999999999 used
-  to build a billion-digit value; a Quantity with precision -1 crashed.
+- A Quantity boundary with a precision below 0 or above 16 is empty, as a
+  decimal's already was (HL7 Java). A Quantity with precision 999999999
+  built a billion-digit value; with precision -1 it crashed.
 - A decimal or Quantity too large to expand (`1e999999999`) gives an empty
-  boundary instead of crashing (HL7 Java's size guard).
+  boundary (HL7 Java's size guard); it gave wrong values like 0.50000000999999999.
 - 23 HL7 tests pass that were on the known-failure list.
 
 ## 0.15.34

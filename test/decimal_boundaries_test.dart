@@ -4,11 +4,9 @@
 // lowBoundary/highBoundary examples, verbatim: "1.587.lowBoundary(0) // 1",
 // "(-1.587).lowBoundary(0) // -2", "1.587.highBoundary(0) // 2". The
 // boundary carries and borrows across digits. Values written with an
-// exponent keep their mantissa's precision: FHIR R4B
-// https://hl7.org/fhir/R4B/datatypes.html (decimal notes, read 2026-12-21),
-// verbatim: "Implementations SHALL handle decimal values in ways that
-// preserve and respect the precision of the value as represented", as HL7
-// Java core 7.0.10 Utilities.boundaryForDecimal does. Expected values are
+// exponent keep their mantissa's precision, as HL7 Java core 7.0.10
+// Utilities.boundaryForDecimal does; FHIRPath 3.0.0 is silent on exponents
+// in data. Expected values are
 // HL7 tests-fhir-r4b.xml LowBoundary, HighBoundary and testLargeExponents.
 
 // The string helpers are not exported; they are tested directly for values

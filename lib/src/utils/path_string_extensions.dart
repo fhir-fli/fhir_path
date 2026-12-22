@@ -398,18 +398,24 @@ extension PathStringExtensions on String {
   /// FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, saved text, read
   /// 2026-12-21), lowBoundary/highBoundary: "The least [greatest] possible
   /// value of the input to the specified precision", with the examples
-  /// 1.587.lowBoundary(0) // 1 and (-1.587).lowBoundary(0) // -2: the
-  /// half-unit interval at the value's own precision, then floored (low)
-  /// or ceiled (high) to the requested precision, carrying or borrowing
-  /// across digits (9.95.highBoundary(1) is 10.0; 10.lowBoundary(0) is 9).
+  /// 1.587.lowBoundary(0) // 1 and (-1.587).lowBoundary(0) // -2. As in HL7
+  /// Java core 7.0.10 (Utilities.boundaryForDecimal): take the half-unit
+  /// interval at the value's own precision, then truncate the low end and
+  /// round the high end half up to the requested precision, carrying or
+  /// borrowing across digits (9.95.highBoundary(1) is 10.0;
+  /// 10.lowBoundary(0) is 9; 0.0034.highBoundary(1) is 0.0, HL7
+  /// HighBoundaryDecimal15).
   ///
   /// A value written with an exponent (9.5e2, which FHIR's decimal allows)
-  /// keeps the precision of its mantissa: FHIR R4B datatypes.html, decimal,
-  /// verbatim: "Implementations SHALL handle decimal values in ways that
-  /// preserve and respect the precision of the value as represented". So
-  /// 9.5e2 is precise to the tens and its boundaries are 945 and 955, as
-  /// in HL7 Java core 7.0.10 (Utilities.boundaryForDecimal). The result
-  /// never has an exponent. (Grey, 2026-12-21.)
+  /// keeps the precision of its mantissa, so 9.5e2 is precise to the tens
+  /// and its boundaries are 945 and 955: HL7 Java and HL7's
+  /// tests-fhir-r4b.xml (LowBoundaryDecimalExponent1, HighBoundaryDecimal
+  /// Exponent1). FHIRPath 3.0.0 is silent on exponents in data; FHIR R4B
+  /// datatypes.html (read 2026-12-21) asks implementations to "preserve and
+  /// respect the precision of the value as represented for presentation
+  /// purposes" and says they "are not required to perform calculations with
+  /// these numbers differently". The result never has an exponent.
+  /// (Grey, 2026-12-21.)
   static String _boundaryForDecimal(
     String input,
     int precision,
