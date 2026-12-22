@@ -43,8 +43,9 @@
 - **Fix: values too large to write out could take minutes or gigabytes.**
   `toQuantity()` on 1e999999999, `toQuantity('g')` on 1e999999999 kg and
   `toQuantity('h')` or `~ 1 day` on 1e999999999 days took seconds to
-  never finishing. They now give empty (`~` gives false), as HL7 Java's
-  isNormalSizeDecimal guard does.
+  never finishing, as did adding one to a time (`@T10:00 + ...`). They now
+  give empty (`~` gives false, `convertsToQuantity()` false), as HL7
+  Java's isNormalSizeDecimal guard does.
 - HL7's R4B suite: 12 more tests pass; testSystemQuantity20 (which expects
   `1 'a'`) joins testSystemQuantity19 on the known-failure list.
 

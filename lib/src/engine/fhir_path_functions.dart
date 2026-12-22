@@ -4003,6 +4003,14 @@ class FhirPathFunctions {
         // Java funcIsQuantity: `instanceof Quantity`, so an Age, Duration,
         // Count, Distance, SimpleQuantity or MoneyQuantity too.
         FhirPathArithmetic.isQuantityValue(focus.first)) {
+      // A number too large to write out does not convert: toQuantity()
+      // gives empty for it (Java isNormalSizeDecimal), so this agrees.
+      if (utilities.isNumericNode(focus.first) &&
+          !FhirPathArithmetic.isNormalSizeDecimalText(
+            focus.first.primitiveValue,
+          )) {
+        return [fpContext.factory.boolean(false)];
+      }
       return [fpContext.factory.boolean(true)];
     } else if (focus.first.fhirType == 'string') {
       final quantity = parseQuantityString(focus.first.toString());

@@ -815,8 +815,14 @@ class FhirPathArithmetic {
         result.add(utilities.dateAdd(l, r, false, expr));
       }
     } else if (hasType(l, const ['time']) && isQuantityValue(r)) {
-      final t = timeAdd(l, makeQuantity(r)!, false, expr);
-      if (t != null) result.add(t);
+      // Java opPlus/opMinus (core 7.0.10): only a value of normal size
+      // (isNormalSizeDecimal); timeAdd's range check never finished on
+      // 1e999999999.
+      final q = makeQuantity(r)!;
+      if (isNormalSizeDecimal(q.value)) {
+        final t = timeAdd(l, q, false, expr);
+        if (t != null) result.add(t);
+      }
     } else {
       _incompatible(expr, '+', l, r);
     }
@@ -870,8 +876,14 @@ class FhirPathArithmetic {
         result.add(utilities.dateAdd(l, r, true, expr));
       }
     } else if (hasType(l, const ['time']) && isQuantityValue(r)) {
-      final t = timeAdd(l, makeQuantity(r)!, true, expr);
-      if (t != null) result.add(t);
+      // Java opPlus/opMinus (core 7.0.10): only a value of normal size
+      // (isNormalSizeDecimal); timeAdd's range check never finished on
+      // 1e999999999.
+      final q = makeQuantity(r)!;
+      if (isNormalSizeDecimal(q.value)) {
+        final t = timeAdd(l, q, true, expr);
+        if (t != null) result.add(t);
+      }
     } else {
       _incompatible(expr, '-', l, r);
     }

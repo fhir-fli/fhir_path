@@ -540,7 +540,8 @@ class FhirPathUtilities {
 
     if (dl != null && dr != null) {
       if (dl.unit == dr.unit) {
-        // Exact, as Java's comparesTo: a double loses digits past 17
+        // Exact, as Java's decEqual (BigDecimal.compareTo): a double loses
+        // digits past 17
         // (1.0000000000000000001 'g' = 1 'g' was true).
         return dl.value.comparesTo(dr.value) == 0;
       } else {

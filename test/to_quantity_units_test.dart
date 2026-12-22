@@ -132,6 +132,11 @@ void main() {
       ("Parameters.parameter[4].value.toQuantity('h')", <String>[]),
       ('Parameters.parameter[4].value ~ 1 day', ['false']),
       ("Parameters.parameter[1].value < 1 'g'", <String>[]),
+      ('Parameters.parameter[2].value.convertsToQuantity()', ['false']),
+      ('Parameters.parameter[3].value.convertsToQuantity()', ['false']),
+      ('(@T10:00 + Parameters.parameter[4].value).exists()', ['false']),
+      ('(@T10:00 - Parameters.parameter[4].value).exists()', ['false']),
+      ('(@T10:00 + Parameters.parameter[1].value).exists()', ['false']),
     ]) {
       test(
         expression,
