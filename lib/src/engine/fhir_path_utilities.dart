@@ -784,6 +784,21 @@ class FhirPathUtilities {
     }
   }
 
+  /// HL7 Java core 7.0.10 compareQuantities, canonical branch: both
+  /// quantities in UCUM canonical form, compared only when the canonical
+  /// units match; otherwise null (empty). FHIRPath 3.0.0 (saved text, read
+  /// 2026-12-21), Comparison, verbatim: "units of 'cm' and 'm' can be
+  /// compared, but units of 'cm2' and 'cm' cannot" and "If this process
+  /// returns empty (e.g. because the units are not valid, or not
+  /// commensurable), then the result of the comparison is empty". A UCUM
+  /// quantity with no code is read as unit '1', as Java does.
+  int? compareCanonical(FhirNode left, FhirNode right) {
+    final dl = qtyToCanonicalPair(left);
+    final dr = qtyToCanonicalPair(right);
+    if (dl == null || dr == null || dl.unit != dr.unit) return null;
+    return dl.value.comparesTo(dr.value);
+  }
+
   bool? doEquivalent(FhirNode left, FhirNode right) {
     if (isQuantityNode(left) && isQuantityNode(right)) {
       return qtyEquivalent(left, right);
@@ -927,26 +942,6 @@ class FhirPathUtilities {
       }
     }
     return false;
-  }
-
-  FhirNode? qtyToCanonicalDecimal(FhirNode q) {
-    if (qtySystem(q) != 'http://unitsofmeasure.org') {
-      return null;
-    }
-    final value = qtyValue(q);
-    if (value == null) return null;
-    try {
-      final pair = Pair(
-        value: UcumDecimal.fromNum(value),
-        unit: qtyCode(q) ?? '1',
-      );
-      final canonicalPair = fpContext.worker.ucumService.getCanonicalForm(pair);
-      final canonical = canonicalPair.value.asDouble;
-      if (!canonical.isFinite) return null;
-      return fpContext.factory.decimal(canonical, disallowExtensions: false);
-    } on UcumException catch (_) {
-      return null;
-    }
   }
 
   List<FhirNode> makeNull() => <FhirNode>[];

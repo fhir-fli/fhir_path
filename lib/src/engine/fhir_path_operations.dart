@@ -335,11 +335,8 @@ class FhirPathOperations {
             expr,
           );
         } else {
-          final lQuantity = utilities.qtyToCanonicalDecimal(l);
-          final rQuantity = utilities.qtyToCanonicalDecimal(r);
-          final dl = lQuantity == null ? <FhirNode>[] : [lQuantity];
-          final dr = rQuantity == null ? <FhirNode>[] : [rQuantity];
-          return opLessThan(dl, dr, expr);
+          final c = utilities.compareCanonical(l, r);
+          return c == null ? <FhirNode>[] : utilities.makeBoolean(c < 0);
         }
       }
     }
@@ -408,11 +405,8 @@ class FhirPathOperations {
             expr,
           );
         } else {
-          final lQuantity = utilities.qtyToCanonicalDecimal(l);
-          final rQuantity = utilities.qtyToCanonicalDecimal(r);
-          final dl = lQuantity == null ? <FhirNode>[] : [lQuantity];
-          final dr = rQuantity == null ? <FhirNode>[] : [rQuantity];
-          return opGreater(dl, dr, expr);
+          final c = utilities.compareCanonical(l, r);
+          return c == null ? <FhirNode>[] : utilities.makeBoolean(c > 0);
         }
       }
     }
@@ -483,11 +477,8 @@ class FhirPathOperations {
             expr,
           );
         } else {
-          final lQuantity = utilities.qtyToCanonicalDecimal(l);
-          final rQuantity = utilities.qtyToCanonicalDecimal(r);
-          final dl = lQuantity == null ? <FhirNode>[] : [lQuantity];
-          final dr = rQuantity == null ? <FhirNode>[] : [rQuantity];
-          return opLessOrEqual(dl, dr, expr);
+          final c = utilities.compareCanonical(l, r);
+          return c == null ? <FhirNode>[] : utilities.makeBoolean(c <= 0);
         }
       }
     }
@@ -558,11 +549,8 @@ class FhirPathOperations {
             expr,
           );
         } else {
-          final lQuantity = utilities.qtyToCanonicalDecimal(l);
-          final rQuantity = utilities.qtyToCanonicalDecimal(r);
-          final dl = lQuantity == null ? <FhirNode>[] : [lQuantity];
-          final dr = rQuantity == null ? <FhirNode>[] : [rQuantity];
-          return opGreaterOrEqual(dl, dr, expr);
+          final c = utilities.compareCanonical(l, r);
+          return c == null ? <FhirNode>[] : utilities.makeBoolean(c >= 0);
         }
       }
     }

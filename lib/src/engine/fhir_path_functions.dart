@@ -3521,14 +3521,15 @@ class FhirPathFunctions {
       if (!Utilities.isDecimal(v)) {
         return null;
       }
-      if (s.startsWith("'") && s.endsWith("'")) {
+      // The spec's regex '(?'unit'[^']+)' needs at least one character.
+      if (s.length > 2 && s.startsWith("'") && s.endsWith("'")) {
         return quantityFromUcum(v, s.substring(1, s.length - 1));
       }
       // Only the calendar keywords may appear unquoted. A bare UCUM code
       // like `1 wk` does NOT convert: UCUM codes must be quoted (HL7
       // testStringQuantityWeekConvertsToQuantityFalse).
       if (FhirPathArithmetic.isCalendarWord(s)) {
-        return arithmetic.calendarQuantity(v, s);
+        return arithmetic.calendarQuantity(_plainDecimal(v), s);
       }
       return null;
     } else if (Utilities.isDecimal(s)) {
@@ -5206,13 +5207,19 @@ class FhirPathFunctions {
     return false;
   }
 
+  /// [v] as HL7 Java's `new BigDecimal(v)` prints it: the written
+  /// precision kept (1.50), a sign or leading zeros dropped (+5 and 005 are
+  /// 5).
+  static String _plainDecimal(String v) =>
+      JavaBigDecimal.tryParse(v)?.toPlainString() ?? v;
+
   /// A System.Quantity [v] [code] in UCUM: the unit is the code, as in a
   /// quantity literal (FHIRPath 3.0.0: a Quantity's unit "is required to be
   /// either a valid ... [UCUM] unit or one of the calendar duration
   /// keywords"), and the value keeps its written string.
   FhirNode quantityFromUcum(String v, String code) {
     return FhirPathArithmetic(fpContext, utilities).makeSystemQuantity(
-      value: v,
+      value: _plainDecimal(v),
       unit: code,
       system: 'http://unitsofmeasure.org',
       code: code,

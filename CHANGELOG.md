@@ -5,8 +5,10 @@
   `mg`, as FHIRPath 3.0.0 says ("the UCUM default unit ('1')", and a
   Quantity's unit "is required to be either a valid ... [UCUM] unit or one
   of the calendar duration keywords"). HL7 Java agrees.
-- `toQuantity()` keeps the value as written: `'1.50 \'mg\''.toQuantity()`
-  is 1.50 mg, not 1.5 mg (HL7 Java does the same).
+- `toQuantity()` keeps the value's precision: `'1.50 \'mg\''.toQuantity()`
+  is 1.50 mg, not 1.5 mg. The value is printed as HL7 Java's BigDecimal
+  prints it (`+5` and `007` are 5 and 7). An empty quoted unit
+  (`'1 \'\''`) no longer converts: the spec's regex needs a unit.
 - **A calendar keyword in a string is a calendar duration.**
   `'1 year'.toQuantity()` is the calendar year `1 year`, and
   `'1 month'.toQuantity()` the calendar month (30 days by FHIRPath's
@@ -18,11 +20,17 @@
   `= 1 'a'` empty. `'4 days'.toQuantity().toString()` is `4 days`.
 - **Fix: a FHIR Quantity with a display unit but no UCUM code compared as
   if the unit were UCUM.** `<`, `<=`, `>` and `>=` against `5 'mg'` gave a
-  boolean while `=` gave empty; all now give empty. FHIR R4B fhirpath.html
+  boolean while `=` gave empty; all now give empty, as does a UCUM-system
+  Quantity with no code (read as unit '1', as HL7 Java does). FHIR R4B fhirpath.html
   2.9.1.3: a FHIR Quantity maps to a System.Quantity only "if the FHIR
   Quantity has a UCUM code". This is HL7 Java's `sameUnit`. Two quantities
   with no code still compare by unit (tablets and tablets).
-- HL7's R4B suite: 9 more tests pass; testSystemQuantity20 (which expects
+- **Fix: quantities of different dimensions compared as numbers.**
+  `5 'mg' < 1 'm'` was true; it is empty, as FHIRPath 3.0.0 says ("units of
+  'cm2' and 'cm' cannot" be compared). Quantities are compared in UCUM
+  canonical form only when the canonical units match (HL7 Java
+  `compareQuantities`).
+- HL7's R4B suite: 11 more tests pass; testSystemQuantity20 (which expects
   `1 'a'`) joins testSystemQuantity19 on the known-failure list.
 
 ## 0.15.35

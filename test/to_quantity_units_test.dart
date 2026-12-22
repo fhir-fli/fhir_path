@@ -34,6 +34,14 @@ void main() {
         'name': 'unit-text-2',
         'valueQuantity': {'value': 2, 'unit': 'tablets'},
       },
+      {
+        'name': 'ucum-system-no-code',
+        'valueQuantity': {
+          'value': 5,
+          'unit': 'mg',
+          'system': 'http://unitsofmeasure.org',
+        },
+      },
     ],
   });
 
@@ -66,6 +74,18 @@ void main() {
     ('1.0.toQuantity().value', ['1.0']),
     (r"'1 \'wk\''.toQuantity() = 1 week", ['true']),
     ("'1 wk'.toQuantity()", <String>[]),
+    // The spec's regex '(?'unit'[^']+)' needs a unit of one character or
+    // more.
+    (r"'1 \'\''.toQuantity()", <String>[]),
+    (r"'1 \'\''.convertsToQuantity()", ['false']),
+    // The value as HL7 Java's BigDecimal prints it.
+    (r"'+5 \'mg\''.toQuantity().toString()", ["5 'mg'"]),
+    ("'007'.toQuantity().toString()", ["7 '1'"]),
+    // Different dimensions are not comparable: empty (FHIRPath 3.0.0,
+    // Comparison: "units of 'cm2' and 'cm' cannot" be compared).
+    ("5 'mg' < 1 'm'", <String>[]),
+    ("5 'mg' >= 1 'm'", <String>[]),
+    ("5 'mg' < 1 'g'", ['true']),
   ]) {
     test('$expression is $expected', () async {
       expect(await run(expression), expected);
@@ -79,6 +99,11 @@ void main() {
       ("Parameters.parameter[0].value >= 10 'mg'", <String>[]),
       ("Parameters.parameter[0].value <= 10 'mg'", <String>[]),
       ("Parameters.parameter[0].value = 10 'mg'", <String>[]),
+      // A UCUM system but no code: read as unit '1' (HL7 Java), which is
+      // not mg, so no comparison.
+      ("Parameters.parameter[3].value < 6 'mg'", <String>[]),
+      ("Parameters.parameter[3].value <= 5 'mg'", <String>[]),
+      ("Parameters.parameter[3].value > 4 'mg'", <String>[]),
       // No code on either side: the units are compared.
       (
         'Parameters.parameter[1].value < Parameters.parameter[2].value',

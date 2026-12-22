@@ -9,7 +9,6 @@ testEquality/testEqualityNegativeZero4[44]	item 0: expected false, got true
 testComplexEquality/testComplexEquality21[21]	item 0: expected false, got true
 testComplexEquality/testComplexEquality45[45]	item 0: expected true, got false
 testLessThan/testLessThan29[29]	expected 0 items, got 1: [boolean false]
-testLessThan/testLessThan30[30]	expected 0 items, got 1: [boolean false]
 testQuantityUnitComparison/testQuantityNoUnitEqual[1]	expected 1 items, got 0: []
 testQuantityUnitComparison/testQuantityNoUnitEquivalent[2]	item 0: expected true, got false
 testLargeExponents/testLargeExponentQtyToString[7]	item 0: expected 1E+999999999 'kg', got 1e999999999 'kg'
@@ -19,7 +18,6 @@ testLargeExponents/testLargeExponentDecRound[21]	expected 0 items, got 1: [decim
 testLargeExponents/testHugeRoundPrecision[30]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: 2000000000
 testLargeExponents/testNegativeRoundPrecision[31]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: -1
 testLessOrEqual/testLessOrEqual28[28]	expected 0 items, got 1: [boolean false]
-testGreatorOrEqual/testGreatorOrEqual29[29]	expected 0 items, got 1: [boolean true]
 testGreaterThan/testGreaterThan29[29]	expected 0 items, got 1: [boolean true]
 testConformsTo/testConformsTo1[1]	evaluate: PathEngineException: Message: FHIRPATH_HO_HOST_SERVICES Arguments: [0]: (String) conformsTo Location: (@char 1)
 testConformsTo/testConformsTo2[2]	evaluate: PathEngineException: Message: FHIRPATH_HO_HOST_SERVICES Arguments: [0]: (String) conformsTo Location: (@char 1)
