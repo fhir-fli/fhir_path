@@ -1,3 +1,29 @@
+## 0.15.37
+
+- **Fix: `round()` rounded through a double.** `1.005.round(2)` was 1.00
+  and `12345678901234567890.5.round()` ended in ...168; they are now 1.01
+  and 12345678901234567891. Halves round away from zero, exactly, as
+  FHIRPath 3.0.0 says ("a decimal value less than or equal to -0.5 and
+  greater than -1.0 will round to -1") and HL7 Java does.
+- **Fix: `round()` crashed for a precision above 20.** `1.5.round(21)` and
+  `1.5.round(30)` now give 1.5 with that many places. The spec sets no
+  upper limit; a precision of 1000 or more gives empty, as in HL7 Java.
+- `round()` with a negative precision raises a FHIRPath error ("must be >=
+  0 or the evaluation will end and signal an error"), where it crashed with
+  a Dart RangeError. HL7's testNegativeRoundPrecision expects empty and
+  stays a known failure.
+- **`round()` takes a Quantity** and keeps its unit: `(1.25 'kg').round(1)`
+  is 1.3 kg. The spec says it "Accepts input types of Decimal, or
+  Quantity"; it was refused. (HL7 Java refuses it too.) The type check now
+  refuses a non-numerical focus as FHIRPATH_NUMERICAL_ONLY.
+- **Fix: huge or tiny values in `round()`, `abs()` and `truncate()`.**
+  `round()` of 1e999999999 gave Infinity and now gives empty (HL7 Java and
+  fhirpath.js); a tiny value rounds to 0. `abs()` is exact: 1e999999999
+  stays itself and 1e-999999999 kg no longer becomes 0.0 kg. `truncate()`
+  of 1e999999999 crashed and now gives empty.
+- HL7's R4B suite: 3 more tests pass (testLargeExponentDecRound,
+  testHugeRoundPrecision, testHackerNumberRound).
+
 ## 0.15.36
 
 - **Fix: `toQuantity()` made a quantity with no unit.** `5.toQuantity().unit`

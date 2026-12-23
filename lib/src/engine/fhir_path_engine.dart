@@ -1050,11 +1050,16 @@ class FHIRPathEngine {
         _checkContextDecimal(focus, name, exp);
         return single(TypeDetails.FP_Integer);
       case FpFunction.Round:
-        _checkContextDecimal(focus, 'round', exp);
+        // round([precision]) : Decimal | Quantity (FHIRPath 3.0.0).
+        _checkContextNumerical(focus, 'round', exp);
         if (paramTypes.isNotEmpty) {
           await params([single(TypeDetails.FP_Integer)]);
         }
-        return single(TypeDetails.FP_Decimal);
+        return focus.hasType('Quantity') &&
+                !focus.hasType('decimal') &&
+                !focus.hasType('integer')
+            ? TypeDetails(CollectionStatus.singleton, focus.getTypes().toList())
+            : single(TypeDetails.FP_Decimal);
       case FpFunction.Exp:
       case FpFunction.Ln:
       case FpFunction.Sqrt:
