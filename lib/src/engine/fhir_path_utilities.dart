@@ -518,7 +518,14 @@ class FhirPathUtilities {
     if (identical(left, right)) return true;
     if (left.isPrimitive != right.isPrimitive) return false;
     if (left.isPrimitive) {
-      if (!equivalent && left.fhirType != right.fhirType) return false;
+      // Numbers of different kinds compare by value ("implicitly
+      // convertible to the same type"; an element model without a type
+      // table reads 5 as integer and 5.0 as decimal).
+      if (!equivalent &&
+          left.fhirType != right.fhirType &&
+          !(isNumericNode(left) && isNumericNode(right))) {
+        return false;
+      }
       final lv = left.primitiveValue;
       final rv = right.primitiveValue;
       // A primitive with no value (only an id or extensions, say a
@@ -531,10 +538,17 @@ class FhirPathUtilities {
             equivalent ? doEquivalent(left, right) : doEquals(left, right);
         if (same != true) return false;
       }
-    } else if (left.fhirType != right.fhirType) {
-      // = (Equals), verbatim: "they must be of the same type": a HumanName
-      // is not an Address, nor a Patient a Practitioner, with the same
-      // children (HL7 Java, fhirpath.js, fhirpathpy).
+    } else if ((left.isResource || right.isResource) &&
+        left.fhirType != right.fhirType) {
+      // = (Equals), verbatim: "they must be of the same type": a Patient is
+      // not a Practitioner with the same fields (HL7 Java, fhirpath.js and
+      // fhirpathpy; Firely says equal). Other complex types are not
+      // checked: an element model without a type table (fhir_validation's
+      // JsonNode) names them after the element, so two equal References
+      // in managingOrganization and generalPractitioner would differ; and
+      // only HL7 Java says a HumanName is not an Address with the same
+      // text (fhirpath.js, fhirpathpy and Firely say equal; run
+      // 2026-12-22).
       return false;
     }
     final names = {...left.listChildrenNames(), ...right.listChildrenNames()};

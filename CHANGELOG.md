@@ -17,10 +17,14 @@
   another FHIR type is not equal**: an extension with `valueString 'x'`
   does not equal one with `valueCode 'x'`. The spec does not settle this
   (both map to System.String); HL7 Java, fhirpath.js and fhirpathpy say
-  not equal, Firely says equal. Values of different types (a HumanName
-  and an Address with the same text) are never equal or equivalent. A
-  nested primitive's own extensions count, as before; a nested date with
-  only extensions equals itself.
+  not equal, Firely says equal. Resources of different types with the
+  same fields (a Patient and a Practitioner) are not equal (HL7 Java,
+  fhirpath.js, fhirpathpy). Other complex types are not checked by type:
+  only HL7 Java says a HumanName is not an Address with the same text, and
+  an element model without a type table (JsonNode) names them after the
+  element. Nested numbers compare by value whatever their kind (5 and
+  5.0). A nested primitive's own extensions count, as before; a nested
+  date with only extensions equals another such date.
 - HL7's R4B suite: 6 more tests pass (testEqualityNegativeZero1-4,
   testComplexEquality21, testComplexEquality45).
 
