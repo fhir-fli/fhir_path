@@ -4239,8 +4239,11 @@ class FhirPathFunctions {
       final value = utilities.nodeNum(base);
       if (value != null) {
         // ceil of an infinite or NaN double has no integer: empty.
-        if (value.isFinite) {
-          result.add(fpContext.factory.integer(value.ceil()));
+        // Outside the Integer range (FHIRPath 3.0.0, Integer, saved text
+        // line 608: -2^31 to 2^31-1), empty.
+        final whole = value.isFinite ? value.ceilToDouble() : double.nan;
+        if (whole >= -2147483648 && whole <= 2147483647) {
+          result.add(fpContext.factory.integer(whole.toInt()));
         }
       }
     } else {
@@ -4279,8 +4282,11 @@ class FhirPathFunctions {
       final value = utilities.nodeNum(base);
       if (value != null) {
         // floor of an infinite or NaN double has no integer: empty.
-        if (value.isFinite) {
-          result.add(fpContext.factory.integer(value.floor()));
+        // Outside the Integer range (FHIRPath 3.0.0, Integer, saved text
+        // line 608: -2^31 to 2^31-1), empty.
+        final whole = value.isFinite ? value.floorToDouble() : double.nan;
+        if (whole >= -2147483648 && whole <= 2147483647) {
+          result.add(fpContext.factory.integer(whole.toInt()));
         }
       }
     } else {
@@ -4594,7 +4600,10 @@ class FhirPathFunctions {
       final value = JavaBigDecimal.tryParse(base.primitiveValue);
       if (value != null && FhirPathArithmetic.isNormalSizeDecimal(value)) {
         final whole = value.integerPart;
-        if (whole.isValidInt) {
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, saved text line 608, read 2026-12-22), Integer, verbatim: "The Integer
+        // type represents whole numbers in the range -2^31 to 2^31-1".
+        // Outside it, empty, as integer arithmetic overflow is.
+        if (FhirPathArithmetic.inIntRange(whole)) {
           result.add(fpContext.factory.integer(whole.toInt()));
         }
       }

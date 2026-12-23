@@ -33,10 +33,11 @@ void main() {
         await engine.evaluate(on ?? patient, engine.parse(expression));
     return [
       for (final x in result)
-        x.fhirType == 'Quantity'
-            ? '${x.getChildByName('value')?.primitiveValue} '
-                '${x.getChildByName('unit')?.primitiveValue}'
-            : x.primitiveValue ?? x.fhirType,
+        if (x.fhirType == 'Quantity')
+          '${x.getChildByName('value')?.primitiveValue} '
+              '${x.getChildByName('unit')?.primitiveValue}'
+        else
+          x.primitiveValue ?? x.fhirType,
     ];
   }
 
@@ -72,7 +73,16 @@ void main() {
     }
 
     test('a negative precision is an error', () async {
-      await expectLater(run('1.5.round(-1)'), throwsA(anything));
+      await expectLater(
+        run('1.5.round(-1)'),
+        throwsA(
+          isA<PathEngineException>().having(
+            (e) => e.message,
+            'message',
+            contains('must be >= 0'),
+          ),
+        ),
+      );
     });
   });
 
@@ -83,6 +93,14 @@ void main() {
       ("(-1.5 'kg').abs()", ['1.5 kg']),
       ('2.7.truncate()', ['2']),
       ('(-2.7).truncate()', ['-2']),
+      // Outside the Integer range (FHIRPath 3.0.0 saved text line 608:
+      // -2^31 to 2^31-1): empty.
+      ('2147483647.5.truncate()', ['2147483647']),
+      ('2147483648.5.truncate()', <String>[]),
+      ('(-2147483649.5).truncate()', <String>[]),
+      ('2147483648.5.floor()', <String>[]),
+      ('2147483646.5.ceiling()', ['2147483647']),
+      ('2147483647.5.ceiling()', <String>[]),
     ]) {
       test(expression, () async {
         expect(await run(expression), expected);

@@ -15,10 +15,16 @@
 - **`round()` takes a Quantity** and keeps its unit: `(1.25 'kg').round(1)`
   is 1.3 kg. The spec says it "Accepts input types of Decimal, or
   Quantity"; it was refused. (HL7 Java refuses it too.) The type check now
-  refuses a non-numerical focus as FHIRPATH_NUMERICAL_ONLY.
+  refuses a non-numerical focus as FHIRPATH_NUMERICAL_ONLY, accepts Age,
+  Duration and the other Quantity types (for `abs()` too), and types
+  `Observation.value.round(1)` as Quantity or Decimal.
+- **Fix: `truncate()`, `floor()` and `ceiling()` returned integers outside
+  FHIRPath's Integer range** (-2^31 to 2^31-1). `2147483648.5.truncate()`
+  is now empty, as `2147483647 + 1` already was.
 - **Fix: huge or tiny values in `round()`, `abs()` and `truncate()`.**
   `round()` of 1e999999999 gave Infinity and now gives empty (HL7 Java and
-  fhirpath.js); a tiny value rounds to 0. `abs()` is exact: 1e999999999
+  fhirpath.js 6.0.0, run 2026-12-22); a tiny value rounds to 0 (HL7 Java
+  gives empty). `abs()` is exact: 1e999999999
   stays itself and 1e-999999999 kg no longer becomes 0.0 kg. `truncate()`
   of 1e999999999 crashed and now gives empty.
 - HL7's R4B suite: 3 more tests pass (testLargeExponentDecRound,
