@@ -500,9 +500,11 @@ class FhirPathUtilities {
   /// recursively" and "For complex types, equivalence requires all child
   /// elements to be equivalent, recursively." Child by child, by name and
   /// in order, as HL7 Java's doEquivalent walks children(). A nested
-  /// primitive is compared with its own id and extensions (HL7 Java,
-  /// fhirpath.js and fhirpathpy: `family` with an extension is not
-  /// `family` without one). For `=`, a nested primitive of another FHIR
+  /// primitive is compared with its own id and extensions, which are its
+  /// child elements: for `=` HL7 Java, fhirpath.js and fhirpathpy agree
+  /// (`family` with an extension is not `family` without one); for `~`
+  /// fhirpath.js and fhirpathpy agree, HL7 Java and Firely ignore them
+  /// (run 2026-12-22). For `=`, a nested primitive of another FHIR
   /// type is not equal (valueString 'x' = valueCode 'x' is false): the
   /// spec does not settle this; HL7 Java, fhirpath.js and fhirpathpy say
   /// false, Firely true (run 2026-12-22). Grey, 2026-12-22.
@@ -511,12 +513,29 @@ class FhirPathUtilities {
     FhirNode right, {
     required bool equivalent,
   }) {
+    // The same node is the same value (and a large resource compared
+    // with itself need not be walked).
+    if (identical(left, right)) return true;
     if (left.isPrimitive != right.isPrimitive) return false;
     if (left.isPrimitive) {
       if (!equivalent && left.fhirType != right.fhirType) return false;
-      final same =
-          equivalent ? doEquivalent(left, right) : doEquals(left, right);
-      if (same != true) return false;
+      final lv = left.primitiveValue;
+      final rv = right.primitiveValue;
+      // A primitive with no value (only an id or extensions, say a
+      // data-absent-reason on a date) matches another with no value; its
+      // extensions are compared below.
+      if (lv == null || rv == null) {
+        if (lv != rv) return false;
+      } else {
+        final same =
+            equivalent ? doEquivalent(left, right) : doEquals(left, right);
+        if (same != true) return false;
+      }
+    } else if (left.fhirType != right.fhirType) {
+      // = (Equals), verbatim: "they must be of the same type": a HumanName
+      // is not an Address, nor a Patient a Practitioner, with the same
+      // children (HL7 Java, fhirpath.js, fhirpathpy).
+      return false;
     }
     final names = {...left.listChildrenNames(), ...right.listChildrenNames()};
     if (names.isEmpty && !left.isPrimitive) {

@@ -20,7 +20,7 @@ import 'package:test/test.dart';
 
 void main() {
   late FHIRPathEngine engine;
-  final patient = Resource.fromJson(const {
+  final patient = Resource.fromJson({
     'resourceType': 'Patient',
     'name': [
       {
@@ -62,6 +62,36 @@ void main() {
         'family': 'Smith',
         'given': ['Paul', 'John'],
       },
+      {'text': 'Smith'},
+    ],
+    'address': [
+      {'text': 'Smith'},
+    ],
+    '_birthDate': {
+      'extension': [
+        {
+          'url': 'http://hl7.org/fhir/StructureDefinition/data-absent-reason',
+          'valueCode': 'unknown',
+        },
+      ],
+    },
+    'contained': [
+      {'resourceType': 'Patient', 'id': 'c1', 'active': true},
+      {'resourceType': 'Practitioner', 'id': 'c1', 'active': true},
+      for (var i = 0; i < 2; i++)
+        {
+          'resourceType': 'Patient',
+          'id': 'c2',
+          '_birthDate': {
+            'extension': [
+              {
+                'url':
+                    'http://hl7.org/fhir/StructureDefinition/data-absent-reason',
+                'valueCode': 'unknown',
+              },
+            ],
+          },
+        },
     ],
   });
 
@@ -104,6 +134,18 @@ void main() {
     // Lists inside are compared in order.
     ('Patient.name[5] = Patient.name[6]', ['false']),
     ('Patient.name[5] = Patient.name[5]', ['true']),
+    // Two resources whose date has only an extension (no value) are equal.
+    ('Patient.contained[2] = Patient.contained[3]', ['true']),
+    ('Patient.contained[2] ~ Patient.contained[3]', ['true']),
+    ('(Patient.contained[2] | Patient.contained[3]).count()', ['1']),
+    ('Patient = Patient', ['true']),
+    // Different types with the same children are not equal: "they must be
+    // of the same type".
+    ('Patient.name[7] = Patient.address[0]', ['false']),
+    ('Patient.name[7] ~ Patient.address[0]', ['false']),
+    ('Patient.contained[0] = Patient.contained[1]', ['false']),
+    ('Patient.contained[0] ~ Patient.contained[1]', ['false']),
+    ('(Patient.contained[0] | Patient.contained[1]).count()', ['2']),
   ]) {
     test(expression, () async {
       expect(await run(expression), expected);

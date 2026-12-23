@@ -4,8 +4,10 @@
   was false and `~ 0` false; both are now true. Decimal `=` compares
   values, not text (FHIRPath 3.0.0: "values must be equal, trailing
   zeroes after the decimal are ignored"), and `~` rounds the written
-  values exactly to the least precise one, as HL7 Java does. All four
-  other engines agree.
+  values exactly to the least precise one, trailing zeros not counting
+  ("Trailing zeroes after the decimal are ignored in determining
+  precision"), so `1.10 ~ 1.14` is true (HL7 Java, which counts them,
+  says false). All four other engines agree that `-0.0` is `0`.
 - **Fix: `~` on complex values was strict equality.** It now compares
   child by child with `~` ("equivalence requires all child elements to be
   equivalent, recursively"), so two HumanNames that differ only in the
@@ -15,8 +17,10 @@
   another FHIR type is not equal**: an extension with `valueString 'x'`
   does not equal one with `valueCode 'x'`. The spec does not settle this
   (both map to System.String); HL7 Java, fhirpath.js and fhirpathpy say
-  not equal, Firely says equal. A nested primitive's own extensions count,
-  as before.
+  not equal, Firely says equal. Values of different types (a HumanName
+  and an Address with the same text) are never equal or equivalent. A
+  nested primitive's own extensions count, as before; a nested date with
+  only extensions equals itself.
 - HL7's R4B suite: 6 more tests pass (testEqualityNegativeZero1-4,
   testComplexEquality21, testComplexEquality45).
 
