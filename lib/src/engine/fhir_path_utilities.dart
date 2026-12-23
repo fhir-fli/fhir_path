@@ -488,12 +488,100 @@ class FhirPathUtilities {
       return decEqual(left.toString(), right.toString());
     } else if (left.isPrimitive && right.isPrimitive) {
       return left.primitiveValue == right.primitiveValue;
+    } else if (!left.isPrimitive && !right.isPrimitive) {
+      return _childrenMatch(left, right, equivalent: false);
     } else {
       return deepEqual(left, right);
     }
   }
 
+  /// FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-22), verbatim:
+  /// "For complex types, equality requires all child elements to be equal,
+  /// recursively" and "For complex types, equivalence requires all child
+  /// elements to be equivalent, recursively." Child by child, by name and
+  /// in order, as HL7 Java's doEquivalent walks children(). A nested
+  /// primitive is compared with its own id and extensions, which are its
+  /// child elements: for `=` HL7 Java, fhirpath.js and fhirpathpy agree
+  /// (`family` with an extension is not `family` without one); for `~`
+  /// fhirpath.js and fhirpathpy agree, HL7 Java and Firely ignore them
+  /// (run 2026-12-22). For `=`, a nested primitive of another FHIR
+  /// type is not equal (valueString 'x' = valueCode 'x' is false): the
+  /// spec does not settle this; HL7 Java, fhirpath.js and fhirpathpy say
+  /// false, Firely true (run 2026-12-22). Grey, 2026-12-22.
+  bool _childrenMatch(
+    FhirNode left,
+    FhirNode right, {
+    required bool equivalent,
+  }) {
+    // The same node is the same value (and a large resource compared
+    // with itself need not be walked).
+    if (identical(left, right)) return true;
+    if (left.isPrimitive != right.isPrimitive) return false;
+    if (left.isPrimitive) {
+      // Numbers of different kinds compare by value ("implicitly
+      // convertible to the same type"; an element model without a type
+      // table reads 5 as integer and 5.0 as decimal).
+      if (!equivalent &&
+          left.fhirType != right.fhirType &&
+          !(isNumericNode(left) && isNumericNode(right))) {
+        return false;
+      }
+      final lv = left.primitiveValue;
+      final rv = right.primitiveValue;
+      // A primitive with no value (only an id or extensions, say a
+      // data-absent-reason on a date) matches another with no value; its
+      // extensions are compared below.
+      if (lv == null || rv == null) {
+        if (lv != rv) return false;
+      } else {
+        final same =
+            equivalent ? doEquivalent(left, right) : doEquals(left, right);
+        if (same != true) return false;
+      }
+    } else if ((left.isResource || right.isResource) &&
+        left.fhirType != right.fhirType) {
+      // = (Equals), verbatim: "they must be of the same type": a Patient is
+      // not a Practitioner with the same fields (HL7 Java, fhirpath.js and
+      // fhirpathpy; Firely says equal). Other complex types are not
+      // checked: an element model without a type table (fhir_validation's
+      // JsonNode) names them after the element, so two equal References
+      // in managingOrganization and generalPractitioner would differ; and
+      // only HL7 Java says a HumanName is not an Address with the same
+      // text (fhirpath.js, fhirpathpy and Firely say equal; run
+      // 2026-12-22).
+      return false;
+    }
+    final names = {...left.listChildrenNames(), ...right.listChildrenNames()};
+    if (names.isEmpty && !left.isPrimitive) {
+      // A node that does not list its children: the model's own deep
+      // equality.
+      return equivalent
+          ? deepEqualWithNull(left, right)
+          : deepEqual(left, right);
+    }
+    for (final name in names) {
+      final l = left.getChildrenByName(name);
+      final r = right.getChildrenByName(name);
+      if (l.isEmpty && r.isEmpty) continue;
+      if (l.length != r.length) return false;
+      for (var i = 0; i < l.length; i++) {
+        if (!_childrenMatch(l[i], r[i], equivalent: equivalent)) return false;
+      }
+    }
+    return true;
+  }
+
+  /// FHIRPath 3.0.0 = (Equals), Decimal, verbatim: "values must be equal,
+  /// trailing zeroes after the decimal are ignored". Compared as values,
+  /// without trailing zeros (so `-0.0 = 0`, where the text "-0.0" never
+  /// matched "0"); exact and with no digits written out (1e999999999).
+  /// Text that is not a number falls back to the text comparison.
   bool decEqual(String left, String right) {
+    final l = JavaBigDecimal.tryParse(left)?.stripTrailingZeros();
+    final r = JavaBigDecimal.tryParse(right)?.stripTrailingZeros();
+    if (l != null && r != null) {
+      return l.unscaled == r.unscaled && l.scale == r.scale;
+    }
     return removeTrailingZeros(left) == removeTrailingZeros(right);
   }
 
@@ -845,7 +933,7 @@ class FhirPathUtilities {
       return doEquals(left, right);
     }
     if (isNumericNode(left) && isNumericNode(right)) {
-      return equivalentNumber(nodeNum(left), nodeNum(right));
+      return equivalentDecimalText(left.primitiveValue, right.primitiveValue);
     }
     if (isDateTimeNode(left) && isDateTimeNode(right)) {
       // Equivalence is never empty: an indeterminate datetime comparison is
@@ -872,43 +960,51 @@ class FhirPathUtilities {
       );
     }
     if (!left.isPrimitive && !right.isPrimitive) {
-      return deepEqualWithNull(left, right);
+      return _childrenMatch(left, right, equivalent: true);
     } else {
       return false;
     }
+  }
+
+  /// FHIRPath 3.0.0 ~ (Equivalent), Decimal, verbatim: "values must be
+  /// equal, comparison is done on values rounded to the precision of the
+  /// least precise operand. Trailing zeroes after the decimal are ignored
+  /// in determining precision." Exact, on the written values (HL7 Java
+  /// Utilities.equivalentNumber with roundToScale), so `-0.0 ~ 0`; a
+  /// double made it "-0" against "0".
+  bool equivalentDecimalText(String? left, String? right) {
+    if ((left ?? '').isEmpty && (right ?? '').isEmpty) return true;
+    var l = JavaBigDecimal.tryParse(left);
+    var r = JavaBigDecimal.tryParse(right);
+    if (l == null || r == null) return false;
+    int precisionOf(JavaBigDecimal v) {
+      if (v.scale <= 0) return v.scale;
+      final stripped = v.stripTrailingZeros().scale;
+      return stripped < 0 ? 0 : stripped;
+    }
+
+    final pl = precisionOf(l);
+    final pr = precisionOf(r);
+    final scale = pl < pr ? pl : pr;
+    l = _roundToScale(l, scale);
+    r = _roundToScale(r, scale);
+    return l.compareTo(r) == 0;
+  }
+
+  /// HL7 Java Utilities.roundToScale: HALF_UP to a smaller scale, and zero
+  /// at once when the leading digit is more than one place below it, so no
+  /// digits of 1e-999999999 are written out.
+  static JavaBigDecimal _roundToScale(JavaBigDecimal v, int scale) {
+    if (scale >= v.scale) return v;
+    final leadingDigit = v.precision - v.scale - 1;
+    if (leadingDigit < -scale - 1) return JavaBigDecimal(BigInt.zero, scale);
+    return v.setScaleHalfUp(scale);
   }
 
   bool equivalentString(String l, String r) {
     if (Utilities.noString(l) && Utilities.noString(r)) return true;
     if (Utilities.noString(l) || Utilities.noString(r)) return false;
     return l.toLowerCase() == r.toLowerCase();
-  }
-
-  bool equivalentNumber(num? lhsNum, num? rhsNum) {
-    if (lhsNum == null && rhsNum == null) {
-      return true;
-    } else if (lhsNum == null || rhsNum == null) {
-      return false;
-    }
-    final sigDigsLhs = lhsNum
-        .toStringAsExponential()
-        .split('e')
-        .first
-        .replaceAll('.', '')
-        .length;
-    final sigDigsRhs = rhsNum
-        .toStringAsExponential()
-        .split('e')
-        .first
-        .replaceAll('.', '')
-        .length;
-    if (sigDigsLhs < sigDigsRhs) {
-      return lhsNum.toStringAsPrecision(sigDigsLhs) ==
-          rhsNum.toStringAsPrecision(sigDigsLhs);
-    } else {
-      return lhsNum.toStringAsPrecision(sigDigsRhs) ==
-          rhsNum.toStringAsPrecision(sigDigsRhs);
-    }
   }
 
   bool? qtyEquivalent(FhirNode left, FhirNode right) {

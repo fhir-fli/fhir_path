@@ -2,12 +2,6 @@ testLiterals/testLiteralUnicodeInvalid[71]	parsed; expected a syntax error
 testLiterals/testIntegerBooleanNotTrue[81]	item 0: expected true, got false
 testTypes/testStringLiteralConvertsToIntegerTooSmall[22]	item 0: expected false, got true
 testIndexer/testIndexer3[3]	evaluate: RangeError (length): Invalid value: Not in inclusive range 0..2: -1
-testEquality/testEqualityNegativeZero1[41]	item 0: expected true, got false
-testEquality/testEqualityNegativeZero2[42]	item 0: expected true, got false
-testEquality/testEqualityNegativeZero3[43]	item 0: expected true, got false
-testEquality/testEqualityNegativeZero4[44]	item 0: expected false, got true
-testComplexEquality/testComplexEquality21[21]	item 0: expected false, got true
-testComplexEquality/testComplexEquality45[45]	item 0: expected true, got false
 testLessThan/testLessThan29[29]	expected 0 items, got 1: [boolean false]
 testQuantityUnitComparison/testQuantityNoUnitEqual[1]	expected 1 items, got 0: []
 testQuantityUnitComparison/testQuantityNoUnitEquivalent[2]	item 0: expected true, got false

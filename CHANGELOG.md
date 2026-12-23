@@ -1,3 +1,33 @@
+## 0.15.38
+
+- **Fix: a negative zero did not equal zero.** `'-0.0'.toDecimal() = 0`
+  was false and `~ 0` false; both are now true. Decimal `=` compares
+  values, not text (FHIRPath 3.0.0: "values must be equal, trailing
+  zeroes after the decimal are ignored"), and `~` rounds the written
+  values exactly to the least precise one, trailing zeros not counting
+  ("Trailing zeroes after the decimal are ignored in determining
+  precision"), so `1.10 ~ 1.14` is true (HL7 Java, which counts them,
+  says false). All four other engines agree that `-0.0` is `0`.
+- **Fix: `~` on complex values was strict equality.** It now compares
+  child by child with `~` ("equivalence requires all child elements to be
+  equivalent, recursively"), so two HumanNames that differ only in the
+  case of `family` are equivalent. HL7 Java walks children the same way;
+  all four other engines agree.
+- **`=` on complex values now walks children too, and a nested value of
+  another FHIR type is not equal**: an extension with `valueString 'x'`
+  does not equal one with `valueCode 'x'`. The spec does not settle this
+  (both map to System.String); HL7 Java, fhirpath.js and fhirpathpy say
+  not equal, Firely says equal. Resources of different types with the
+  same fields (a Patient and a Practitioner) are not equal (HL7 Java,
+  fhirpath.js, fhirpathpy). Other complex types are not checked by type:
+  only HL7 Java says a HumanName is not an Address with the same text, and
+  an element model without a type table (JsonNode) names them after the
+  element. Nested numbers compare by value whatever their kind (5 and
+  5.0). A nested primitive's own extensions count, as before; a nested
+  date with only extensions equals another such date.
+- HL7's R4B suite: 6 more tests pass (testEqualityNegativeZero1-4,
+  testComplexEquality21, testComplexEquality45).
+
 ## 0.15.37
 
 - **Fix: `round()` rounded through a double.** `1.005.round(2)` was 1.00
