@@ -1050,11 +1050,22 @@ class FHIRPathEngine {
         _checkContextDecimal(focus, name, exp);
         return single(TypeDetails.FP_Integer);
       case FpFunction.Round:
-        _checkContextDecimal(focus, 'round', exp);
+        // round([precision]) : Decimal | Quantity (FHIRPath 3.0.0).
+        _checkContextNumerical(focus, 'round', exp);
         if (paramTypes.isNotEmpty) {
           await params([single(TypeDetails.FP_Integer)]);
         }
-        return single(TypeDetails.FP_Decimal);
+        // A Quantity (or Age, Duration, ...) stays itself; anything else
+        // rounds to a Decimal. Observation.value can be both.
+        final quantities = [
+          for (final t in focus.getTypes())
+            if (_quantityTypeUris.contains(t)) t,
+        ];
+        return TypeDetails(CollectionStatus.singleton, [
+          ...quantities,
+          if (quantities.isEmpty || focus.getTypes().length > quantities.length)
+            TypeDetails.FP_Decimal,
+        ]);
       case FpFunction.Exp:
       case FpFunction.Ln:
       case FpFunction.Sqrt:
@@ -2887,6 +2898,24 @@ class FHIRPathEngine {
   }
 
   /// Java FHIRPathEngine.checkContextNumerical.
+  /// Quantity and the FHIR types derived from it (R4B datatypes: Age,
+  /// Count, Distance, Duration, MoneyQuantity, SimpleQuantity), and
+  /// System.Quantity. At run time these are all Quantities (Java
+  /// funcIsQuantity: `instanceof Quantity`).
+  static final Set<String> _quantityTypeUris = {
+    TypeDetails.FP_Quantity,
+    for (final n in const [
+      'Quantity',
+      'Age',
+      'Count',
+      'Distance',
+      'Duration',
+      'MoneyQuantity',
+      'SimpleQuantity',
+    ])
+      ProfiledType.ns(n),
+  };
+
   void _checkContextNumerical(
     TypeDetails focus,
     String name,
@@ -2895,7 +2924,7 @@ class FHIRPathEngine {
     if (!focus.hasNoTypes() &&
         !focus.hasType('integer') &&
         !focus.hasType('decimal') &&
-        !focus.hasType('Quantity')) {
+        !focus.getTypes().any(_quantityTypeUris.contains)) {
       throw fpContext.makeException(
         expr,
         'FHIRPATH_NUMERICAL_ONLY',

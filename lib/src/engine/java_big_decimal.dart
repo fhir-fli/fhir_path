@@ -185,6 +185,17 @@ class JavaBigDecimal implements Comparable<JavaBigDecimal> {
     return JavaBigDecimal(u, s);
   }
 
+  /// setScale(newScale, RoundingMode.HALF_UP): a half rounds away from
+  /// zero (`-0.5` to `-1`, `0.125` at 2 places to `0.13`).
+  JavaBigDecimal setScaleHalfUp(int newScale) {
+    if (newScale >= scale) return _withScale(newScale);
+    final unit = _pow10(scale - newScale);
+    final magnitude = unscaled.abs();
+    var q = magnitude ~/ unit;
+    if ((magnitude % unit) * BigInt.two >= unit) q += BigInt.one;
+    return JavaBigDecimal(unscaled.isNegative ? -q : q, newScale);
+  }
+
   /// setScale(0) on a value whose scale is negative (no rounding needed).
   JavaBigDecimal setScaleZero() => scale < 0 ? _withScale(0) : this;
 

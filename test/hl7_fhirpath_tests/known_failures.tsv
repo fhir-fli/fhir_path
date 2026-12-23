@@ -14,9 +14,7 @@ testQuantityUnitComparison/testQuantityNoUnitEquivalent[2]	item 0: expected true
 testLargeExponents/testLargeExponentQtyToString[7]	item 0: expected 1E+999999999 'kg', got 1e999999999 'kg'
 testLargeExponents/testLargeExponentQtyToStringElement[12]	item 0: expected 1E+999999999 'kg', got 1e999999999 'kg'
 testLargeExponents/testSmallExponentQtyToString[14]	item 0: expected 1E-999999999 'kg', got 1e-999999999 'kg'
-testLargeExponents/testLargeExponentDecRound[21]	expected 0 items, got 1: [decimal Infinity]
-testLargeExponents/testHugeRoundPrecision[30]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: 2000000000
-testLargeExponents/testNegativeRoundPrecision[31]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: -1
+testLargeExponents/testNegativeRoundPrecision[31]	evaluate: PathEngineException: Message: round(): the precision must be >= 0, not -1 Location: (@char 5)
 testLessOrEqual/testLessOrEqual28[28]	expected 0 items, got 1: [boolean false]
 testGreaterThan/testGreaterThan29[29]	expected 0 items, got 1: [boolean true]
 testConformsTo/testConformsTo1[1]	evaluate: PathEngineException: Message: FHIRPATH_HO_HOST_SERVICES Arguments: [0]: (String) conformsTo Location: (@char 1)
@@ -246,7 +244,6 @@ hacker/testHackerReDoSNested[4]	evaluate: PathEngineException: Message: Timeout 
 hacker/testHackerQuadraticDistinct[20]	evaluate: PathEngineException: Message: Error evaluating FHIRPath expression: it didn't finish within 1 seconds ID: FHIRPATH_TIMEOUT
 hacker/testHackerQuadraticIsDistinct[21]	evaluate: PathEngineException: Message: Error evaluating FHIRPath expression: it didn't finish within 1 seconds ID: FHIRPATH_TIMEOUT
 hacker/testHackerNumberPower[35]	expected 0 items, got 1: [decimal 0]
-hacker/testHackerNumberRound[39]	evaluate: RangeError (fractionDigits): Invalid value: Not in inclusive range 0..20: 999999999
 hacker/testHackerNumberDateAdd[41]	evaluate: PathEngineException: Message: Error in date arithmetic: the resulting year is out of range
 hacker/testHackerNumberDateAddSeconds[42]	evaluate: PathEngineException: Message: Error in date arithmetic: the resulting year is out of range
 hacker/testHackerNumberDateBoundary[43]	no execution error; got []

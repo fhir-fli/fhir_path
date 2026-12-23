@@ -4039,56 +4039,84 @@ class FhirPathFunctions {
     }
 
     final base = focus[0];
-    final result = <FhirNode>[];
-
-    if (base.hasType(['integer', 'decimal', 'unsignedInt', 'positiveInt'])) {
-      int? precision = 0;
-
-      if (expr.parameters.isNotEmpty) {
-        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
-        // verbatim: "If a single-input operator or function is passed an
-        // empty collection as an argument, the result is an empty
-        // collection". A value-less primitive is an empty one.
-        final n1 =
-            await _singleArg(execContext, focus, expr, 0, _ArgType.integer);
-        if (n1.isEmpty) {
-          return [];
-        }
-        precision = int.tryParse(n1[0].toString());
-      }
-
-      final value =
-          int.tryParse(base.toString()) ?? double.tryParse(base.toString());
-      if (value == null) {
-        throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
-          'round',
-          '(focus)',
-          base.fhirType,
-          'integer or decimal',
-        ]);
-      }
-      if (precision == null) {
-        throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
-          'round',
-          '(focus)',
-          base.fhirType,
-          'integer',
-        ]);
-      }
-      final valueString = value.toStringAsFixed(precision);
-      result.add(
-        fpContext.factory.decimalFromString(valueString),
-      );
-    } else {
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-22), round(),
+    // verbatim: "Accepts input types of Decimal, or Quantity." and "When
+    // used with a Quantity, the result is a Quantity with the same units."
+    final isQuantity = FhirPathArithmetic.isQuantityValue(base);
+    if (!isQuantity &&
+        !base.hasType(['integer', 'decimal', 'unsignedInt', 'positiveInt'])) {
       throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
         'round',
         '(focus)',
         base.fhirType,
-        'integer or decimal',
+        'integer, decimal or Quantity',
       ]);
     }
 
-    return result;
+    var precision = 0;
+    if (expr.parameters.isNotEmpty) {
+      // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-18),
+      // verbatim: "If a single-input operator or function is passed an
+      // empty collection as an argument, the result is an empty
+      // collection". A value-less primitive is an empty one.
+      final n1 =
+          await _singleArg(execContext, focus, expr, 0, _ArgType.integer);
+      if (n1.isEmpty) {
+        return [];
+      }
+      final p = int.tryParse(n1[0].toString());
+      if (p == null) {
+        throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
+          'round',
+          '0',
+          n1[0].fhirType,
+          'integer',
+        ]);
+      }
+      precision = p;
+    }
+    // round(), verbatim: "If specified, the number of digits of precision
+    // must be >= 0 or the evaluation will end and signal an error to the
+    // calling environment."
+    if (precision < 0) {
+      throw PathEngineException(
+        'round(): the precision must be >= 0, not $precision',
+        location: expr.start,
+        expression: expr.toString(),
+      );
+    }
+
+    final text = isQuantity
+        ? base.getChildByName('value')?.primitiveValue
+        : base.primitiveValue;
+    final value = JavaBigDecimal.tryParse(text);
+    if (value == null) return [];
+    // The spec sets no upper limit. A precision, or a value, too large to
+    // write out gives empty (HL7 Java funcRound: precision below
+    // MAX_DECIMAL_SIZE and isNormalSizeDecimal).
+    if (precision >= FhirPathArithmetic.maxDecimalSize) return [];
+    // A value below a tenth of the last kept place rounds to zero, which
+    // the spec defines; this needs no digits written out, so it holds for
+    // 1e-999999999 too (|value| < 10^(digits - scale)).
+    final String rounded;
+    if (value.precision - value.scale <= -precision - 1) {
+      rounded = JavaBigDecimal(BigInt.zero, precision).toPlainString();
+    } else if (!FhirPathArithmetic.isNormalSizeDecimal(value)) {
+      return [];
+    } else {
+      // round(), verbatim: "a decimal value greater than or equal to 0.5
+      // and less than 1.0 will round to 1, and a decimal value less than or
+      // equal to -0.5 and greater than -1.0 will round to -1": a half
+      // rounds away from zero, exactly (Java setScale(i,
+      // RoundingMode.HALF_UP)).
+      rounded = value.setScaleHalfUp(precision).toPlainString();
+    }
+    return [
+      if (isQuantity)
+        fpContext.factory.quantityWithValueString(base, rounded)
+      else
+        fpContext.factory.decimalFromString(rounded),
+    ];
   }
 
   List<FhirNode> funcSqrt(
@@ -4153,12 +4181,27 @@ class FhirPathFunctions {
     final base = focus[0];
     final result = <FhirNode>[];
 
+    // FHIRPath 3.0.0 abs(): "Returns the absolute value of the input." The
+    // written value without its sign: exact, where a double turned
+    // 1e999999999 into Infinity and 1e-999999999 into 0.0.
+    String? unsigned(String? v) {
+      if (JavaBigDecimal.tryParse(v) == null) return null;
+      return v!.startsWith('-') || v.startsWith('+') ? v.substring(1) : v;
+    }
+
     if (utilities.isNumericNode(base) && utilities.nodeNum(base) != null) {
-      result.add(fpContext.factory.numericAbs(base));
-    } else if (base.fhirType == 'Quantity') {
-      final n = utilities.qtyValue(base)?.abs();
-      if (n != null) {
-        result.add(fpContext.factory.quantityWithValue(base, n));
+      final text = unsigned(base.primitiveValue);
+      if (text != null) {
+        result.add(
+          base.hasType(['decimal'])
+              ? fpContext.factory.decimalFromString(text)
+              : fpContext.factory.numericAbs(base),
+        );
+      }
+    } else if (FhirPathArithmetic.isQuantityValue(base)) {
+      final text = unsigned(base.getChildByName('value')?.primitiveValue);
+      if (text != null) {
+        result.add(fpContext.factory.quantityWithValueString(base, text));
       }
     } else {
       throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
@@ -4196,8 +4239,11 @@ class FhirPathFunctions {
       final value = utilities.nodeNum(base);
       if (value != null) {
         // ceil of an infinite or NaN double has no integer: empty.
-        if (value.isFinite) {
-          result.add(fpContext.factory.integer(value.ceil()));
+        // Outside the Integer range (FHIRPath 3.0.0, Integer, saved text
+        // line 608: -2^31 to 2^31-1), empty.
+        final whole = value.isFinite ? value.ceilToDouble() : double.nan;
+        if (whole >= -2147483648 && whole <= 2147483647) {
+          result.add(fpContext.factory.integer(whole.toInt()));
         }
       }
     } else {
@@ -4236,8 +4282,11 @@ class FhirPathFunctions {
       final value = utilities.nodeNum(base);
       if (value != null) {
         // floor of an infinite or NaN double has no integer: empty.
-        if (value.isFinite) {
-          result.add(fpContext.factory.integer(value.floor()));
+        // Outside the Integer range (FHIRPath 3.0.0, Integer, saved text
+        // line 608: -2^31 to 2^31-1), empty.
+        final whole = value.isFinite ? value.floorToDouble() : double.nan;
+        if (whole >= -2147483648 && whole <= 2147483647) {
+          result.add(fpContext.factory.integer(whole.toInt()));
         }
       }
     } else {
@@ -4544,11 +4593,20 @@ class FhirPathFunctions {
     final base = focus.first;
     final result = <FhirNode>[];
     if (base.hasType(['integer', 'decimal', 'unsignedInt', 'positiveInt'])) {
-      var s = base.primitiveValue ?? '';
-      if (s.contains('.')) {
-        s = s.split('.').first;
+      // FHIRPath 3.0.0 truncate(): "Returns the integer portion of the
+      // input." Read exactly: a value too large to write out, or whose
+      // integer part is outside a Dart int, gives empty (int.parse threw a
+      // FormatException on 1e999999999).
+      final value = JavaBigDecimal.tryParse(base.primitiveValue);
+      if (value != null && FhirPathArithmetic.isNormalSizeDecimal(value)) {
+        final whole = value.integerPart;
+        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, saved text line 608, read 2026-12-22), Integer, verbatim: "The Integer
+        // type represents whole numbers in the range -2^31 to 2^31-1".
+        // Outside it, empty, as integer arithmetic overflow is.
+        if (FhirPathArithmetic.inIntRange(whole)) {
+          result.add(fpContext.factory.integer(whole.toInt()));
+        }
       }
-      result.add(fpContext.factory.integer(int.parse(s)));
     } else {
       throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
         'truncate',

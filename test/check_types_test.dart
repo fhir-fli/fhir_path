@@ -852,11 +852,39 @@ const _cases = <(String, String, String?, String, List<String>)>[
     '[http://hl7.org/fhirpath/System.Decimal]',
     <String>[]
   ),
+  // round() of a Quantity stays a Quantity, so its unit can be read; and
+  // a Quantity subtype (Age) is a Quantity to round() (FHIRPath 3.0.0
+  // round(): "When used with a Quantity, the result is a Quantity with the
+  // same units").
+  (
+    'Observation',
+    'value.ofType(Quantity).round(1).unit',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  (
+    'Condition',
+    'onset.ofType(Age).round()',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/Age]',
+    <String>[]
+  ),
+  (
+    'Observation',
+    'value.round(1).unit',
+    'SINGLETON',
+    '[http://hl7.org/fhir/StructureDefinition/string]',
+    <String>[]
+  ),
+  // round() also takes a Quantity (FHIRPath 3.0.0 round(), verbatim:
+  // "Accepts input types of Decimal, or Quantity."), so a boolean is refused
+  // as not numerical, as abs() refuses it. HL7 Java says decimal only.
   (
     'Patient',
     'active.round()',
     null,
-    'FHIRPATH_DECIMAL_ONLY',
+    'FHIRPATH_NUMERICAL_ONLY',
     [
       'round',
       '[http://hl7.org/fhir/StructureDefinition/boolean]',
