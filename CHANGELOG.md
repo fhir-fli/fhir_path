@@ -1,3 +1,25 @@
+## 0.15.38
+
+- **Fix: a negative zero did not equal zero.** `'-0.0'.toDecimal() = 0`
+  was false and `~ 0` false; both are now true. Decimal `=` compares
+  values, not text (FHIRPath 3.0.0: "values must be equal, trailing
+  zeroes after the decimal are ignored"), and `~` rounds the written
+  values exactly to the least precise one, as HL7 Java does. All four
+  other engines agree.
+- **Fix: `~` on complex values was strict equality.** It now compares
+  child by child with `~` ("equivalence requires all child elements to be
+  equivalent, recursively"), so two HumanNames that differ only in the
+  case of `family` are equivalent. HL7 Java walks children the same way;
+  all four other engines agree.
+- **`=` on complex values now walks children too, and a nested value of
+  another FHIR type is not equal**: an extension with `valueString 'x'`
+  does not equal one with `valueCode 'x'`. The spec does not settle this
+  (both map to System.String); HL7 Java, fhirpath.js and fhirpathpy say
+  not equal, Firely says equal. A nested primitive's own extensions count,
+  as before.
+- HL7's R4B suite: 6 more tests pass (testEqualityNegativeZero1-4,
+  testComplexEquality21, testComplexEquality45).
+
 ## 0.15.37
 
 - **Fix: `round()` rounded through a double.** `1.005.round(2)` was 1.00
