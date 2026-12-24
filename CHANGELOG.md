@@ -10,10 +10,13 @@
 - **Breaking, for hosts only.** `IEvaluationContext.resolveValueSet` now
   returns `Future<FhirNode?>`, so a host can look a value set up the way
   the worker does. A host that answered directly writes `async =>`.
-- A host may answer null from `resolveConstant`, `resolveFunction` and
+- A host may answer null from `resolveConstant`, `resolveConstantType`,
+  `resolveFunction`, `checkFunction`, `executeFunction` and
   `resolveReference`, as HL7 Java's interface documents ("or null, if it's
   not valid"; "null if the function is not known"). An explicit `%name`
   the host answers null for is the same unknown-constant error as with no
+  host; so is a null from `resolveConstantType` or `checkFunction` in
+  check(), and a null from `executeFunction` is no result, as with no
   host. Hosts that return a value need no change. This lets a host that
   only answers conformsTo() (a validator) leave everything else as it was.
 - conformsTo() follows the bound FHIR version's text

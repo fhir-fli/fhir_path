@@ -1127,20 +1127,23 @@ class FHIRPathEngine {
         await params([single(TypeDetails.FP_String)]);
         return boolean();
       case FpFunction.Custom:
-        if (fpContext.hostServices == null) {
-          throw fpContext.makeException(
-            exp,
-            'FHIRPATH_NO_HOST_SERVICES',
-            ['Custom Function'],
-          );
-        }
-        return fpContext.hostServices!.checkFunction(
+        // A host that does not know the function answers null: the same
+        // error as no host.
+        final checked = fpContext.hostServices?.checkFunction(
           this,
           context.appInfo,
           exp.name ?? 'custom',
           focus,
           paramTypes,
         );
+        if (checked == null) {
+          throw fpContext.makeException(
+            exp,
+            'FHIRPATH_NO_HOST_SERVICES',
+            ['Custom Function'],
+          );
+        }
+        return checked;
       case null:
         throw ArgumentError('not Implemented yet');
     }
@@ -1532,7 +1535,7 @@ class FHIRPathEngine {
         host != null &&
         checkWithHostServicesBeforeHand) {
       final td = host.resolveConstantType(this, appInfo, name, false);
-      if (!td.hasNoTypes()) return td;
+      if (td != null && !td.hasNoTypes()) return td;
     }
     // Special case for start up: the context type's own name, or the name
     // of a type it descends from (Patient.name, Resource.id).
@@ -1555,7 +1558,7 @@ class FHIRPathEngine {
     // FHIRPathConstantEvaluationMode.IMPLICIT_AFTER).
     if (atEntry && appInfo != null && host != null && result.hasNoTypes()) {
       final td = host.resolveConstantType(this, appInfo, name, false);
-      if (!td.hasNoTypes()) return td;
+      if (td != null && !td.hasNoTypes()) return td;
     }
     return result;
   }
@@ -1592,15 +1595,18 @@ class FHIRPathEngine {
     ExpressionNode expr,
     bool explicitConstant,
   ) {
-    if (fpContext.hostServices == null) {
+    // A host that does not know the name answers null: the same error as
+    // no host.
+    final td = fpContext.hostServices
+        ?.resolveConstantType(this, context.appInfo, name, explicitConstant);
+    if (td == null) {
       throw fpContext.makeException(
         expr,
         'FHIRPATH_NO_HOST_SERVICES',
         ['Context Reference'],
       );
     }
-    return fpContext.hostServices!
-        .resolveConstantType(this, context.appInfo, name, explicitConstant);
+    return td;
   }
 
   Future<List<FhirNode>> executeContextTypeName(
@@ -1873,12 +1879,15 @@ class FHIRPathEngine {
     final varName = s.substring(1);
     if (context.hasDefinedVariable(varName)) {
       return context.getDefinedVariable(varName)!;
-    } else if (fpContext.hostServices != null) {
-      return fpContext.hostServices!
-          .resolveConstantType(this, context.appInfo, s, explicitConstant);
-    } else {
+    }
+    // A host that does not know the name answers null: the same unknown
+    // constant as no host.
+    final td = fpContext.hostServices
+        ?.resolveConstantType(this, context.appInfo, s, explicitConstant);
+    if (td == null) {
       throw fpContext.makeException(expr, 'FHIRPATH_UNKNOWN_CONSTANT', [s]);
     }
+    return td;
   }
 
   Future<TypeDetails> childTypes(

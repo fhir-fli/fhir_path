@@ -28,7 +28,7 @@ abstract class IEvaluationContext {
     bool explicitConstant,
   );
 
-  TypeDetails resolveConstantType(
+  TypeDetails? resolveConstantType(
     FHIRPathEngine engine,
     Object appContext,
     String name,
@@ -54,7 +54,7 @@ abstract class IEvaluationContext {
   /// @param functionName
   /// @param parameters
   /// @return
-  TypeDetails checkFunction(
+  TypeDetails? checkFunction(
     FHIRPathEngine engine,
     Object appContext,
     String functionName,
@@ -66,7 +66,7 @@ abstract class IEvaluationContext {
   /// @param functionName
   /// @param parameters
   /// @return
-  List<FhirNode> executeFunction(
+  List<FhirNode>? executeFunction(
     FHIRPathEngine engine,
     Object? appContext,
     List<FhirNode> focus,

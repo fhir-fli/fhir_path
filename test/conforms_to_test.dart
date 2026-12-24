@@ -46,49 +46,52 @@ class _Profiles implements IEvaluationContext {
       null;
 
   @override
-  TypeDetails resolveConstantType(
+  TypeDetails? resolveConstantType(
     FHIRPathEngine engine,
     Object appContext,
     String name,
     bool explicitConstant,
   ) =>
-      throw UnsupportedError(name);
+      null;
 
   @override
   bool fpLog(String argument, List<FhirNode> focus) => false;
 
   @override
-  FunctionDetails resolveFunction(FHIRPathEngine engine, String functionName) =>
-      throw UnsupportedError(functionName);
+  FunctionDetails? resolveFunction(
+    FHIRPathEngine engine,
+    String functionName,
+  ) =>
+      null;
 
   @override
-  TypeDetails checkFunction(
+  TypeDetails? checkFunction(
     FHIRPathEngine engine,
     Object appContext,
     String functionName,
     TypeDetails focus,
     List<TypeDetails> parameters,
   ) =>
-      throw UnsupportedError(functionName);
+      null;
 
   @override
-  List<FhirNode> executeFunction(
+  List<FhirNode>? executeFunction(
     FHIRPathEngine engine,
     Object? appContext,
     List<FhirNode> focus,
     String? functionName,
     List<List<FhirNode>> parameters,
   ) =>
-      throw UnsupportedError('$functionName');
+      null;
 
   @override
-  FhirNode resolveReference(
+  FhirNode? resolveReference(
     FHIRPathEngine engine,
     Object appContext,
     String url,
     FhirNode refContext,
   ) =>
-      throw UnsupportedError(url);
+      null;
 
   @override
   Future<FhirNode?> resolveValueSet(
@@ -259,6 +262,22 @@ void main() {
     final withHost = await errorWith(_Profiles({}));
     expect(withHost, isNotNull);
     expect(withHost, await errorWith(null));
+  });
+
+  test('an unknown function allowed is the same with or without the host',
+      () async {
+    Future<Object?> outcome(IEvaluationContext? host) async {
+      final engine =
+          await FHIRPathEngine.create(_VersionedWorker('4.3.0'), host)
+            ..allowUnknownFunctions = true;
+      try {
+        return (await engine.evaluate(_patient, engine.parse('foo()'))).length;
+      } on Object catch (e) {
+        return e.toString();
+      }
+    }
+
+    expect(await outcome(_Profiles({})), await outcome(null));
   });
 
   test('with no host, conformsTo is an error (Java funcConformsTo)', () async {
