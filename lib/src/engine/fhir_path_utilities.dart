@@ -644,8 +644,14 @@ class FhirPathUtilities {
       if (!(lCode != null && rCode != null) || lCode != rCode) {
         return null;
       }
-    } else if (lUnit == null || rUnit == null) {
-      if (!(lUnit != null && rUnit != null) || lUnit != rUnit) {
+    } else if (lUnit != null || rUnit != null) {
+      // Verbatim Java qtyEqual/qtyEquivalent: `else if (left.hasUnit() ||
+      // right.hasUnit())`. Two quantities with neither code nor unit fall
+      // through to the values (HL7 Java, fhirpath.js, fhirpathpy and
+      // Firely: `1 = 1` with no units is true; run 2026-12-23).
+      // calendarUnit: "1 year is 1 years".
+      if (!(lUnit != null && rUnit != null) ||
+          _singularUnit(lUnit) != _singularUnit(rUnit)) {
         return null;
       }
     }
@@ -1047,8 +1053,14 @@ class FhirPathUtilities {
       if (!(lCode != null && rCode != null) || lCode != rCode) {
         return null;
       }
-    } else if (lUnit == null || rUnit == null) {
-      if (!(lUnit != null && rUnit != null) || lUnit != rUnit) {
+    } else if (lUnit != null || rUnit != null) {
+      // Verbatim Java qtyEqual/qtyEquivalent: `else if (left.hasUnit() ||
+      // right.hasUnit())`. Two quantities with neither code nor unit fall
+      // through to the values (HL7 Java, fhirpath.js, fhirpathpy and
+      // Firely: `1 = 1` with no units is true; run 2026-12-23).
+      // calendarUnit: "1 year is 1 years".
+      if (!(lUnit != null && rUnit != null) ||
+          _singularUnit(lUnit) != _singularUnit(rUnit)) {
         return null;
       }
     }

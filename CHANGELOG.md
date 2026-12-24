@@ -1,3 +1,17 @@
+## 0.15.39
+
+- Two FHIR Quantities with neither a code nor a unit compare by value:
+  `=` and `~` gave empty and false. The port of HL7 Java's qtyEqual and
+  qtyEquivalent had turned `left.hasUnit() || right.hasUnit()` into
+  "either unit is missing". The spec only says units must be respected
+  ("recognizing when units differ"); HL7 Java, fhirpath.js, fhirpathpy and
+  Firely all give true. A quantity with a unit against one without stays
+  empty for `=`, as HL7 Java and tests-fhir-r4b.xml give. HL7
+  testQuantityNoUnitEqual and testQuantityNoUnitEquivalent now pass.
+- `~` on two FHIR Quantities with different unit text and no code
+  (`1 'tablets'` against `1 'capsules'`) is false; it was true. HL7 Java,
+  fhirpath.js and fhirpathpy give false (Firely true).
+
 ## 0.15.38
 
 - **Fix: a negative zero did not equal zero.** `'-0.0'.toDecimal() = 0`
