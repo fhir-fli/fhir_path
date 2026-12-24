@@ -1187,11 +1187,14 @@ Future<void> testFpTestSuite() async {
       );
     });
 
+    // HL7 changed this test to `(0).not() = false` (tests-fhir-r4b.xml line
+    // 338): 0 is a single non-Boolean item, which "evaluates to true"
+    // (FHIRPath 3.0.0 Singleton Evaluation of Collections).
     test('testIntegerBooleanNotTrue', () async {
       expect(
         await walkPath(
           context: patient1,
-          pathExpression: '(0).not() = true',
+          pathExpression: '(0).not() = false',
         ),
         [true.toFhirBoolean],
       );

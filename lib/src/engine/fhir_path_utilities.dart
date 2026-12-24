@@ -308,7 +308,10 @@ class FhirPathUtilities {
     if (items.isEmpty) return FpEquality.null_;
 
     if (items.length == 1) {
-      if (items.first.fhirType == 'boolean') {
+      // A boolean with no value (only extensions) is a single node whose
+      // value does not convert: true, as before (Firely agrees).
+      if (items.first.fhirType == 'boolean' &&
+          items.first.primitiveValue != null) {
         return asBool(items.first, true);
       }
       return FpEquality.true_;
@@ -365,32 +368,40 @@ class FhirPathUtilities {
     return false;
   }
 
+  /// A collection as a Boolean, as HL7 Java convertToBoolean: one Boolean
+  /// is its value; anything else is whether the collection has items.
+  /// FHIRPath 3.0.0 Singleton Evaluation of Collections (saved text line
+  /// 887, read 2026-12-23), verbatim: "IF the collection contains a single
+  /// node AND the expected input type is Boolean THEN The collection
+  /// evaluates to true"; the conversion table makes Integer, Decimal and
+  /// String to Boolean "Explicit", so 0 and 'false' are not false here.
   bool convertToBoolean(List<FhirNode>? items) {
     if (items == null || items.isEmpty) return false;
-
-    if (items.length == 1) {
-      final first = items.first;
-      if (first.fhirType == 'boolean') {
-        return first.primitiveValue == 'true';
-      }
-
-      final lowerValue = first.toString().toLowerCase();
-      if (['true', 't', 'yes', 'y', '1', '1.0'].contains(lowerValue)) {
-        return true;
-      } else if (['false', 'f', 'no', 'n', '0', '0.0'].contains(lowerValue)) {
-        return false;
-      }
+    if (items.length == 1 &&
+        items.first.fhirType == 'boolean' &&
+        items.first.primitiveValue != null) {
+      return items.first.primitiveValue == 'true';
     }
-
-    return items.isNotEmpty;
+    return true;
   }
 
+  /// Singleton evaluation to a Boolean, as HL7 Java asBool(List): empty is
+  /// empty, one Boolean is its value, one other item is true ("The
+  /// collection evaluates to true", Singleton Evaluation of Collections),
+  /// several items an error. Integer 0 or the string 'false' convert only
+  /// with toBoolean() (conversion table: "Explicit"); HL7 Java,
+  /// fhirpath.js and Firely give `(0).not() = false` true (run 2026-12-23).
   FpEquality asBoolList(List<FhirNode> items, ExpressionNode expr) {
     if (items.isEmpty) {
       return FpEquality.null_;
     } else if (items.length == 1) {
-      final eqBool = asBool(items.first);
-      return eqBool == FpEquality.null_ ? FpEquality.true_ : eqBool;
+      // A boolean with no value (only extensions) is a single node whose
+      // value does not convert: true, as before (Firely agrees).
+      if (items.first.fhirType == 'boolean' &&
+          items.first.primitiveValue != null) {
+        return asBool(items.first, true);
+      }
+      return FpEquality.true_;
     } else {
       throw fpContext.makeException(
         expr,
