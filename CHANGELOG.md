@@ -10,6 +10,11 @@
   as Booleans. HL7 Java, fhirpath.js and Firely agree with the spec. This
   covers not(), and, or, implies, xor, iif(), where(), check() and
   evaluateToBoolean(). HL7 testIntegerBooleanNotTrue now passes.
+- evaluateToBoolean() and check() on a boolean element with only
+  extensions (no value) now give true, as not(), and and or already did:
+  one node with no value to convert "evaluates to true". They gave false.
+  Firely agrees; fhirpath.js and fhirpathpy give empty; HL7 Java gives
+  false on its element model and fails on its typed model.
 
 ## 0.15.39
 

@@ -19,6 +19,17 @@ void main() {
     'resourceType': 'Patient',
     'active': false,
   });
+  // A boolean with only an extension: one node with no value to convert,
+  // so it "evaluates to true" (Firely agrees; fhirpath.js and fhirpathpy
+  // give empty; HL7 Java gives false or fails).
+  final valueless = Resource.fromJson(const {
+    'resourceType': 'Patient',
+    '_active': {
+      'extension': [
+        {'url': 'http://example.org/x', 'valueBoolean': true},
+      ],
+    },
+  });
 
   setUpAll(() async {
     engine = await FHIRPathEngine.create(WorkerContext());
@@ -45,6 +56,10 @@ void main() {
     ('(0).toBoolean().not()', ['true']),
     ("('false').toBoolean().not()", ['true']),
     ('{}.not()', <String>[]),
+    ('(0 xor false)', ['true']),
+    ('(0 xor true)', ['false']),
+    ('Patient.exists(0)', ['true']),
+    ('Patient.select(0).all(\$this)', ['true']),
   ]) {
     test(expression, () async {
       expect(await run(expression), expected);
@@ -53,6 +68,20 @@ void main() {
 
   test('several items where a Boolean is expected is an error', () async {
     expect(() => run('(1 | 2).not()'), throwsA(anything));
+  });
+
+  test('evaluateToBoolean: a boolean with no value is true', () async {
+    final node = engine.parse('Patient.active');
+    expect(
+      await engine.evaluateToBoolean(
+        valueless,
+        valueless,
+        valueless,
+        valueless,
+        node,
+      ),
+      isTrue,
+    );
   });
 
   test('evaluateToBoolean: a single non-Boolean is true', () async {
