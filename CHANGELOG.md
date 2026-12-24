@@ -1,3 +1,21 @@
+## 0.15.40
+
+- A single item that is not a Boolean, where a Boolean is expected, is
+  true: `(0).not()` is false, `('false').not()` is false, `0 and true` is
+  true, `iif(0, 'y', 'n')` is 'y', `where(0)` keeps the item. FHIRPath
+  3.0.0 Singleton Evaluation of Collections: "IF the collection contains
+  a single node AND the expected input type is Boolean THEN The collection
+  evaluates to true"; Integer, Decimal and String convert to Boolean only
+  explicitly (toBoolean()). We read 0, 1, '0', 'false', 'no' and the like
+  as Booleans. HL7 Java, fhirpath.js and Firely agree with the spec. This
+  covers not(), and, or, implies, xor, iif(), where(), check() and
+  evaluateToBoolean(). HL7 testIntegerBooleanNotTrue now passes.
+- evaluateToBoolean() and check() on a boolean element with only
+  extensions (no value) now give true, as not(), and and or already did:
+  one node with no value to convert "evaluates to true". They gave false.
+  Firely agrees; fhirpath.js and fhirpathpy give empty; HL7 Java gives
+  false on its element model and fails on its typed model.
+
 ## 0.15.39
 
 - Two FHIR Quantities with neither a code nor a unit compare by value:
