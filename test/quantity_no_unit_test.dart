@@ -6,7 +6,8 @@
 // quantities with no unit at all. HL7 Java qtyEqual/qtyEquivalent skip the
 // unit check when neither side has a unit (`else if (left.hasUnit() ||
 // right.hasUnit())`) and compare the values; fhirpath.js, fhirpathpy and
-// Firely agree (run 2026-12-23). One side with a unit and the other
+// Firely agree (run 2026-12-23); a plural calendar word matches the
+// singular, as Java calendarUnit does. One side with a unit and the other
 // without stays empty for =, as Java and tests-fhir-r4b.xml
 // testQuantityUnitVsNoUnitEqual give.
 
@@ -35,6 +36,26 @@ void main() {
         'name': 'unit-text',
         'valueQuantity': {'value': 1, 'unit': 'tablets'},
       },
+      {
+        'name': 'unit-text-other',
+        'valueQuantity': {'value': 1, 'unit': 'capsules'},
+      },
+      {
+        'name': 'years-other-system',
+        'valueQuantity': {
+          'value': 1,
+          'unit': 'years',
+          'system': 'http://example.org',
+        },
+      },
+      {
+        'name': 'year-other-system',
+        'valueQuantity': {
+          'value': 1,
+          'unit': 'year',
+          'system': 'http://example.org',
+        },
+      },
     ],
   });
 
@@ -58,6 +79,12 @@ void main() {
     ('$p[0].value = $p[3].value', <String>[]),
     ('$p[3].value = $p[0].value', <String>[]),
     ('$p[0].value ~ $p[3].value', ['false']),
+    // Different unit text, no code (HL7 Java, fhirpath.js, fhirpathpy).
+    ('$p[3].value ~ $p[4].value', ['false']),
+    ('$p[3].value = $p[4].value', <String>[]),
+    // Java calendarUnit: a plural calendar word is the singular one.
+    ('$p[5].value = $p[6].value', ['true']),
+    ('$p[5].value ~ $p[6].value', ['true']),
   ]) {
     test(expression, () async {
       expect(await run(expression), expected);

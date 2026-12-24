@@ -8,6 +8,9 @@
   Firely all give true. A quantity with a unit against one without stays
   empty for `=`, as HL7 Java and tests-fhir-r4b.xml give. HL7
   testQuantityNoUnitEqual and testQuantityNoUnitEquivalent now pass.
+- `~` on two FHIR Quantities with different unit text and no code
+  (`1 'tablets'` against `1 'capsules'`) is false; it was true. HL7 Java,
+  fhirpath.js and fhirpathpy give false (Firely true).
 
 ## 0.15.38
 

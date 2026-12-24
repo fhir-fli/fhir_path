@@ -649,7 +649,9 @@ class FhirPathUtilities {
       // right.hasUnit())`. Two quantities with neither code nor unit fall
       // through to the values (HL7 Java, fhirpath.js, fhirpathpy and
       // Firely: `1 = 1` with no units is true; run 2026-12-23).
-      if (!(lUnit != null && rUnit != null) || lUnit != rUnit) {
+      // calendarUnit: "1 year is 1 years".
+      if (!(lUnit != null && rUnit != null) ||
+          _singularUnit(lUnit) != _singularUnit(rUnit)) {
         return null;
       }
     }
@@ -1056,7 +1058,9 @@ class FhirPathUtilities {
       // right.hasUnit())`. Two quantities with neither code nor unit fall
       // through to the values (HL7 Java, fhirpath.js, fhirpathpy and
       // Firely: `1 = 1` with no units is true; run 2026-12-23).
-      if (!(lUnit != null && rUnit != null) || lUnit != rUnit) {
+      // calendarUnit: "1 year is 1 years".
+      if (!(lUnit != null && rUnit != null) ||
+          _singularUnit(lUnit) != _singularUnit(rUnit)) {
         return null;
       }
     }
