@@ -17,8 +17,10 @@ abstract class IEvaluationContext {
   /// @param beforeContext - whether this is being called before the name is
   ///                      resolved locally, or not
   /// @return the value of the reference (or null, if it's not valid, though can
-  ///         throw an exception if desired)
-  List<FhirNode> resolveConstant(
+  ///         throw an exception if desired). For an explicit `%name` the
+  ///         engine reports null as an unknown constant
+  ///         (FHIRPATH_UNKNOWN_CONSTANT), as it does with no host.
+  List<FhirNode>? resolveConstant(
     FHIRPathEngine? engine,
     Object? appContext,
     String? name,
@@ -26,7 +28,7 @@ abstract class IEvaluationContext {
     bool explicitConstant,
   );
 
-  TypeDetails resolveConstantType(
+  TypeDetails? resolveConstantType(
     FHIRPathEngine engine,
     Object appContext,
     String name,
@@ -44,7 +46,7 @@ abstract class IEvaluationContext {
   ///
   /// @param functionName
   /// @return null if the function is not known
-  FunctionDetails resolveFunction(FHIRPathEngine engine, String functionName);
+  FunctionDetails? resolveFunction(FHIRPathEngine engine, String functionName);
 
   /// Check the function parameters, and throw an error if they are incorrect,
   /// or return the type for the function
@@ -52,7 +54,7 @@ abstract class IEvaluationContext {
   /// @param functionName
   /// @param parameters
   /// @return
-  TypeDetails checkFunction(
+  TypeDetails? checkFunction(
     FHIRPathEngine engine,
     Object appContext,
     String functionName,
@@ -64,7 +66,7 @@ abstract class IEvaluationContext {
   /// @param functionName
   /// @param parameters
   /// @return
-  List<FhirNode> executeFunction(
+  List<FhirNode>? executeFunction(
     FHIRPathEngine engine,
     Object? appContext,
     List<FhirNode> focus,
@@ -80,16 +82,23 @@ abstract class IEvaluationContext {
   /// canonical
   /// @return
   /// @throws FHIRException
-  FhirNode resolveReference(
+  FhirNode? resolveReference(
     FHIRPathEngine engine,
     Object appContext,
     String url,
     FhirNode refContext,
   );
 
-  bool conformsToProfile(
+  /// Implementation of conformsTo(): whether [item] conforms to the profile
+  /// at [url]. Returns null when the profile cannot be found (offline, or
+  /// not in the host's resources) — never false, which would say the item
+  /// was checked and failed. The engine turns null into what the bound FHIR
+  /// version's conformsTo() says for a structure that cannot be resolved:
+  /// an error before R5, empty from R5 (hl7.org/fhir/R4B/fhirpath.html and
+  /// hl7.org/fhir/R5/fhirpath.html, conformsTo, read 2026-12-24).
+  Future<bool?> conformsToProfile(
     FHIRPathEngine engine,
-    Object appContext,
+    Object? appContext,
     FhirNode item,
     String url,
   );
@@ -97,8 +106,9 @@ abstract class IEvaluationContext {
   /// return the value set referenced by the url, which has been used in
   /// memberOf() — or null if it is not known. The returned node must be a
   /// `ValueSet` resource of the bound FHIR model; the engine passes it
-  /// opaquely to the worker's terminology methods.
-  FhirNode? resolveValueSet(
+  /// opaquely to the worker's terminology methods. A Future, so a host can
+  /// look it up the way the worker does (IWorkerContext.fetchValueSet).
+  Future<FhirNode?> resolveValueSet(
     FHIRPathEngine engine,
     Object? appContext,
     String url,
