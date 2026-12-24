@@ -3,8 +3,6 @@ testLiterals/testIntegerBooleanNotTrue[81]	item 0: expected true, got false
 testTypes/testStringLiteralConvertsToIntegerTooSmall[22]	item 0: expected false, got true
 testIndexer/testIndexer3[3]	evaluate: RangeError (length): Invalid value: Not in inclusive range 0..2: -1
 testLessThan/testLessThan29[29]	expected 0 items, got 1: [boolean false]
-testQuantityUnitComparison/testQuantityNoUnitEqual[1]	expected 1 items, got 0: []
-testQuantityUnitComparison/testQuantityNoUnitEquivalent[2]	item 0: expected true, got false
 testLargeExponents/testLargeExponentQtyToString[7]	item 0: expected 1E+999999999 'kg', got 1e999999999 'kg'
 testLargeExponents/testLargeExponentQtyToStringElement[12]	item 0: expected 1E+999999999 'kg', got 1e999999999 'kg'
 testLargeExponents/testSmallExponentQtyToString[14]	item 0: expected 1E-999999999 'kg', got 1e-999999999 'kg'

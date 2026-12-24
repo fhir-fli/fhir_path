@@ -644,7 +644,11 @@ class FhirPathUtilities {
       if (!(lCode != null && rCode != null) || lCode != rCode) {
         return null;
       }
-    } else if (lUnit == null || rUnit == null) {
+    } else if (lUnit != null || rUnit != null) {
+      // Verbatim Java qtyEqual/qtyEquivalent: `else if (left.hasUnit() ||
+      // right.hasUnit())`. Two quantities with neither code nor unit fall
+      // through to the values (HL7 Java, fhirpath.js, fhirpathpy and
+      // Firely: `1 = 1` with no units is true; run 2026-12-23).
       if (!(lUnit != null && rUnit != null) || lUnit != rUnit) {
         return null;
       }
@@ -1047,7 +1051,11 @@ class FhirPathUtilities {
       if (!(lCode != null && rCode != null) || lCode != rCode) {
         return null;
       }
-    } else if (lUnit == null || rUnit == null) {
+    } else if (lUnit != null || rUnit != null) {
+      // Verbatim Java qtyEqual/qtyEquivalent: `else if (left.hasUnit() ||
+      // right.hasUnit())`. Two quantities with neither code nor unit fall
+      // through to the values (HL7 Java, fhirpath.js, fhirpathpy and
+      // Firely: `1 = 1` with no units is true; run 2026-12-23).
       if (!(lUnit != null && rUnit != null) || lUnit != rUnit) {
         return null;
       }
