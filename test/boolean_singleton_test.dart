@@ -59,7 +59,7 @@ void main() {
     ('(0 xor false)', ['true']),
     ('(0 xor true)', ['false']),
     ('Patient.exists(0)', ['true']),
-    ('Patient.select(0).all(\$this)', ['true']),
+    (r'Patient.select(0).all($this)', ['true']),
   ]) {
     test(expression, () async {
       expect(await run(expression), expected);

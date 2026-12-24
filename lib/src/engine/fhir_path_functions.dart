@@ -2265,7 +2265,7 @@ class FhirPathFunctions {
       return [];
     }
     final vs = fpContext.hostServices != null
-        ? fpContext.hostServices!
+        ? await fpContext.hostServices!
             .resolveValueSet(engine, execContext.appInfo, url)
         : await fpContext.worker.fetchValueSet(url);
 
@@ -3909,35 +3909,53 @@ class FhirPathFunctions {
     ];
   }
 
+  /// conformsTo(structure) as the bound FHIR version defines it
+  /// (hl7.org/fhir/R4B/fhirpath.html and hl7.org/fhir/R5/fhirpath.html,
+  /// read 2026-12-24). R4 and R4B: "If the structure cannot be resolved to
+  /// a valid profile, an error is thrown. If the input contains more than
+  /// one element, an error is thrown. If the input is empty, the result is
+  /// empty." R5 (and the 6.0.0 ballots): "If the input is not a single
+  /// item, the structure is empty, or the structure cannot be resolved to a
+  /// valid profile, the result is empty." HL7 Java 7.0.10
+  /// (FHIRPathEngine.funcConformsTo) gives false for any input that is not
+  /// one item; the spec gives a value there, so this follows the spec.
   Future<List<FhirNode>> funcConformsTo(
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode expr,
   ) async {
+    // Java 7.0.10 funcConformsTo: with no host, conformsTo cannot run.
     if (fpContext.hostServices == null) {
       throw fpContext.makeException(expr, 'FHIRPATH_HO_HOST_SERVICES', [
         'conformsTo',
       ]);
     }
-    final result = <FhirNode>[];
-    if (focus.length != 1) {
-      result.add(fpContext.factory.boolean(false));
-    } else {
-      final url = utilities.convertListToString(
-        await engine.execute(execContext, focus, expr.parameters.first, true),
-      );
-      result.add(
-        fpContext.factory.boolean(
-          fpContext.hostServices!.conformsToProfile(
-            engine,
-            execContext.appInfo ?? '',
-            focus.first,
-            url,
-          ),
-        ),
-      );
+    final r5 = VersionUtilities.isR5VerOrLater(fpContext.worker.getVersion());
+    if (focus.isEmpty) return [];
+    if (focus.length > 1) {
+      if (r5) return [];
+      throw fpContext.makeException(expr, 'FHIRPATH_NO_COLLECTION', [
+        'conformsTo',
+        focus.length,
+      ]);
     }
-    return result;
+    final url = utilities.convertListToString(
+      await engine.execute(execContext, focus, expr.parameters.first, true),
+    );
+    // An empty structure cannot be resolved to a profile.
+    final conforms = url.isEmpty
+        ? null
+        : await fpContext.hostServices!.conformsToProfile(
+            engine,
+            execContext.appInfo,
+            focus.single,
+            url,
+          );
+    if (conforms != null) return [fpContext.factory.boolean(conforms)];
+    if (r5) return [];
+    // Java 7.0.10 InstanceValidator.conformsToProfile throws
+    // UNABLE_TO_RESOLVE_ for a profile it cannot find.
+    throw fpContext.makeException(expr, 'UNABLE_TO_RESOLVE_', [url]);
   }
 
   List<FhirNode> funcIsTime(List<FhirNode> focus) {
@@ -5098,16 +5116,23 @@ class FhirPathFunctions {
               'http://hl7.org/fhir/StructureDefinition/${s.substring(6, s.length - 1)}',
             ),
           ];
-        } else if (fpContext.hostServices == null) {
-          throw fpContext.makeException(expr, 'FHIRPATH_UNKNOWN_CONSTANT', [s]);
         } else {
-          return fpContext.hostServices!.resolveConstant(
+          // A host that does not know the name answers null: the same
+          // unknown constant as with no host (Java resolveConstant: "the
+          // value of the reference (or null, if it's not valid)").
+          final value = fpContext.hostServices?.resolveConstant(
             engine,
             execContext.appInfo,
             s.substring(1),
             beforeContext,
             explicitConstant,
           );
+          if (value == null) {
+            throw fpContext.makeException(expr, 'FHIRPATH_UNKNOWN_CONSTANT', [
+              s,
+            ]);
+          }
+          return value;
         }
     }
   }

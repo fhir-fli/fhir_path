@@ -757,16 +757,6 @@ class FhirWorkerContext implements IWorkerContext {
     }
   }
 
-  /// Whether [list] holds anything but one concrete type. No longer used
-  /// by type checking, which follows Java's isAbstractType(List).
-  @Deprecated('Type checking uses Java FHIRPathEngine.isAbstractType(List): '
-      'one type, abstract and not a resource.')
-  bool isAbstractType(List<FhirNode> list) =>
-      list.length != 1 ||
-      _code(list.first).existsInList(
-        {'Element', 'BackboneElement', 'Resource', 'DomainResource'},
-      );
-
   /// Whether [ed] declares a concrete data type (not Element or
   /// BackboneElement). Java `ed.hasType()` is "has a type"; the earlier
   /// port asked the element whether its own type name was in an empty list,

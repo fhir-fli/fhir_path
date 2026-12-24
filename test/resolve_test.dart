@@ -79,20 +79,20 @@ class _TypeFromString implements IEvaluationContext {
       throw UnsupportedError('$functionName');
 
   @override
-  bool conformsToProfile(
+  Future<bool?> conformsToProfile(
     FHIRPathEngine engine,
-    Object appContext,
+    Object? appContext,
     FhirNode item,
     String url,
-  ) =>
-      false;
+  ) async =>
+      null;
 
   @override
-  FhirNode? resolveValueSet(
+  Future<FhirNode?> resolveValueSet(
     FHIRPathEngine engine,
     Object? appContext,
     String url,
-  ) =>
+  ) async =>
       null;
 }
 

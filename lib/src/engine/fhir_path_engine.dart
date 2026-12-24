@@ -1301,7 +1301,8 @@ class FHIRPathEngine {
     // Step 1: Resolve constants if at entry
     if (atEntry && context.appInfo != null && fpContext.hostServices != null) {
       final temp = fpContext.hostServices!
-          .resolveConstant(this, context.appInfo, exp.name, true, false);
+              .resolveConstant(this, context.appInfo, exp.name, true, false) ??
+          const <FhirNode>[];
 
       if (temp.isNotEmpty) {
         result.addAll(temp);
@@ -1341,8 +1342,14 @@ class FHIRPathEngine {
         fpContext.hostServices != null &&
         result.isEmpty) {
       result.addAll(
-        fpContext.hostServices!
-            .resolveConstant(this, context.appInfo, exp.name, false, false),
+        fpContext.hostServices!.resolveConstant(
+              this,
+              context.appInfo,
+              exp.name,
+              false,
+              false,
+            ) ??
+            const <FhirNode>[],
       );
     }
     return result;

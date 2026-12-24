@@ -619,7 +619,7 @@ class FhirPathOperations {
     var ans = false;
     final url = right.first.primitiveValue.toString();
     final vs = fpContext.hostServices != null
-        ? fpContext.hostServices!
+        ? await fpContext.hostServices!
             .resolveValueSet(engine, execContext.appInfo, url)
         : await fpContext.worker.fetchValueSet(url);
 

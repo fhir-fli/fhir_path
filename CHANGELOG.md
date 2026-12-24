@@ -1,3 +1,31 @@
+## 0.16.0
+
+- **Breaking, for hosts only.** `IEvaluationContext.conformsToProfile` now
+  returns `Future<bool?>`, and its `appContext` may be null. A host can
+  answer with a check that takes time (a validator walking the resource),
+  and answers null when it cannot find the profile: offline, or not among
+  its resources. Null is never read as false, which would say the item
+  was checked and failed. A host that answered `false` writes
+  `async => false`, or better `async => null` when it has no profiles.
+- **Breaking, for hosts only.** `IEvaluationContext.resolveValueSet` now
+  returns `Future<FhirNode?>`, so a host can look a value set up the way
+  the worker does. A host that answered directly writes `async =>`.
+- A host may answer null from `resolveConstant`, `resolveFunction` and
+  `resolveReference`, as HL7 Java's interface documents ("or null, if it's
+  not valid"; "null if the function is not known"). An explicit `%name`
+  the host answers null for is the same unknown-constant error as with no
+  host. Hosts that return a value need no change. This lets a host that
+  only answers conformsTo() (a validator) leave everything else as it was.
+- conformsTo() follows the bound FHIR version's text
+  (hl7.org/fhir/R4B/fhirpath.html and hl7.org/fhir/R5/fhirpath.html, read
+  2026-12-24). Empty input is empty in every version. Before R5, more than
+  one item, or a profile the host cannot find, is an error. From R5 (and
+  in the 6.0.0 ballots) both are empty. An empty structure counts as one
+  that cannot be resolved. It gave false for any input that was not one
+  item, as HL7 Java does; the spec gives a value there.
+- Removed `FhirWorkerContext.isAbstractType(List)`, deprecated since type
+  checking moved to HL7 Java's rule; nothing in the family called it.
+
 ## 0.15.40
 
 - A single item that is not a Boolean, where a Boolean is expected, is
