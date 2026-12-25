@@ -323,12 +323,40 @@ class FhirPathUtilities {
   /// CODESYSTEM_UNSUPPORTED_VERSION, INTERNAL_ERROR, TOO_COSTLY,
   /// VALUESET_UNKNOWN), is undecided. Membership is the question asked
   /// (checkValueSetOnly): see FhirPathFunctions.funcMemberOf.
-  Future<bool?> membership(FhirNode item, FhirNode vs) async {
+  ///
+  /// A bare code, string or uri takes the value set's one code system:
+  /// FHIR's memberOf (hl7.org/fhir/R4B/fhirpath.html, read 2026-12-25):
+  /// "When invoked on a string, returns true if the string is equal to a
+  /// code in the valueset, so long as the valueset only contains one
+  /// codesystem. If the valueset in this case contains more than one
+  /// codesystem, an error is thrown." [exp] places that error.
+  Future<bool?> membership(
+    FhirNode item,
+    FhirNode vs, [
+    ExpressionNode? exp,
+  ]) async {
     final options = fpContext.terminologyServiceOptions.withCheckValueSetOnly();
     final IValidationOutcome vr;
     if (['code', 'string', 'uri'].contains(item.fhirType)) {
-      vr = await fpContext.worker
-          .validateCodeForCodingValue(options.withGuessSystem(), item, vs);
+      final code = item.primitiveValue;
+      if (code == null) return false;
+      final systems = await valueSetSystems(vs);
+      if (systems == null) return null;
+      if (systems.length > 1) {
+        throw PathEngineException(
+          'memberOf on a ${item.fhirType} needs a value set with one code '
+          'system; ${vs.getChildByName('url')?.primitiveValue} has '
+          '${systems.length}: ${(systems.toList()..sort()).join(', ')}',
+          location: exp?.start,
+          expression: exp?.toString(),
+        );
+      }
+      if (systems.isEmpty) return false;
+      vr = await fpContext.worker.validateCodeForCodingValue(
+        options,
+        JsonNode({'system': systems.single, 'code': code}, 'Coding'),
+        vs,
+      );
     } else if (item.fhirType == 'Coding') {
       vr = await fpContext.worker.validateCodeForCodingValue(options, item, vs);
     } else if (item.fhirType == 'CodeableConcept') {
@@ -342,6 +370,47 @@ class FhirPathUtilities {
     if (vr.isOk) return true;
     if (isUndecided(ec)) return null;
     return false;
+  }
+
+  /// The code systems a value set's codes come from: its compose's include
+  /// systems, and those of the value sets its includes import; without a
+  /// compose, the systems of its expansion. Null when an imported value set
+  /// isn't available (or imports itself), so the count is unknown.
+  Future<Set<String>?> valueSetSystems(
+    FhirNode vs, [
+    Set<String> visiting = const {},
+  ]) async {
+    final url = vs.getChildByName('url')?.primitiveValue;
+    final seen = {...visiting, if (url != null) url};
+    final compose = vs.getChildByName('compose');
+    final systems = <String>{};
+    if (compose != null) {
+      for (final include in compose.getChildrenByName('include')) {
+        final system = include.getChildByName('system')?.primitiveValue;
+        if (system != null) systems.add(system);
+        for (final import in include.getChildrenByName('valueSet')) {
+          final importUrl = import.primitiveValue;
+          if (importUrl == null || seen.contains(importUrl)) return null;
+          final imported = await fpContext.worker.fetchValueSet(importUrl);
+          if (imported == null) return null;
+          final inner = await valueSetSystems(imported, seen);
+          if (inner == null) return null;
+          systems.addAll(inner);
+        }
+      }
+      return systems;
+    }
+    void walk(List<FhirNode> contains) {
+      for (final c in contains) {
+        final system = c.getChildByName('system')?.primitiveValue;
+        if (system != null) systems.add(system);
+        walk(c.getChildrenByName('contains'));
+      }
+    }
+
+    final expansion = vs.getChildByName('expansion');
+    if (expansion != null) walk(expansion.getChildrenByName('contains'));
+    return systems;
   }
 
   /// Whether a failed terminology check couldn't decide, rather than said

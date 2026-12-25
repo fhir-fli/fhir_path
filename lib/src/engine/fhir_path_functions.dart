@@ -2280,7 +2280,7 @@ class FhirPathFunctions {
         .contains(l.fhirType)) {
       return [];
     }
-    final member = await utilities.membership(l, vs);
+    final member = await utilities.membership(l, vs, exp);
     return member == null ? [] : utilities.makeBoolean(member);
   }
 

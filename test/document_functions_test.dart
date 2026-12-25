@@ -555,6 +555,162 @@ void main() {
       );
     });
 
+    // FHIR memberOf (hl7.org/fhir/R4B/fhirpath.html, read 2026-12-25):
+    // "When invoked on a string, returns true if the string is equal to a
+    // code in the valueset, so long as the valueset only contains one
+    // codesystem. If the valueset in this case contains more than one
+    // codesystem, an error is thrown." Before 0.16.6 a bare code was never
+    // a member.
+    test('memberOf on a bare code takes the one code system', () async {
+      final mixed = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-two',
+        'status': 'active',
+        'compose': {
+          'include': [
+            {'system': 'http://example.org/cs'},
+            {'system': _sct},
+          ],
+        },
+      });
+      final expanded = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-expanded',
+        'status': 'active',
+        'expansion': {
+          'timestamp': '2026-12-25',
+          'contains': [
+            {'system': 'http://example.org/cs', 'code': 'a'},
+          ],
+        },
+      });
+      final importing = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-importing',
+        'status': 'active',
+        'compose': {
+          'include': [
+            {
+              'valueSet': ['http://example.org/vs'],
+            },
+          ],
+        },
+      });
+      final engine2 = await FHIRPathEngine.create(
+        WorkerContext(
+          resourceCache: CanonicalResourceCache()
+            ..see(codeSystem)
+            ..see(listed)
+            ..see(mixed)
+            ..see(expanded)
+            ..see(importing),
+        ),
+      );
+      Future<List<String?>> e2(String e) async => [
+            for (final x in await engine2.evaluate(null, engine2.parse(e)))
+              x.primitiveValue,
+          ];
+      expect(await e2("'a'.memberOf('http://example.org/vs')"), ['true']);
+      expect(await e2("'z'.memberOf('http://example.org/vs')"), ['false']);
+      expect(
+        await e2("'a'.memberOf('http://example.org/vs-expanded')"),
+        ['true'],
+      );
+      expect(
+        await e2("'a'.memberOf('http://example.org/vs-importing')"),
+        ['true'],
+      );
+      expect(await e2("'a' memberOf 'http://example.org/vs'"), ['true']);
+      await expectLater(
+        e2("'a'.memberOf('http://example.org/vs-two')"),
+        throwsA(isA<PathEngineException>()),
+      );
+    });
+
+    // A check that fails (here a filter whose regex doesn't compile) gives
+    // a Coding and the CodeableConcept around it the same answer; the
+    // concept went on to the server path and came back undecided.
+    test('a failed check answers a Coding and its concept alike', () async {
+      final badFilter = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-bad',
+        'status': 'active',
+        'compose': {
+          'include': [
+            {
+              'system': 'http://example.org/cs',
+              'filter': [
+                {'property': 'code', 'op': 'regex', 'value': '('},
+              ],
+            },
+          ],
+        },
+      });
+      final engine4 = await FHIRPathEngine.create(
+        WorkerContext(
+          resourceCache: CanonicalResourceCache()
+            ..see(codeSystem)
+            ..see(badFilter),
+        ),
+      );
+      final node = Observation.fromJson(observation(['a']));
+      Future<List<String?>> e4(String e) async => [
+            for (final x in await engine4.evaluate(node, engine4.parse(e)))
+              x.primitiveValue,
+          ];
+      const vs = "'http://example.org/vs-bad'";
+      final coding = await e4('Observation.code.coding.memberOf($vs)');
+      expect(await e4('Observation.code.memberOf($vs)'), coding);
+      expect(await e4('Observation.code memberOf $vs'), coding);
+    });
+
+    // An include that lists its concepts admits those and nothing else,
+    // whether or not its code system is here: a code it doesn't list is not
+    // a member (the R4/R5/R6 bindings' member_of_test asks this of SNOMED).
+    test('a listed include without its code system', () async {
+      final listedSnomed = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-listed-snomed',
+        'status': 'active',
+        'compose': {
+          'include': [
+            {
+              'system': _sct,
+              'concept': [
+                {'code': '125605004'},
+              ],
+            },
+          ],
+        },
+      });
+      final engine3 = await FHIRPathEngine.create(
+        WorkerContext(
+          resourceCache: CanonicalResourceCache()..see(listedSnomed),
+        ),
+      );
+      final doc = Bundle.fromJson({
+        'resourceType': 'Bundle',
+        'type': 'collection',
+        'entry': [
+          {'resource': _condition('c1', '125605004')},
+          {'resource': _condition('c2', '195967001')},
+        ],
+      });
+      Future<List<String?>> e3(String e) async => [
+            for (final x in await engine3.evaluate(doc, engine3.parse(e)))
+              x.primitiveValue,
+          ];
+      const vs = "'http://example.org/vs-listed-snomed'";
+      expect(
+        await e3("Bundle.entry.resource.where(id = 'c1').code.memberOf($vs)"),
+        ['true'],
+      );
+      expect(
+        await e3("Bundle.entry.resource.where(id = 'c2').code.memberOf($vs)"),
+        ['false'],
+      );
+    });
+
     test('resourcesIn and entryIn on a JSON document', () async {
       final doc = JsonNode.resource(
         {

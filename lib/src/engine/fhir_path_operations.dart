@@ -639,7 +639,7 @@ class FhirPathOperations {
     var unknown = false;
     for (final l in left) {
       fpContext.checkLimits(expr, null);
-      final member = await utilities.membership(l, vs);
+      final member = await utilities.membership(l, vs, expr);
       if (member == null) {
         unknown = true;
       } else if (member) {

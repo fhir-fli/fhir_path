@@ -990,6 +990,12 @@ class FhirWorkerContext implements IWorkerContext {
         message: 'No validation methods (client/server) enabled.',
       );
     } on Exception catch (e) {
+      // As HL7 Java BaseWorkerContext.validateCode(Coding): a client-side
+      // failure goes to the terminology server when there is one; without
+      // one it is an error of unknown class.
+      if (options.useClient && options.useServer && !noTerminologyServer) {
+        return validateCodeOnServer(options, coding, valueSet);
+      }
       return ValidationResult.error(message: 'Validation failed: $e');
     }
   }
@@ -1087,8 +1093,14 @@ class FhirWorkerContext implements IWorkerContext {
           message: 'No Terminology Service available',
           errorClass: TerminologyServiceErrorClass.noservice,
         );
-      } on Exception catch (_) {
-        // Any other client-side failure falls through to the server path.
+      } on Exception catch (e) {
+        // As HL7 Java BaseWorkerContext.validateCode(CodeableConcept)
+        // (org.hl7.fhir.core master, read 2026-12-25): a client-side failure
+        // goes to the terminology server when there is one; without one it
+        // is an error of unknown class (not undecided), as for a Coding.
+        if (!options.useServer || noTerminologyServer) {
+          return ValidationResult.error(message: 'Validation failed: $e');
+        }
       }
     }
 

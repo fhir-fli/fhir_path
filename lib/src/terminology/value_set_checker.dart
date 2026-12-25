@@ -311,8 +311,17 @@ class ValueSetChecker {
     final content = _content(codeSystem);
     if (codeSystem == null ||
         (content != 'complete' && content != 'fragment')) {
-      // The listed codes are taken at face value; anything else is unknown.
-      return listed(code) ? true : null;
+      // The listed codes are taken at face value: an include that lists its
+      // concepts and has no filter admits those and nothing else, so a code
+      // it doesn't list is not in it (memberOf answers membership from the
+      // enumeration alone, FhirPathFunctions.funcMemberOf). A whole system or
+      // a filter needs the code system: unknown without it. (HL7 Java's
+      // ValueSetValidator, with no server, answers CODESYSTEM_UNSUPPORTED for
+      // both listed and unlisted codes.)
+      if (listed(code)) return true;
+      final enumerated =
+          concepts.isNotEmpty && component.getChildrenByName('filter').isEmpty;
+      return enumerated ? false : null;
     }
     final index = ConceptIndex(codeSystem);
     final own = index.find(code);
