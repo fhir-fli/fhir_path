@@ -268,9 +268,10 @@ class ValueSetChecker {
       for (final exclude in compose.getChildrenByName('exclude')) {
         final match = await _inComponent(exclude, system, code);
         if (match ?? false) return false;
-        // An exclude that can't be decided leaves membership undecided: the
-        // code may be one it removes.
-        if (match == null) included = null;
+        // An exclude that can't be decided changes only an answer that is
+        // still no (HL7 Java ValueSetValidator.codeInValueSet, master
+        // 2026-12-25: "if (nok == null && result != null && result ==
+        // false) result = null"); a no has already returned above.
       }
       return included;
     }
@@ -310,6 +311,20 @@ class ValueSetChecker {
     bool listed(String c) => concepts.any(
           (concept) => concept.getChildByName('code')?.primitiveValue == c,
         );
+    // A listed concept matches regardless of case when the code system
+    // isn't case sensitive (HL7 Java ValueSetValidator.inComponent,
+    // master 2026-12-25: "(!cs.getCaseSensitive() &&
+    // cc.getCode().equalsIgnoreCase(code))"; CodeSystem.caseSensitive,
+    // which HL7 reads as false when missing).
+    bool listedIgnoringCase(String c) {
+      final lower = c.toLowerCase();
+      return concepts.any(
+        (concept) =>
+            concept.getChildByName('code')?.primitiveValue?.toLowerCase() ==
+            lower,
+      );
+    }
+
     final codeSystem = await resolveCodeSystem(componentSystem);
     final content = _content(codeSystem);
     if (codeSystem == null ||
@@ -324,21 +339,11 @@ class ValueSetChecker {
       // filter needs the code system: unknown without it. (HL7 Java's
       // ValueSetValidator, with no server, answers CODESYSTEM_UNSUPPORTED for
       // both listed and unlisted codes.) A code system that is here but
-      // holds no content still says whether its codes are case sensitive
-      // (CodeSystem.caseSensitive; HL7 reads a missing value as false).
+      // holds no content still says whether its codes are case sensitive,
+      // and listed codes match as they do against a complete one (below).
       final caseSensitive = codeSystem == null ||
           codeSystem.getChildByName('caseSensitive')?.primitiveValue == 'true';
-      final lower = code.toLowerCase();
-      if (listed(code) ||
-          (!caseSensitive &&
-              concepts.any(
-                (concept) =>
-                    concept
-                        .getChildByName('code')
-                        ?.primitiveValue
-                        ?.toLowerCase() ==
-                    lower,
-              ))) {
+      if (listed(code) || (!caseSensitive && listedIgnoringCase(code))) {
         return true;
       }
       final enumerated =
@@ -352,7 +357,10 @@ class ValueSetChecker {
       if (meets != true) return meets;
     }
     if (own == null) return false;
-    return concepts.isEmpty || listed(own) || listed(code);
+    return concepts.isEmpty ||
+        listed(own) ||
+        listed(code) ||
+        (!index.caseSensitive && listedIgnoringCase(code));
   }
 
   /// Whether [system]#[code] is in the value set at [url], imported by a

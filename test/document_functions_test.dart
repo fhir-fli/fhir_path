@@ -783,10 +783,45 @@ void main() {
       );
     });
 
-    // A code system that is here without its content still says whether
-    // its codes are case sensitive; an exclude that can't be decided leaves
-    // membership undecided.
+    // Listed codes match regardless of case when the code system isn't
+    // case sensitive, whether it is loaded with its content or without;
+    // an exclude that can't be decided leaves a yes alone.
     test('listed include: case, and an undecidable exclude', () async {
+      final complete = JsonNode.resource(const {
+        'resourceType': 'CodeSystem',
+        'url': 'http://example.org/cs-ci',
+        'content': 'complete',
+        'concept': [
+          {'code': 'abc'},
+        ],
+      });
+      final completeSensitive = JsonNode.resource(const {
+        'resourceType': 'CodeSystem',
+        'url': 'http://example.org/cs-cs',
+        'content': 'not-present',
+        'caseSensitive': true,
+      });
+      Map<String, dynamic> listing(String url, String system) => {
+            'resourceType': 'ValueSet',
+            'url': url,
+            'status': 'active',
+            'compose': {
+              'include': [
+                {
+                  'system': system,
+                  'concept': [
+                    {'code': 'ABC'},
+                  ],
+                },
+              ],
+            },
+          };
+      final upperComplete = JsonNode.resource(
+        listing('http://example.org/vs-upper-ci', 'http://example.org/cs-ci'),
+      );
+      final upperSensitive = JsonNode.resource(
+        listing('http://example.org/vs-upper-cs', 'http://example.org/cs-cs'),
+      );
       final noContent = JsonNode.resource(const {
         'resourceType': 'CodeSystem',
         'url': 'http://example.org/cs-nc',
@@ -836,7 +871,11 @@ void main() {
           resourceCache: CanonicalResourceCache()
             ..see(noContent)
             ..see(upper)
-            ..see(withExclude),
+            ..see(withExclude)
+            ..see(complete)
+            ..see(completeSensitive)
+            ..see(upperComplete)
+            ..see(upperSensitive),
         ),
       );
       Future<List<String?>> ev(String e) async => [
@@ -854,8 +893,18 @@ void main() {
         ['false'],
       );
       expect(
+        await ev("'abc'.memberOf('http://example.org/vs-upper-ci')"),
+        ['true'],
+      );
+      expect(
+        await ev("'abc'.memberOf('http://example.org/vs-upper-cs')"),
+        ['false'],
+      );
+      // An undecidable exclude doesn't turn a yes into "can't tell" (HL7
+      // Java codeInValueSet changes only a result that is still false).
+      expect(
         await ev("'195967001'.memberOf('http://example.org/vs-excl')"),
-        <String>[],
+        ['true'],
       );
     });
 

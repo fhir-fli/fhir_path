@@ -44,16 +44,17 @@
     is one, as the check reads it; it was never a member;
   - an include that lists its concepts admits those and no others even
     when its code system isn't loaded: a code it doesn't list is not a
-    member (the checker said "can't tell"); a code system that is loaded
-    without content still decides case (`caseSensitive`);
-  - an exclude that can't be decided leaves membership undecided (it
-    counted as not excluding);
+    member (the checker said "can't tell");
+  - a listed code matches regardless of case when its code system isn't
+    case sensitive (`caseSensitive` false or missing), as HL7 Java does;
+    it had to match exactly;
   - a terminology check that fails on the device (a value set filter
     whose regex doesn't compile, say) answers a Coding and the
     CodeableConcept around it alike: an error when there's no
     terminology server, undecided when there is one the options don't
-    allow, the server's answer otherwise (HL7 Java
-    BaseWorkerContext.validateCode).
+    allow (HL7 Java BaseWorkerContext.validateCode). This engine has no
+    terminology server client: a check that reaches the server path is an
+    error, which `memberOf()` reads as no.
   fhir_validation's required-binding slice discriminators
   (`memberOf '<valueSet>'`) go through this check; its binding checks
   don't.

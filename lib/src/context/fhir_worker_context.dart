@@ -998,8 +998,9 @@ class FhirWorkerContext implements IWorkerContext {
         return ValidationResult.error(message: 'Validation failed: $e');
       }
       if (!options.useServer) {
+        // Java: IssueSeverity.ERROR for a client error (BWC line ~1876).
         return ValidationResult(
-          severity: ValidationSeverity.warning,
+          severity: ValidationSeverity.error,
           message: 'Unable to validate code without using server: $e',
           errorClass: TerminologyServiceErrorClass.blockedByOptions,
         );
