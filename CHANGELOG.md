@@ -1,3 +1,12 @@
+## 0.16.2
+
+- **The text 'true' no longer converts to an Integer.** `'true'.toInteger()`
+  gave 1 and `'false'.toInteger()` gave 0. FHIRPath 3.0.0 converts a
+  Boolean (true is 1, false is 0) but a String only when it matches
+  `(\+|-)?\d+`, otherwise empty. fhirpath.js, fhirpathpy and Firely give
+  empty; HL7 Java gives 1, though its own `'true'.convertsToInteger()` is
+  false. `true.toInteger()` and a FHIR boolean are unchanged: 1 and 0.
+
 ## 0.16.1
 
 - **A String converts to Integer only within the Integer range.**

@@ -382,7 +382,14 @@ Future<void> testNoArgFxns() async {
         await testEngine.evaluate(patient3, node),
         [1.toFhirInteger],
       );
+      // The text 'true' does not match (\+|-)?\d+, so it is empty
+      // (FHIRPath 3.0.0 toInteger()); the Boolean true is 1.
       node = testEngine.parse("'true'.toInteger()");
+      expect(
+        await testEngine.evaluate(patient3, node),
+        <FhirBase>[],
+      );
+      node = testEngine.parse('true.toInteger()');
       expect(
         await testEngine.evaluate(patient3, node),
         <FhirBase>[1.toFhirInteger],
@@ -412,7 +419,13 @@ Future<void> testNoArgFxns() async {
         await testEngine.evaluate(patient3, node),
         [0.toFhirInteger],
       );
+      // The text 'false' is empty; the Boolean false is 0.
       node = testEngine.parse("'false'.toInteger()");
+      expect(
+        await testEngine.evaluate(patient3, node),
+        <FhirBase>[],
+      );
+      node = testEngine.parse('false.toInteger()');
       expect(
         await testEngine.evaluate(patient3, node),
         <FhirBase>[0.toFhirInteger],

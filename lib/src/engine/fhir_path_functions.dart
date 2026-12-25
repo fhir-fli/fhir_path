@@ -3336,14 +3336,25 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) {
-    final s = utilities.convertListToString(focus);
     final result = <FhirNode>[];
+    // FHIRPath 3.0.0 toInteger(): "the item is a Boolean, where true results
+    // in a 1 and false results in a 0"; "If the item is a String, but the
+    // string is not convertible to an integer (using the regex format
+    // (\+|-)?\d+), the result is empty." So the String 'true' is empty, as
+    // in fhirpath.js, fhirpathpy and Firely; HL7 Java gives 1, which its
+    // own convertsToInteger() (false for 'true') contradicts.
+    if (focus.length == 1 && focus.first.fhirType == 'boolean') {
+      final b = focus.first.primitiveValue;
+      if (b == 'true') {
+        result.add(fpContext.factory.integer(1));
+      } else if (b == 'false') {
+        result.add(fpContext.factory.integer(0));
+      }
+      return result;
+    }
+    final s = utilities.convertListToString(focus);
     if (Utilities.isInteger(s)) {
       result.add(fpContext.factory.integer(int.parse(s)));
-    } else if (s == 'true') {
-      result.add(fpContext.factory.integer(1));
-    } else if (s == 'false') {
-      result.add(fpContext.factory.integer(0));
     }
     return result;
   }
