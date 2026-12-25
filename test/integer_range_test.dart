@@ -47,6 +47,9 @@ void main() {
       ('99999999999', 'false'),
       ('+5', 'true'),
       ('0000000000001', 'true'),
+      ('-0', 'true'),
+      ('-002147483648', 'true'),
+      ('-002147483649', 'false'),
       (' 5', 'false'),
       ('5 ', 'false'),
       ('-', 'false'),
@@ -81,6 +84,11 @@ void main() {
     test('a negative index is empty, not an error', () async {
       expect(await run('Patient.name[-1]'), isEmpty);
       expect(await run('Patient.name[-3]'), isEmpty);
+    });
+    test('a computed or String index', () async {
+      expect(await run('Patient.name[1 + 1].family'), ['C']);
+      expect(await run('Patient.name[0 - 1]'), isEmpty);
+      expect(await run("Patient.name['1'].family"), ['B']);
     });
     test('past the end is empty', () async {
       expect(await run('Patient.name[3]'), isEmpty);
