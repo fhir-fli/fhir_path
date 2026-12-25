@@ -84,14 +84,23 @@ class ValueSetChecker {
       }
     }
 
+    var undecided = false;
     if (valueSet != null) {
       final result = await _validateCodeInValueSet(code, warnings);
       if (result.errors.isNotEmpty) errors.insertAll(0, result.errors);
       if (result.warnings.isNotEmpty) warnings.insertAll(0, result.warnings);
+      undecided = result.undecided;
     }
 
     if (errors.isNotEmpty) {
-      return ValidationResult.error(message: errors.join(', '));
+      // HL7 Java's ValueSetValidator answers a code it can't check for want
+      // of the code system with CODESYSTEM_UNSUPPORTED.
+      return ValidationResult.error(
+        message: errors.join(', '),
+        errorClass: undecided
+            ? TerminologyServiceErrorClass.codeSystemUnsupported
+            : null,
+      );
     } else if (warnings.isNotEmpty) {
       return ValidationResult(
         severity: ValidationSeverity.warning,
@@ -184,21 +193,45 @@ class ValueSetChecker {
     return null;
   }
 
+  /// Whether [code] is in the value set: it is when any of its codings is
+  /// (FHIR's memberOf, hl7.org/fhir/R4B/fhirpath.html, read 2026-12-25:
+  /// "returns true if any code in the concept is a member of the given
+  /// valueset", as HL7 Java's ValueSetValidator checks a CodeableConcept
+  /// coding by coding; a concept with no codings, text only, is not).
+  /// Until 0.16.6 a coding that wasn't in the value set made the whole
+  /// concept fail even when another coding was in it. When no coding is in
+  /// it and the checker couldn't decide for one (a code system it needs
+  /// isn't available), the answer is undecided, not no.
   Future<CodeInValueSetResult> _validateCodeInValueSet(
     ConceptValue code,
     List<String> warnings,
   ) async {
+    if (code.coding.isEmpty) {
+      return CodeInValueSetResult(
+        errors: const ['No coding to check in the value set'],
+        warnings: warnings,
+      );
+    }
     final errors = <String>[];
+    var undecided = false;
     for (final coding in code.coding) {
       final matched =
           await codeInValueSet(coding.system, coding.code, warnings);
+      if (matched ?? false) {
+        return CodeInValueSetResult(errors: const [], warnings: warnings);
+      }
       if (matched == null) {
+        undecided = true;
         errors.add('Unable to validate ${coding.code} in value set');
-      } else if (!matched) {
+      } else {
         errors.add('Code ${coding.code} not in value set');
       }
     }
-    return CodeInValueSetResult(errors: errors, warnings: warnings);
+    return CodeInValueSetResult(
+      errors: errors,
+      warnings: warnings,
+      undecided: undecided,
+    );
   }
 
   /// Whether [system]#[code] is in the value set: true, false, or null when
@@ -235,6 +268,13 @@ class ValueSetChecker {
       for (final exclude in compose.getChildrenByName('exclude')) {
         final match = await _inComponent(exclude, system, code);
         if (match ?? false) return false;
+        // An exclude that can't be decided leaves a yes or a "can't tell"
+        // as it is, as HL7 Java ValueSetValidator.codeInValueSet does
+        // (master 2026-12-25: "if (nok == null && result != null && result
+        // == false) result = null"). Java also turns a no into null there;
+        // this engine doesn't: a code no include admits can't become a
+        // member through an exclude, so no is already the answer (and has
+        // returned above).
       }
       return included;
     }
@@ -274,12 +314,44 @@ class ValueSetChecker {
     bool listed(String c) => concepts.any(
           (concept) => concept.getChildByName('code')?.primitiveValue == c,
         );
+    // A listed concept matches regardless of case when the code system
+    // isn't case sensitive (HL7 Java ValueSetValidator.inComponent,
+    // master 2026-12-25: "(!cs.getCaseSensitive() &&
+    // cc.getCode().equalsIgnoreCase(code))"; CodeSystem.caseSensitive,
+    // which HL7 reads as false when missing).
+    bool listedIgnoringCase(String c) {
+      final lower = c.toLowerCase();
+      return concepts.any(
+        (concept) =>
+            concept.getChildByName('code')?.primitiveValue?.toLowerCase() ==
+            lower,
+      );
+    }
+
     final codeSystem = await resolveCodeSystem(componentSystem);
     final content = _content(codeSystem);
     if (codeSystem == null ||
         (content != 'complete' && content != 'fragment')) {
-      // The listed codes are taken at face value; anything else is unknown.
-      return listed(code) ? true : null;
+      // The listed codes are taken at face value: an include that lists its
+      // concepts and has no filter admits those and nothing else, so a code
+      // it doesn't list is not in it. R4B ValueSet.compose.include.concept
+      // (StructureDefinition-ValueSet.json, hl7.fhir.r4b.core#4.3.0):
+      // "Specifies a concept to be included or excluded."; and
+      // ValueSet.compose.include.system, comment: "If there are no codes or
+      // filters, the entire code system is included." A whole system or a
+      // filter needs the code system: unknown without it. (HL7 Java's
+      // ValueSetValidator, with no server, answers CODESYSTEM_UNSUPPORTED for
+      // both listed and unlisted codes.) A code system that is here but
+      // holds no content still says whether its codes are case sensitive,
+      // and listed codes match as they do against a complete one (below).
+      final caseSensitive = codeSystem == null ||
+          codeSystem.getChildByName('caseSensitive')?.primitiveValue == 'true';
+      if (listed(code) || (!caseSensitive && listedIgnoringCase(code))) {
+        return true;
+      }
+      final enumerated =
+          concepts.isNotEmpty && component.getChildrenByName('filter').isEmpty;
+      return enumerated ? false : null;
     }
     final index = ConceptIndex(codeSystem);
     final own = index.find(code);
@@ -288,7 +360,10 @@ class ValueSetChecker {
       if (meets != true) return meets;
     }
     if (own == null) return false;
-    return concepts.isEmpty || listed(own) || listed(code);
+    return concepts.isEmpty ||
+        listed(own) ||
+        listed(code) ||
+        (!index.caseSensitive && listedIgnoringCase(code));
   }
 
   /// Whether [system]#[code] is in the value set at [url], imported by a

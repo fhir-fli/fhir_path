@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:collection/collection.dart' show mergeSort;
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/src/context/fhir_worker_context.dart';
+import 'package:fhir_path/src/engine/document_functions.dart';
 import 'package:fhir_path/src/internal.dart';
 import 'package:fhir_path/src/model/model_binding.dart';
 import 'package:fhir_path/src/types/evaluation_clock.dart';
@@ -351,6 +352,16 @@ class FhirPathFunctions {
         return funcHtmlChecks2(execContext, focus, exp);
       case FpFunction.Comparable:
         return funcComparable(execContext, focus, exp);
+      case FpFunction.Section:
+      case FpFunction.Entry:
+      case FpFunction.EntryIn:
+      case FpFunction.Resources:
+      case FpFunction.ResourcesIn:
+      case FpFunction.SameSubject:
+      case FpFunction.HasCoding:
+      case FpFunction.IsKnown:
+      case FpFunction.HasData:
+        return funcDocument(execContext, focus, exp);
       case FpFunction.ToInteger:
       case FpFunction.ToDecimal:
       case FpFunction.ToString:
@@ -2248,50 +2259,29 @@ class FhirPathFunctions {
       );
     }
 
-    // `memberOf` asks one question: is this code IN this value set. The spec
-    // is worded as membership throughout — "returns true if the code is a
-    // member of the given valueset", "returns true if any code in the concept
-    // is a member of the given valueset" — and says nothing about the code
-    // also being valid in its own code system.
+    // `memberOf` asks one question: is this code IN this value set. The
+    // FHIR definition (hl7.org/fhir/R4B/fhirpath.html, memberOf, read
+    // 2026-12-25) is worded as membership throughout — "returns true if the
+    // code is a member of the given valueset", "returns true if any code in
+    // the concept is a member of the given valueset" — and says nothing
+    // about the code also being valid in its own code system.
     //
     // That difference decides real answers. A value set enumerating SNOMED
     // concepts is answerable from the enumeration alone, and SNOMED is
     // licensed, so no offline deployment has the code system to hand. Asking
     // the wider question there produces `false` for a code that is plainly
     // listed in the value set — a confident wrong answer, and silent.
-    final options = fpContext.terminologyServiceOptions.withCheckValueSetOnly();
-
+    //
+    // As HL7 Java's funcMemberOf: a value that isn't a code, string, uri,
+    // Coding or CodeableConcept gives empty, and so does a membership that
+    // couldn't be decided (FhirPathUtilities.membership).
     final l = focus.first;
-    if (['code', 'string', 'uri'].contains(l.fhirType)) {
-      final result = await fpContext.worker.validateCodeForCodingValue(
-        // A bare code carries no system, so the system is taken from the value
-        // set — which is why the spec qualifies this case with "so long as the
-        // valueset only contains one codesystem".
-        options.withGuessSystem(),
-        l,
-        vs,
-      );
-      return utilities.makeBoolean(
-        result.isOk,
-      );
-    } else if (l.fhirType == 'Coding') {
-      final result = await fpContext.worker.validateCodeForCodingValue(
-        options,
-        l,
-        vs,
-      );
-      return utilities.makeBoolean(
-        result.isOk,
-      );
-    } else if (l.fhirType == 'CodeableConcept') {
-      final result = await fpContext.worker.validateCodeForCodeableConceptValue(
-        options,
-        l,
-        vs,
-      );
-      return utilities.makeBoolean(result.isOk);
+    if (!['code', 'string', 'uri', 'Coding', 'CodeableConcept']
+        .contains(l.fhirType)) {
+      return [];
     }
-    return [];
+    final member = await utilities.membership(l, vs, exp);
+    return member == null ? [] : utilities.makeBoolean(member);
   }
 
   Future<List<FhirNode>> funcTrace(
@@ -3250,6 +3240,76 @@ class FhirPathFunctions {
   FhirModelBinding? get _binding {
     final worker = fpContext.worker;
     return worker is FhirWorkerContext ? worker.binding : null;
+  }
+
+  /// The document functions: org.hl7.fhir.core master FHIRPathEngine
+  /// funcSection, funcEntry, funcEntryIn, funcResources, funcResourcesIn,
+  /// funcSameSubject, funcHasCoding, funcIsKnown and funcHasData (read
+  /// 2026-12-25). Each parameter is evaluated against `$this`, as Java's
+  /// docParam does; see DocumentFunctions for what each function does.
+  Future<List<FhirNode>> funcDocument(
+    ExecutionContext execContext,
+    List<FhirNode> focus,
+    ExpressionNode exp,
+  ) async {
+    final p = <List<FhirNode>>[
+      for (final param in exp.parameters)
+        await engine.execute(execContext, _this(execContext), param, true),
+    ];
+    List<FhirNode>? at(int i) => p.length > i ? p[i] : null;
+    List<FhirNode> boolOrEmpty(bool? b) =>
+        b == null ? <FhirNode>[] : utilities.makeBoolean(b);
+    final df = DocumentFunctions(engine, fpContext, execContext, exp);
+    final f = exp.function!;
+    if (f == FpFunction.SameSubject) {
+      // other is the one parameter that may be a collection: given as more
+      // than one item, or as empty, the result is empty.
+      return boolOrEmpty(df.sameSubject(focus, at(0)));
+    }
+    if (f == FpFunction.IsKnown) return boolOrEmpty(df.isKnown(focus));
+    if (f == FpFunction.HasData) return boolOrEmpty(df.hasData(focus));
+    if (DocumentFunctions.anyCollection(p)) return <FhirNode>[];
+    String? str(int i) => DocumentFunctions.single(at(i));
+    final name = f.toCode();
+    switch (f) {
+      case FpFunction.Section:
+        return df.section(
+          focus,
+          str(0),
+          str(1),
+          df.bounds(name, at(2), at(3), DocBounds.one),
+        );
+      case FpFunction.Entry:
+        return df.entry(
+          focus,
+          str(0),
+          str(1),
+          df.bounds(name, at(2), at(3), DocBounds.any),
+        );
+      case FpFunction.EntryIn:
+        final vs = df.valueSet(name, at(0));
+        return df.entryIn(
+          focus,
+          name,
+          vs,
+          df.bounds(name, at(1), at(2), DocBounds.any),
+        );
+      case FpFunction.Resources:
+        return df.resources(
+          focus,
+          str(0),
+          str(1),
+          df.resourceType(name, at(2)),
+        );
+      case FpFunction.ResourcesIn:
+        final vs = df.valueSet(name, at(0));
+        return df.resourcesIn(focus, name, vs, df.resourceType(name, at(1)));
+      case FpFunction.HasCoding:
+        return boolOrEmpty(df.hasCoding(focus, str(0), str(1), str(2)));
+      // ignore: no_default_cases
+      default:
+        throw StateError('not a document function: $name');
+    }
   }
 
   Future<List<FhirNode>> funcComparable(

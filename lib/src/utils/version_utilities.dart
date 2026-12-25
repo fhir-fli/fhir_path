@@ -85,11 +85,26 @@ class VersionUtilities {
   static bool isR2BVer(String? ver) => ver?.startsWith('1.4') ?? false;
   static bool isR3Ver(String? ver) => ver?.startsWith('3.0') ?? false;
   static bool isR4Ver(String? ver) => ver?.startsWith('4.0') ?? false;
+  // org.hl7.fhir.utilities VersionUtilities.isR4BVer: 4.1 or 4.3.
   static bool isR4BVer(String? ver) =>
-      ver?.startsWith('4.1') ?? (ver?.startsWith('4.3') ?? false);
-  static bool isR5Ver(String? ver) => ver?.startsWith('5.0') ?? false;
+      ver != null && (ver.startsWith('4.1') || ver.startsWith('4.3'));
+  // org.hl7.fhir.utilities VersionUtilities.isR5Ver: 4.5 (R5's
+  // pre-release) or 5.0.
+  static bool isR5Ver(String? ver) =>
+      ver != null && (ver.startsWith('4.5') || ver.startsWith('5.0'));
   static bool isR6Ver(String? ver) => ver?.startsWith('6.0') ?? false;
   static bool isR5VerOrLater(String? ver) => isR5Ver(ver) || isR6Ver(ver);
+
+  /// org.hl7.fhir.utilities VersionUtilities.isR4Plus: R4 (with its
+  /// pre-release versions 3.2, 3.3 and 3.5), R4B, R5 or later.
+  static bool isR4Plus(String? ver) =>
+      isR4Ver(ver) ||
+      (ver != null &&
+          (ver.startsWith('3.2') ||
+              ver.startsWith('3.3') ||
+              ver.startsWith('3.5'))) ||
+      isR4BVer(ver) ||
+      isR5VerOrLater(ver);
 
   static bool isSupportedVersion(String version) {
     final cleanVersion = version.contains('-')

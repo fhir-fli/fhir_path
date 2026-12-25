@@ -1,3 +1,73 @@
+## 0.16.6
+
+- **The document functions of HL7 Java: `section()`, `entry()`,
+  `entryIn()`, `resources()`, `resourcesIn()`, `sameSubject()`,
+  `hasCoding()`, `isKnown()` and `hasData()`.** They are not part of
+  FHIRPath or of FHIR's additional functions: HL7 Java added them "for
+  clinical profiles of IPS documents" (org.hl7.fhir.core
+  DocumentFunctions.java), and the FHIRPath test suite tests them in its
+  documentFunctions group (mode="custom", "other engines run them only if
+  they choose to implement the functions"). This is a port of that file:
+  sections found by code in a document or Composition (nested too, with
+  min/max), section entries resolved in the document as the HL7 validator
+  resolves Bundle references (by fullUrl, relative against a RESTful
+  Composition fullUrl, versioned fullUrl, `#id` contained; never passed to
+  the host inside a document), resources of a document by code or value
+  set, subject checks, and section emptiness. `entryIn()` and
+  `resourcesIn()` ask value set membership the way `memberOf()` does,
+  through the same host or worker, and a membership that can't be decided
+  (a code system the value set needs isn't available) is an error, as the
+  group's notes say. Of the 142 tests in the group, 125 pass (4 syntax-error
+  tests already did). The 17 that fail all expect `.id` typed `id`:
+  fhir_r4 types Resource.id as `string`, where R4B says `id` (as
+  `testContainedId` already showed). HL7 known failures: 240 → 119.
+  test/document_functions_test.dart: 59 tests (on 0.16.5 the file doesn't
+  compile: the functions don't exist there).
+- **`memberOf()` follows HL7 Java's FHIRPathEngine.membership.** Answers
+  that change:
+  - a CodeableConcept is a member when any of its codings is (FHIR's
+    definition, hl7.org/fhir/R4B/fhirpath.html: "returns true if any code
+    in the concept is a member of the given valueset"); a coding outside
+    the value set made the whole concept false even when another coding
+    was in it;
+  - a CodeableConcept with no coding (text only) is not a member (was
+    true);
+  - a membership that can't be decided (a code system the value set needs
+    isn't available, or the check needed a server the options don't allow)
+    is empty (was false); the `memberOf` operator is true when any item is
+    a member, else empty when any was undecided, else false;
+  - a value that isn't a code, string, uri, Coding or CodeableConcept gives
+    empty, as before;
+  - a bare code, string or uri is checked in the value set's one code
+    system (FHIR: "so long as the valueset only contains one codesystem
+    ... an error is thrown" otherwise), read from the expansion when there
+    is one, as the check reads it; it was never a member;
+  - an include that lists its concepts admits those and no others even
+    when its code system isn't loaded: a code it doesn't list is not a
+    member (the checker said "can't tell");
+  - a listed code matches regardless of case when its code system isn't
+    case sensitive (`caseSensitive` false or missing), as HL7 Java does;
+    it had to match exactly;
+  - a terminology check that fails on the device (a value set filter
+    whose regex doesn't compile, say) answers a Coding and the
+    CodeableConcept around it alike: an error when there's no
+    terminology server, undecided when there is one the options don't
+    allow (HL7 Java BaseWorkerContext.validateCode). This engine has no
+    terminology server client: a check that reaches the server path is an
+    error, which `memberOf()` reads as no.
+  fhir_validation's required-binding slice discriminators
+  (`memberOf '<valueSet>'`) go through this check; its binding checks
+  don't.
+- `memberOf()` on a JSON Coding or CodeableConcept (fhir_node's JsonNode,
+  the model fhir_validation evaluates on) no longer throws in the R4, R5
+  and R6 bindings ("type 'JsonNode' is not a subtype of type 'FhirBase'").
+- A value set membership the local checker can't decide carries the error
+  class `codeSystemUnsupported`, as HL7 Java's ValueSetValidator answers;
+  `TerminologyServiceErrorClass` gains the rest of Java's classes.
+- `VersionUtilities.isR4BVer('4.3.0')` is true (it was false for every
+  4.3 version: only 4.1 matched); `isR5Ver` counts 4.5, R5's pre-release,
+  as Java's does; `VersionUtilities.isR4Plus` is new.
+
 ## 0.16.5
 
 - **`comparable()` follows the FHIRPath 3.0.0 text.** "Comparable means

@@ -990,7 +990,22 @@ class FhirWorkerContext implements IWorkerContext {
         message: 'No validation methods (client/server) enabled.',
       );
     } on Exception catch (e) {
-      return ValidationResult.error(message: 'Validation failed: $e');
+      // As HL7 Java BaseWorkerContext.validateCode(Coding): a client-side
+      // failure with no terminology server is an error of unknown class;
+      // with one the options don't allow, the check is blocked; otherwise
+      // the server answers.
+      if (!options.useClient || noTerminologyServer) {
+        return ValidationResult.error(message: 'Validation failed: $e');
+      }
+      if (!options.useServer) {
+        // Java: IssueSeverity.ERROR for a client error (BWC line ~1876).
+        return ValidationResult(
+          severity: ValidationSeverity.error,
+          message: 'Unable to validate code without using server: $e',
+          errorClass: TerminologyServiceErrorClass.blockedByOptions,
+        );
+      }
+      return validateCodeOnServer(options, coding, valueSet);
     }
   }
 
@@ -1006,7 +1021,8 @@ class FhirWorkerContext implements IWorkerContext {
     FhirNode node,
     FhirNode? valueSet,
   ) async {
-    final coding = binding.asCoding(node);
+    final coding =
+        node is JsonNode ? _jsonCoding(node) : binding.asCoding(node);
     if (coding == null) {
       return ValidationResult.error(
         message: 'Unable to interpret a ${node.fhirType} as a Coding',
@@ -1021,13 +1037,43 @@ class FhirWorkerContext implements IWorkerContext {
     FhirNode node,
     FhirNode valueSet,
   ) async {
-    final concept = binding.asCodeableConcept(node);
+    final concept =
+        node is JsonNode ? _jsonConcept(node) : binding.asCodeableConcept(node);
     if (concept == null) {
       return ValidationResult.error(
         message: 'Unable to interpret a ${node.fhirType} as a CodeableConcept',
       );
     }
     return validateCodeWithCodeableConcept(options, concept, valueSet);
+  }
+
+  // A JSON content tree is read as JSON, whatever the binding's own model
+  // is: the bindings convert only their own classes, and memberOf() on a
+  // JSON Coding or CodeableConcept threw "type 'JsonNode' is not a subtype
+  // of type 'FhirBase'" in the R4 binding before 0.16.6. As HL7 Java's
+  // TypeConvertor.castToCoding / castToCodeableConcept: a primitive is a
+  // coding with that code, a Coding is one coding, a CodeableConcept its
+  // codings; anything else can't be read as one (null).
+  static CodingValue? _jsonCoding(JsonNode node) {
+    if (node.isPrimitive) {
+      final code = node.primitiveValue;
+      return code == null ? null : CodingValue(code: code);
+    }
+    return node.fhirType == 'Coding' ? CodingValue.fromNode(node) : null;
+  }
+
+  static ConceptValue? _jsonConcept(JsonNode node) {
+    if (node.isPrimitive) {
+      final code = node.primitiveValue;
+      return code == null
+          ? null
+          : ConceptValue(coding: [CodingValue(code: code)]);
+    }
+    return switch (node.fhirType) {
+      'CodeableConcept' => ConceptValue.fromNode(node),
+      'Coding' => ConceptValue(coding: [CodingValue.fromNode(node)]),
+      _ => null,
+    };
   }
 
   Future<ValidationResult> validateCodeWithCodeableConcept(
@@ -1056,8 +1102,15 @@ class FhirWorkerContext implements IWorkerContext {
           message: 'No Terminology Service available',
           errorClass: TerminologyServiceErrorClass.noservice,
         );
-      } on Exception catch (_) {
-        // Any other client-side failure falls through to the server path.
+      } on Exception catch (e) {
+        // As HL7 Java BaseWorkerContext.validateCode(CodeableConcept)
+        // (org.hl7.fhir.core master, read 2026-12-25): a client-side failure
+        // with no terminology server is an error of unknown class, as for a
+        // Coding; with one that the options don't allow, the check is
+        // blocked (below); otherwise the server answers.
+        if (noTerminologyServer) {
+          return ValidationResult.error(message: 'Validation failed: $e');
+        }
       }
     }
 
