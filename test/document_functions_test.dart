@@ -659,9 +659,204 @@ void main() {
               x.primitiveValue,
           ];
       const vs = "'http://example.org/vs-bad'";
-      final coding = await e4('Observation.code.coding.memberOf($vs)');
-      expect(await e4('Observation.code.memberOf($vs)'), coding);
-      expect(await e4('Observation.code memberOf $vs'), coding);
+      // No terminology server: an error of unknown class, which is no.
+      expect(await e4('Observation.code.coding.memberOf($vs)'), ['false']);
+      expect(await e4('Observation.code.memberOf($vs)'), ['false']);
+      expect(await e4('Observation.code memberOf $vs'), ['false']);
+
+      // A server the options don't allow: blocked, which is undecided
+      // (HL7 Java BaseWorkerContext.validateCode, BLOCKED_BY_OPTIONS).
+      final worker = WorkerContext(
+        resourceCache: CanonicalResourceCache()
+          ..see(codeSystem)
+          ..see(badFilter),
+      )..noTerminologyServer = false;
+      final engine5 = await FHIRPathEngine.create(worker);
+      engine5.fpContext.terminologyServiceOptions.useServer = false;
+      Future<List<String?>> e5(String e) async => [
+            for (final x in await engine5.evaluate(node, engine5.parse(e)))
+              x.primitiveValue,
+          ];
+      expect(await e5('Observation.code.coding.memberOf($vs)'), <String>[]);
+      expect(await e5('Observation.code.memberOf($vs)'), <String>[]);
+    });
+
+    // Bare codes read the value set's systems where the check reads them:
+    // the expansion when there is one (ValueSetChecker.codeInValueSet;
+    // HL7 Java scanForCodeInValueSet uses the expansion when it answers).
+    // An import that isn't here leaves the count unknown: empty.
+    test('memberOf on a bare code: expansion first, missing import', () async {
+      final both = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-both',
+        'status': 'active',
+        'compose': {
+          'include': [
+            {
+              'valueSet': ['http://example.org/missing'],
+            },
+          ],
+        },
+        'expansion': {
+          'timestamp': '2026-12-25',
+          'contains': [
+            {'system': 'http://example.org/cs', 'code': 'a'},
+          ],
+        },
+      });
+      final missing = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-missing',
+        'status': 'active',
+        'compose': {
+          'include': [
+            {
+              'valueSet': ['http://example.org/missing'],
+            },
+          ],
+        },
+      });
+      final self = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-self',
+        'status': 'active',
+        'compose': {
+          'include': [
+            {
+              'valueSet': ['http://example.org/vs-self'],
+            },
+          ],
+        },
+      });
+      final uris = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-uri',
+        'status': 'active',
+        'compose': {
+          'include': [
+            {
+              'system': 'urn:ietf:rfc:3986',
+              'concept': [
+                {'code': 'http://example.org/a'},
+              ],
+            },
+          ],
+        },
+      });
+      final e6 = await FHIRPathEngine.create(
+        WorkerContext(
+          resourceCache: CanonicalResourceCache()
+            ..see(codeSystem)
+            ..see(both)
+            ..see(missing)
+            ..see(self)
+            ..see(uris),
+        ),
+      );
+      Future<List<String?>> ev(String e) async => [
+            for (final x in await e6.evaluate(null, e6.parse(e)))
+              x.primitiveValue,
+          ];
+      expect(
+        await ev("'a'.memberOf('http://example.org/vs-both')"),
+        ['true'],
+      );
+      expect(
+        await ev("'a'.memberOf('http://example.org/vs-missing')"),
+        <String>[],
+      );
+      expect(
+        await ev("'a'.memberOf('http://example.org/vs-self')"),
+        <String>[],
+      );
+      expect(
+        await ev(
+          "'http://example.org/a'.memberOf('http://example.org/vs-uri')",
+        ),
+        ['true'],
+      );
+      expect(
+        await ev(
+          "'http://example.org/b'.memberOf('http://example.org/vs-uri')",
+        ),
+        ['false'],
+      );
+    });
+
+    // A code system that is here without its content still says whether
+    // its codes are case sensitive; an exclude that can't be decided leaves
+    // membership undecided.
+    test('listed include: case, and an undecidable exclude', () async {
+      final noContent = JsonNode.resource(const {
+        'resourceType': 'CodeSystem',
+        'url': 'http://example.org/cs-nc',
+        'content': 'not-present',
+        'caseSensitive': false,
+      });
+      final upper = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-upper',
+        'status': 'active',
+        'compose': {
+          'include': [
+            {
+              'system': 'http://example.org/cs-nc',
+              'concept': [
+                {'code': 'ABC'},
+              ],
+            },
+          ],
+        },
+      });
+      final withExclude = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-excl',
+        'status': 'active',
+        'compose': {
+          'include': [
+            {
+              'system': _sct,
+              'concept': [
+                {'code': '195967001'},
+              ],
+            },
+          ],
+          'exclude': [
+            {
+              'system': _sct,
+              'filter': [
+                {'property': 'concept', 'op': 'is-a', 'value': '404684003'},
+              ],
+            },
+          ],
+        },
+      });
+      final e7 = await FHIRPathEngine.create(
+        WorkerContext(
+          resourceCache: CanonicalResourceCache()
+            ..see(noContent)
+            ..see(upper)
+            ..see(withExclude),
+        ),
+      );
+      Future<List<String?>> ev(String e) async => [
+            for (final x in await e7.evaluate(null, e7.parse(e)))
+              x.primitiveValue,
+          ];
+      expect(
+        await ev(
+          "'abc'.memberOf('http://example.org/vs-upper')",
+        ),
+        ['true'],
+      );
+      expect(
+        await ev("'abd'.memberOf('http://example.org/vs-upper')"),
+        ['false'],
+      );
+      expect(
+        await ev("'195967001'.memberOf('http://example.org/vs-excl')"),
+        <String>[],
+      );
     });
 
     // An include that lists its concepts admits those and nothing else,

@@ -268,6 +268,9 @@ class ValueSetChecker {
       for (final exclude in compose.getChildrenByName('exclude')) {
         final match = await _inComponent(exclude, system, code);
         if (match ?? false) return false;
+        // An exclude that can't be decided leaves membership undecided: the
+        // code may be one it removes.
+        if (match == null) included = null;
       }
       return included;
     }
@@ -313,12 +316,31 @@ class ValueSetChecker {
         (content != 'complete' && content != 'fragment')) {
       // The listed codes are taken at face value: an include that lists its
       // concepts and has no filter admits those and nothing else, so a code
-      // it doesn't list is not in it (memberOf answers membership from the
-      // enumeration alone, FhirPathFunctions.funcMemberOf). A whole system or
-      // a filter needs the code system: unknown without it. (HL7 Java's
+      // it doesn't list is not in it. R4B ValueSet.compose.include.concept
+      // (StructureDefinition-ValueSet.json, hl7.fhir.r4b.core#4.3.0):
+      // "Specifies a concept to be included or excluded."; and
+      // ValueSet.compose.include.system, comment: "If there are no codes or
+      // filters, the entire code system is included." A whole system or a
+      // filter needs the code system: unknown without it. (HL7 Java's
       // ValueSetValidator, with no server, answers CODESYSTEM_UNSUPPORTED for
-      // both listed and unlisted codes.)
-      if (listed(code)) return true;
+      // both listed and unlisted codes.) A code system that is here but
+      // holds no content still says whether its codes are case sensitive
+      // (CodeSystem.caseSensitive; HL7 reads a missing value as false).
+      final caseSensitive = codeSystem == null ||
+          codeSystem.getChildByName('caseSensitive')?.primitiveValue == 'true';
+      final lower = code.toLowerCase();
+      if (listed(code) ||
+          (!caseSensitive &&
+              concepts.any(
+                (concept) =>
+                    concept
+                        .getChildByName('code')
+                        ?.primitiveValue
+                        ?.toLowerCase() ==
+                    lower,
+              ))) {
+        return true;
+      }
       final enumerated =
           concepts.isNotEmpty && component.getChildrenByName('filter').isEmpty;
       return enumerated ? false : null;

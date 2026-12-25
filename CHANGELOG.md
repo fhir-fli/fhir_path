@@ -21,7 +21,7 @@
   tests already did). The 17 that fail all expect `.id` typed `id`:
   fhir_r4 types Resource.id as `string`, where R4B says `id` (as
   `testContainedId` already showed). HL7 known failures: 240 → 119.
-  test/document_functions_test.dart: 57 tests (on 0.16.5 the file doesn't
+  test/document_functions_test.dart: 59 tests (on 0.16.5 the file doesn't
   compile: the functions don't exist there).
 - **`memberOf()` follows HL7 Java's FHIRPathEngine.membership.** Answers
   that change:
@@ -40,14 +40,19 @@
     empty, as before;
   - a bare code, string or uri is checked in the value set's one code
     system (FHIR: "so long as the valueset only contains one codesystem
-    ... an error is thrown" otherwise); it was never a member;
+    ... an error is thrown" otherwise), read from the expansion when there
+    is one, as the check reads it; it was never a member;
   - an include that lists its concepts admits those and no others even
     when its code system isn't loaded: a code it doesn't list is not a
-    member (the checker said "can't tell");
+    member (the checker said "can't tell"); a code system that is loaded
+    without content still decides case (`caseSensitive`);
+  - an exclude that can't be decided leaves membership undecided (it
+    counted as not excluding);
   - a terminology check that fails on the device (a value set filter
     whose regex doesn't compile, say) answers a Coding and the
     CodeableConcept around it alike: an error when there's no
-    terminology server, the server's answer when there is one (HL7 Java
+    terminology server, undecided when there is one the options don't
+    allow, the server's answer otherwise (HL7 Java
     BaseWorkerContext.validateCode).
   fhir_validation's required-binding slice discriminators
   (`memberOf '<valueSet>'`) go through this check; its binding checks

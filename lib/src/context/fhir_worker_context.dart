@@ -991,12 +991,20 @@ class FhirWorkerContext implements IWorkerContext {
       );
     } on Exception catch (e) {
       // As HL7 Java BaseWorkerContext.validateCode(Coding): a client-side
-      // failure goes to the terminology server when there is one; without
-      // one it is an error of unknown class.
-      if (options.useClient && options.useServer && !noTerminologyServer) {
-        return validateCodeOnServer(options, coding, valueSet);
+      // failure with no terminology server is an error of unknown class;
+      // with one the options don't allow, the check is blocked; otherwise
+      // the server answers.
+      if (!options.useClient || noTerminologyServer) {
+        return ValidationResult.error(message: 'Validation failed: $e');
       }
-      return ValidationResult.error(message: 'Validation failed: $e');
+      if (!options.useServer) {
+        return ValidationResult(
+          severity: ValidationSeverity.warning,
+          message: 'Unable to validate code without using server: $e',
+          errorClass: TerminologyServiceErrorClass.blockedByOptions,
+        );
+      }
+      return validateCodeOnServer(options, coding, valueSet);
     }
   }
 
@@ -1096,9 +1104,10 @@ class FhirWorkerContext implements IWorkerContext {
       } on Exception catch (e) {
         // As HL7 Java BaseWorkerContext.validateCode(CodeableConcept)
         // (org.hl7.fhir.core master, read 2026-12-25): a client-side failure
-        // goes to the terminology server when there is one; without one it
-        // is an error of unknown class (not undecided), as for a Coding.
-        if (!options.useServer || noTerminologyServer) {
+        // with no terminology server is an error of unknown class, as for a
+        // Coding; with one that the options don't allow, the check is
+        // blocked (below); otherwise the server answers.
+        if (noTerminologyServer) {
           return ValidationResult.error(message: 'Validation failed: $e');
         }
       }

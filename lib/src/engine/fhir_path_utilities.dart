@@ -372,10 +372,12 @@ class FhirPathUtilities {
     return false;
   }
 
-  /// The code systems a value set's codes come from: its compose's include
-  /// systems, and those of the value sets its includes import; without a
-  /// compose, the systems of its expansion. Null when an imported value set
-  /// isn't available (or imports itself), so the count is unknown.
+  /// The code systems a value set's codes come from, read where the
+  /// membership check reads (ValueSetChecker.codeInValueSet): an expansion
+  /// when there is one, its systems; else the compose's include systems,
+  /// and those of the value sets its includes import. Null when an
+  /// imported value set isn't available (or imports itself), so the count
+  /// is unknown.
   Future<Set<String>?> valueSetSystems(
     FhirNode vs, [
     Set<String> visiting = const {},
@@ -384,7 +386,8 @@ class FhirPathUtilities {
     final seen = {...visiting, if (url != null) url};
     final compose = vs.getChildByName('compose');
     final systems = <String>{};
-    if (compose != null) {
+    final expansion = vs.getChildByName('expansion');
+    if (compose != null && expansion == null) {
       for (final include in compose.getChildrenByName('include')) {
         final system = include.getChildByName('system')?.primitiveValue;
         if (system != null) systems.add(system);
@@ -408,7 +411,6 @@ class FhirPathUtilities {
       }
     }
 
-    final expansion = vs.getChildByName('expansion');
     if (expansion != null) walk(expansion.getChildrenByName('contains'));
     return systems;
   }
