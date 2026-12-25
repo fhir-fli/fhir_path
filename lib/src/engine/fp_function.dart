@@ -112,6 +112,15 @@ enum FpFunction {
   HtmlChecks1,
   HtmlChecks2,
   Comparable,
+  Section,
+  Entry,
+  EntryIn,
+  Resources,
+  ResourcesIn,
+  SameSubject,
+  HasCoding,
+  IsKnown,
+  HasData,
   HasTemplateIdOf;
 
   static FpFunction? fromCode(String name) {
@@ -242,6 +251,24 @@ enum FpFunction {
         return FpFunction.HtmlChecks2;
       case 'comparable':
         return FpFunction.Comparable;
+      case 'section':
+        return FpFunction.Section;
+      case 'entry':
+        return FpFunction.Entry;
+      case 'entryIn':
+        return FpFunction.EntryIn;
+      case 'resources':
+        return FpFunction.Resources;
+      case 'resourcesIn':
+        return FpFunction.ResourcesIn;
+      case 'sameSubject':
+        return FpFunction.SameSubject;
+      case 'hasCoding':
+        return FpFunction.HasCoding;
+      case 'isKnown':
+        return FpFunction.IsKnown;
+      case 'hasData':
+        return FpFunction.HasData;
       case 'encode':
         return FpFunction.Encode;
       case 'decode':
@@ -567,6 +594,24 @@ enum FpFunction {
         return 'htmlChecks2';
       case FpFunction.Comparable:
         return 'comparable';
+      case FpFunction.Section:
+        return 'section';
+      case FpFunction.Entry:
+        return 'entry';
+      case FpFunction.EntryIn:
+        return 'entryIn';
+      case FpFunction.Resources:
+        return 'resources';
+      case FpFunction.ResourcesIn:
+        return 'resourcesIn';
+      case FpFunction.SameSubject:
+        return 'sameSubject';
+      case FpFunction.HasCoding:
+        return 'hasCoding';
+      case FpFunction.IsKnown:
+        return 'isKnown';
+      case FpFunction.HasData:
+        return 'hasData';
       case FpFunction.HasTemplateIdOf:
         return 'hasTemplateIdOf';
     }

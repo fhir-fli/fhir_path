@@ -1,3 +1,42 @@
+## 0.16.6
+
+- **The document functions of HL7 Java: `section()`, `entry()`,
+  `entryIn()`, `resources()`, `resourcesIn()`, `sameSubject()`,
+  `hasCoding()`, `isKnown()` and `hasData()`.** They are not part of
+  FHIRPath or of FHIR's additional functions: HL7 Java added them "for
+  clinical profiles of IPS documents" (org.hl7.fhir.core
+  DocumentFunctions.java), and the FHIRPath test suite tests them in its
+  documentFunctions group (mode="custom", "other engines run them only if
+  they choose to implement the functions"). This is a port of that file:
+  sections found by code in a document or Composition (nested too, with
+  min/max), section entries resolved in the document as the HL7 validator
+  resolves Bundle references (by fullUrl, relative against a RESTful
+  Composition fullUrl, versioned fullUrl, `#id` contained; never passed to
+  the host inside a document), resources of a document by code or value
+  set, subject checks, and section emptiness. `entryIn()` and
+  `resourcesIn()` ask value set membership the way `memberOf()` does,
+  through the same host or worker, and a membership that can't be decided
+  (a code system the value set needs isn't available) is an error, as the
+  group's notes say. Of the 142 tests in the group, 125 pass (4 syntax-error
+  tests already did). The 17 that fail all expect `.id` typed `id`:
+  fhir_r4 types Resource.id as `string`, where R4B says `id` (as
+  `testContainedId` already showed). HL7 known failures: 240 → 119.
+  test/document_functions_test.dart: 51 tests; every one fails on 0.16.5.
+- **`memberOf()` on a CodeableConcept is true when any of its codings is
+  in the value set** (FHIRPath 3.0.0: "returns true if any code in the
+  concept is a member of the given valueset"). A coding that wasn't in the
+  value set made the whole concept false even when another coding was in
+  it. The same check serves the validator's code bindings.
+- `memberOf()` on a JSON Coding or CodeableConcept (fhir_node's JsonNode,
+  the model fhir_validation evaluates on) no longer throws in the R4, R5
+  and R6 bindings ("type 'JsonNode' is not a subtype of type 'FhirBase'").
+- A value set membership the local checker can't decide carries the error
+  class `codeSystemUnsupported`, as HL7 Java's ValueSetValidator answers;
+  `TerminologyServiceErrorClass` gains the rest of Java's classes.
+- `VersionUtilities.isR4BVer('4.3.0')` is true (it was false for every
+  4.3 version: only 4.1 matched); `isR5Ver` counts 4.5, R5's pre-release,
+  as Java's does; `VersionUtilities.isR4Plus` is new.
+
 ## 0.16.5
 
 - **`comparable()` follows the FHIRPath 3.0.0 text.** "Comparable means

@@ -263,6 +263,19 @@ CanonicalResourceCache _definitions() {
       ),
     );
   }
+  // HL7's runner has the whole R4B core package; the tests reach it only
+  // through the value sets documentFunctions' entryIn() and resourcesIn()
+  // look up. These are copies of the R4B 4.3.0 package's files (package
+  // hl7.fhir.r4b.core#4.3.0).
+  for (final f in Directory('test/fixtures/terminology_r4b')
+      .listSync()
+      .whereType<File>()) {
+    cache.see(
+      Resource.fromJson(
+        jsonDecode(f.readAsStringSync()) as Map<String, dynamic>,
+      ),
+    );
+  }
   return cache;
 }
 

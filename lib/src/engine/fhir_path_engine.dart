@@ -2,6 +2,7 @@
 
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/src/context/fhir_worker_context.dart';
+import 'package:fhir_path/src/engine/document_functions.dart';
 import 'package:fhir_path/src/internal.dart';
 import 'package:fhir_path/src/types/evaluation_clock.dart';
 import 'package:fhir_path/src/utils/path_string_extensions.dart';
@@ -1125,6 +1126,57 @@ class FHIRPathEngine {
         return single(TypeDetails.FP_Integer);
       case FpFunction.HasTemplateIdOf:
         await params([single(TypeDetails.FP_String)]);
+        return boolean();
+      // org.hl7.fhir.core master FHIRPathEngine.evaluateFunctionType, the
+      // document functions (see DocumentFunctions).
+      case FpFunction.Section:
+      case FpFunction.Entry:
+      case FpFunction.EntryIn:
+        await params([
+          if (f != FpFunction.EntryIn) single(TypeDetails.FP_String),
+          single(TypeDetails.FP_String),
+          single(TypeDetails.FP_Integer),
+          TypeDetails(
+            CollectionStatus.singleton,
+            [TypeDetails.FP_Integer, TypeDetails.FP_String],
+          ),
+        ]);
+        return TypeDetails(CollectionStatus.ordered, [
+          if (f == FpFunction.Section)
+            '${TypeDetails.FHIR_NS}Composition#Composition.section'
+          else
+            'Resource',
+        ]);
+      case FpFunction.Resources:
+      case FpFunction.ResourcesIn:
+        final typeIndex = f == FpFunction.Resources ? 2 : 1;
+        await params([
+          for (var i = 0; i <= typeIndex; i++) single(TypeDetails.FP_String),
+        ]);
+        return TypeDetails(
+          CollectionStatus.ordered,
+          [await _documentResourceType(exp, typeIndex)],
+        );
+      case FpFunction.SameSubject:
+      case FpFunction.IsKnown:
+      case FpFunction.HasData:
+        return boolean();
+      case FpFunction.HasCoding:
+        await params([
+          single(TypeDetails.FP_String),
+          single(TypeDetails.FP_String),
+          single(TypeDetails.FP_String),
+        ]);
+        if (!focus.hasNoTypes() &&
+            !await focus.hasTypeFromWorker(fpContext.worker, ['Coding']) &&
+            !await focus
+                .hasTypeFromWorker(fpContext.worker, ['CodeableConcept'])) {
+          throw fpContext.makeException(
+            exp,
+            'FHIRPATH_DOC_CODING_ONLY',
+            [name, focus.describe()],
+          );
+        }
         return boolean();
       case FpFunction.Custom:
         // A host that does not know the function answers null: the same
@@ -2340,6 +2392,23 @@ class FHIRPathEngine {
         return checkParamCountBoundary(lexer, location, exp, 0, 1);
       case FpFunction.Precision:
         return checkParamCount(lexer, location, exp, 0);
+      // org.hl7.fhir.core master FHIRPathEngine.checkParamCount, the
+      // document functions (see DocumentFunctions).
+      case FpFunction.Section:
+      case FpFunction.Entry:
+        return checkParamCount(lexer, location, exp, 2, 4);
+      case FpFunction.EntryIn:
+        return checkParamCount(lexer, location, exp, 1, 3);
+      case FpFunction.Resources:
+      case FpFunction.HasCoding:
+        return checkParamCountBoundary(lexer, location, exp, 2, 3);
+      case FpFunction.ResourcesIn:
+        return checkParamCountBoundary(lexer, location, exp, 1, 2);
+      case FpFunction.SameSubject:
+        return checkParamCountBoundary(lexer, location, exp, 0, 1);
+      case FpFunction.IsKnown:
+      case FpFunction.HasData:
+        return checkParamCount(lexer, location, exp, 0);
       case FpFunction.Custom:
         // Java: an unknown function (allowUnknownFunctions) has no details,
         // and its parameters go unchecked
@@ -2355,6 +2424,24 @@ class FHIRPathEngine {
       case FpFunction.HasTemplateIdOf:
         throw UnimplementedError();
     }
+  }
+
+  /// The type resources() or resourcesIn() returns: the type parameter,
+  /// when it is a literal resource type name (org.hl7.fhir.core master
+  /// FHIRPathEngine.documentResourceType); otherwise Resource.
+  Future<String> _documentResourceType(ExpressionNode exp, int index) async {
+    if (exp.parameters.length > index) {
+      final p = exp.parameters[index];
+      final value = p.constant?.primitiveValue;
+      if (p.kind == ExpressionNodeKind.constant &&
+          p.inner == null &&
+          DocumentFunctions.isTypeName(value) &&
+          await fpContext.worker.isKnownType(value!) &&
+          await fpContext.worker.isSubtypeOf(value, 'Resource')) {
+        return value;
+      }
+    }
+    return 'Resource';
   }
 
   bool checkParamCount(

@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:collection/collection.dart' show mergeSort;
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/src/context/fhir_worker_context.dart';
+import 'package:fhir_path/src/engine/document_functions.dart';
 import 'package:fhir_path/src/internal.dart';
 import 'package:fhir_path/src/model/model_binding.dart';
 import 'package:fhir_path/src/types/evaluation_clock.dart';
@@ -351,6 +352,16 @@ class FhirPathFunctions {
         return funcHtmlChecks2(execContext, focus, exp);
       case FpFunction.Comparable:
         return funcComparable(execContext, focus, exp);
+      case FpFunction.Section:
+      case FpFunction.Entry:
+      case FpFunction.EntryIn:
+      case FpFunction.Resources:
+      case FpFunction.ResourcesIn:
+      case FpFunction.SameSubject:
+      case FpFunction.HasCoding:
+      case FpFunction.IsKnown:
+      case FpFunction.HasData:
+        return funcDocument(execContext, focus, exp);
       case FpFunction.ToInteger:
       case FpFunction.ToDecimal:
       case FpFunction.ToString:
@@ -3250,6 +3261,76 @@ class FhirPathFunctions {
   FhirModelBinding? get _binding {
     final worker = fpContext.worker;
     return worker is FhirWorkerContext ? worker.binding : null;
+  }
+
+  /// The document functions: org.hl7.fhir.core master FHIRPathEngine
+  /// funcSection, funcEntry, funcEntryIn, funcResources, funcResourcesIn,
+  /// funcSameSubject, funcHasCoding, funcIsKnown and funcHasData (read
+  /// 2026-12-25). Each parameter is evaluated against `$this`, as Java's
+  /// docParam does; see DocumentFunctions for what each function does.
+  Future<List<FhirNode>> funcDocument(
+    ExecutionContext execContext,
+    List<FhirNode> focus,
+    ExpressionNode exp,
+  ) async {
+    final p = <List<FhirNode>>[
+      for (final param in exp.parameters)
+        await engine.execute(execContext, _this(execContext), param, true),
+    ];
+    List<FhirNode>? at(int i) => p.length > i ? p[i] : null;
+    List<FhirNode> boolOrEmpty(bool? b) =>
+        b == null ? <FhirNode>[] : utilities.makeBoolean(b);
+    final df = DocumentFunctions(engine, fpContext, execContext, exp);
+    final f = exp.function!;
+    if (f == FpFunction.SameSubject) {
+      // other is the one parameter that may be a collection: given as more
+      // than one item, or as empty, the result is empty.
+      return boolOrEmpty(df.sameSubject(focus, at(0)));
+    }
+    if (f == FpFunction.IsKnown) return boolOrEmpty(df.isKnown(focus));
+    if (f == FpFunction.HasData) return boolOrEmpty(df.hasData(focus));
+    if (DocumentFunctions.anyCollection(p)) return <FhirNode>[];
+    String? str(int i) => DocumentFunctions.single(at(i));
+    final name = f.toCode();
+    switch (f) {
+      case FpFunction.Section:
+        return df.section(
+          focus,
+          str(0),
+          str(1),
+          df.bounds(name, at(2), at(3), DocBounds.one),
+        );
+      case FpFunction.Entry:
+        return df.entry(
+          focus,
+          str(0),
+          str(1),
+          df.bounds(name, at(2), at(3), DocBounds.any),
+        );
+      case FpFunction.EntryIn:
+        final vs = df.valueSet(name, at(0));
+        return df.entryIn(
+          focus,
+          name,
+          vs,
+          df.bounds(name, at(1), at(2), DocBounds.any),
+        );
+      case FpFunction.Resources:
+        return df.resources(
+          focus,
+          str(0),
+          str(1),
+          df.resourceType(name, at(2)),
+        );
+      case FpFunction.ResourcesIn:
+        final vs = df.valueSet(name, at(0));
+        return df.resourcesIn(focus, name, vs, df.resourceType(name, at(1)));
+      case FpFunction.HasCoding:
+        return boolOrEmpty(df.hasCoding(focus, str(0), str(1), str(2)));
+      // ignore: no_default_cases
+      default:
+        throw StateError('not a document function: $name');
+    }
   }
 
   Future<List<FhirNode>> funcComparable(

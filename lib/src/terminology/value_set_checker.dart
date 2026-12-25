@@ -84,14 +84,23 @@ class ValueSetChecker {
       }
     }
 
+    var undecided = false;
     if (valueSet != null) {
       final result = await _validateCodeInValueSet(code, warnings);
       if (result.errors.isNotEmpty) errors.insertAll(0, result.errors);
       if (result.warnings.isNotEmpty) warnings.insertAll(0, result.warnings);
+      undecided = result.undecided;
     }
 
     if (errors.isNotEmpty) {
-      return ValidationResult.error(message: errors.join(', '));
+      // HL7 Java's ValueSetValidator answers a code it can't check for want
+      // of the code system with CODESYSTEM_UNSUPPORTED.
+      return ValidationResult.error(
+        message: errors.join(', '),
+        errorClass: undecided
+            ? TerminologyServiceErrorClass.codeSystemUnsupported
+            : null,
+      );
     } else if (warnings.isNotEmpty) {
       return ValidationResult(
         severity: ValidationSeverity.warning,
@@ -184,21 +193,39 @@ class ValueSetChecker {
     return null;
   }
 
+  /// Whether [code] is in the value set: it is when any of its codings is
+  /// (FHIRPath 3.0.0 memberOf, hl7.org/fhirpath/STU3, saved text, read
+  /// 2026-12-25: "returns true if any code in the concept is a member of
+  /// the given valueset", as HL7 Java's ValueSetValidator checks a
+  /// CodeableConcept coding by coding). Until 0.16.6 a coding that wasn't
+  /// in the value set made the whole concept fail even when another coding
+  /// was in it. When no coding is in it and the checker couldn't decide for
+  /// one (a code system it needs isn't available), the answer is undecided,
+  /// not no.
   Future<CodeInValueSetResult> _validateCodeInValueSet(
     ConceptValue code,
     List<String> warnings,
   ) async {
     final errors = <String>[];
+    var undecided = false;
     for (final coding in code.coding) {
       final matched =
           await codeInValueSet(coding.system, coding.code, warnings);
+      if (matched ?? false) {
+        return CodeInValueSetResult(errors: const [], warnings: warnings);
+      }
       if (matched == null) {
+        undecided = true;
         errors.add('Unable to validate ${coding.code} in value set');
-      } else if (!matched) {
+      } else {
         errors.add('Code ${coding.code} not in value set');
       }
     }
-    return CodeInValueSetResult(errors: errors, warnings: warnings);
+    return CodeInValueSetResult(
+      errors: errors,
+      warnings: warnings,
+      undecided: undecided,
+    );
   }
 
   /// Whether [system]#[code] is in the value set: true, false, or null when

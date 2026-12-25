@@ -19,7 +19,28 @@ enum TerminologyServiceErrorClass {
   codeSystemUnsupported,
 
   /// The operation is blocked by the validation options.
-  blockedByOptions;
+  blockedByOptions,
+
+  // The rest of HL7 Java's TerminologyServiceErrorClass (org.hl7.fhir.r5
+  // terminologies/utilities, read 2026-12-25).
+
+  /// The code system version is unsupported.
+  codeSystemUnsupportedVersion,
+
+  /// The terminology service failed internally.
+  internalError,
+
+  /// A business rule refused the operation.
+  businessRule,
+
+  /// The operation would cost too much.
+  tooCostly,
+
+  /// The operation is still processing.
+  processing,
+
+  /// The value set is not known.
+  valueSetUnknown;
 
   /// Whether the error is the infrastructure's, not the code's.
   bool isInfrastructure() =>
