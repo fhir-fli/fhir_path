@@ -3346,6 +3346,23 @@ class FhirPathFunctions {
     if (focus.isEmpty) return [];
     final type = utilities.systemTypeOf(focus.first);
     if (type == null || !_convertsFrom[to]!.contains(type)) {
+      // The unit of toQuantity() and the format of toDate() and
+      // toDateTime() are still read, so a wrong argument is an error
+      // whatever the input (as for an input that converts).
+      if (exp.parameters.isNotEmpty &&
+          const {
+            FpFunction.ToQuantity,
+            FpFunction.ToDate,
+            FpFunction.ToDateTime,
+          }.contains(to)) {
+        await _singleArg(
+          execContext,
+          _this(execContext),
+          exp,
+          0,
+          _ArgType.string,
+        );
+      }
       return [];
     }
     switch (to) {
@@ -3387,12 +3404,14 @@ class FhirPathFunctions {
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode exp,
-  ) async =>
-      [
-        fpContext.factory.boolean(
-          (await _convert(to, execContext, focus, exp)).isNotEmpty,
-        ),
-      ];
+  ) async {
+    final result = await _convert(to, execContext, focus, exp);
+    // A primitive with no value is not a converted value.
+    final converts = result.isNotEmpty &&
+        (!result.first.isPrimitive ||
+            (result.first.primitiveValue ?? '').isNotEmpty);
+    return [fpContext.factory.boolean(converts)];
+  }
 
   /// toInteger(): "the item is an Integer or Long"; "the item is a String
   /// and is convertible to an integer" (the regex format (\+|-)?\d+); "the
@@ -3853,8 +3872,9 @@ class FhirPathFunctions {
       // Firely does not (run 2026-12-24).
       var value = item.primitiveValue;
       if (value != null && value.startsWith('T')) value = value.substring(1);
-      final time = value == null ? null : fpContext.factory.tryTime(value);
-      return time == null ? [] : [time];
+      if (value == null || value.isEmpty) return [];
+      final time = fpContext.factory.tryTime(value);
+      return time == null || (time.primitiveValue ?? '').isEmpty ? [] : [time];
     }
     return [];
   }

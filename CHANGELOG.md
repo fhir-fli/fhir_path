@@ -25,13 +25,21 @@
   - a Coding's `toString()` is empty (it was the Dart class name);
   - `toTime()` on a number, date or Boolean is empty (it threw);
   - `'true'.toDecimal()` is empty and `true.toDecimal()` is 1.0 (it was
-    1), as toInteger() in 0.16.2.
+    1), as toInteger() in 0.16.2;
+  - a FHIR Quantity with no UCUM code (system http://unitsofmeasure.org
+    and a code) is not a System Quantity, so it does not convert:
+    `toString()` and `toQuantity()` are empty, `convertsTo...()` false
+    (FHIR fhirpath.html, "Use of FHIR Quantity", R4B and R5); fhirpath.js
+    and fhirpathpy agree;
+  - an empty string, or a lone 'T', is not a Time.
+  A wrong argument to `toQuantity()`, `toDate()` or `toDateTime()` is an
+  error whatever the input, as it was for an input that converts.
   A leading T is accepted in a time string ('T12:22'), as HL7 Java,
   fhirpath.js and fhirpathpy accept it (the spec is silent).
 - **An Age (and every Quantity specialisation) compares and equals as a
   Quantity.** `<`, `<=`, `>`, `>=`, `=` and `~` read only the type name
   Quantity, so an Age compared with `2 'a'` gave empty.
-- test/conversion_types_test.dart: 186 tests, 60 of which fail on 0.16.2.
+- test/conversion_types_test.dart: 204 tests, 66 of which fail on 0.16.2.
   test_no_arg_fxns.dart and to_date_test.dart asserted HL7 Java's answers
   for the text 'true' and for a uri; they now assert the spec's.
 

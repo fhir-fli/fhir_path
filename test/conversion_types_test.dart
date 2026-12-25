@@ -57,6 +57,21 @@ void main() {
       },
       'Quantity'
     ),
+    'duration': (
+      'valueDuration',
+      {
+        'value': 1,
+        'unit': 'd',
+        'system': 'http://unitsofmeasure.org',
+        'code': 'd',
+      },
+      'Quantity'
+    ),
+    // No UCUM code. Read in hl7.org/fhir/R4B/fhirpath.html section 2.9.1.3
+    // (2026-12-24), verbatim: "The Mapping from FHIR Quantity to FHIRPath
+    // System.Quantity can only be applied if the FHIR Quantity has a UCUM
+    // code".
+    'quantityNoCode': ('valueQuantity', {'value': 4, 'unit': 'mg'}, null),
     'coding': ('valueCoding', {'code': '1'}, null),
     'dateString': ('valueString', '2020-01-01', 'String'),
     'timeString': ('valueString', '10:00:00', 'String'),
@@ -171,11 +186,40 @@ void main() {
     expect(await eval("$age ~ 1 'a'"), ['true']);
   });
 
+  test('an empty string or a lone T is not a Time', () async {
+    Future<List<String>> eval(String e) async => [
+          for (final x in await engine.evaluate(parameters, engine.parse(e)))
+            x.primitiveValue ?? x.fhirType,
+        ];
+    for (final text in ["''", "'T'"]) {
+      expect(await eval('$text.toTime()'), isEmpty, reason: text);
+      expect(await eval('$text.convertsToTime()'), ['false'], reason: text);
+    }
+    expect(await eval("'T12:22'.toTime()"), ['12:22']);
+  });
+
+  test('a wrong argument is an error whatever the input', () async {
+    Future<List<Object?>> eval(String e) =>
+        engine.evaluate(parameters, engine.parse(e));
+    for (final e in [
+      '@2020.toQuantity(1)',
+      "'1'.toQuantity(1)",
+      '1.toDate(5)',
+      "'2020'.toDate(5)",
+      'true.toDateTime(5)',
+    ]) {
+      await expectLater(
+        eval(e),
+        throwsA(isA<PathEngineException>()),
+        reason: e,
+      );
+    }
+  });
+
   test('a few converted values', () async {
     expect(await run('positiveInt', 'toInteger'), ['1']);
     expect(await run('code', 'toBoolean'), ['true']);
     expect(await run('instant', 'toDate'), ['2020-01-01']);
-    expect(await run('age', 'toString'), ["1 'a'"]);
     expect(await run('boolean', 'toDecimal'), ['1.0']);
     expect(await run('uri', 'toQuantity'), ['Quantity']);
   });

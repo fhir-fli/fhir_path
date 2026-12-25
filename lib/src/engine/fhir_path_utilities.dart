@@ -1,6 +1,7 @@
 // ignore_for_file: public_member_api_docs, avoid_positional_boolean_parameters
 
 import 'package:fhir_node/fhir_node.dart';
+import 'package:fhir_path/src/context/fhir_worker_context.dart';
 import 'package:fhir_path/src/internal.dart';
 import 'package:fhir_path/src/utils/path_string_extensions.dart';
 import 'package:ucum/ucum.dart';
@@ -226,13 +227,34 @@ class FhirPathUtilities {
   /// "FHIR.integer64 System.Long" (R5). The definitions type positiveInt and
   /// unsignedInt's value as System.String; both derive from integer, the
   /// table says Integer, and every engine reads them as numbers. A
-  /// Quantity, or one of its specialisations (Age, Duration ...), is a
-  /// Quantity.
+  /// Quantity the engine made (a literal, a conversion) is a Quantity. A
+  /// FHIR Quantity, or one of its specialisations (Age, Duration ...), is
+  /// one only with a UCUM code: fhirpath.html "Use of FHIR Quantity" (R4B
+  /// and R5), verbatim: "The Mapping from FHIR Quantity to FHIRPath
+  /// System.Quantity can only be applied if the FHIR Quantity has a UCUM
+  /// code - i.e. a system of http://unitsofmeasure.org, and a code is
+  /// present."
   String? systemTypeOf(FhirNode node) {
     final type = node.fhirType;
     final primitive = _systemTypeOfPrimitive[type];
     if (primitive != null) return primitive;
-    return isQuantityNode(node) ? 'Quantity' : null;
+    if (!isQuantityNode(node)) return null;
+    if (_isSystemValue(node)) return 'Quantity';
+    final code = qtyCode(node);
+    return qtySystem(node) == 'http://unitsofmeasure.org' &&
+            code != null &&
+            code.isNotEmpty
+        ? 'Quantity'
+        : null;
+  }
+
+  /// A value the engine made (FHIRPath System value), as the binding tells
+  /// it apart from FHIR data.
+  bool _isSystemValue(FhirNode node) {
+    final worker = fpContext.worker;
+    return node is! JsonNode &&
+        worker is FhirWorkerContext &&
+        worker.binding.isSystemValue(node);
   }
 
   static const Map<String, String> _systemTypeOfPrimitive = {
