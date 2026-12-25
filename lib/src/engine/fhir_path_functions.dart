@@ -965,8 +965,13 @@ class FhirPathFunctions {
         true,
       ),
     );
-    if (Utilities.isInteger(s) && int.parse(s) < focus.length) {
-      result.add(focus[int.parse(s)]);
+    // An index outside the collection gives empty (FHIRPath 3.0.0,
+    // Indexer): Java funcItem checks >= 0 and < size (core 7.0.10).
+    if (Utilities.isInteger(s)) {
+      final index = int.parse(s);
+      if (index >= 0 && index < focus.length) {
+        result.add(focus[index]);
+      }
     }
     return result;
   }

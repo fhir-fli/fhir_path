@@ -1,3 +1,22 @@
+## 0.16.1
+
+- **A String converts to Integer only within the Integer range.**
+  `convertsToInteger()`, `toInteger()` and the index of `item()` read a
+  String as Dart's 64-bit int, so `'-9999999999'.convertsToInteger()` was
+  true and `toInteger()` returned values outside -2^31..2^31-1. They now
+  follow FHIRPath 3.0.0: the format `(\+|-)?\d+`, whole (no surrounding
+  white space, which Dart accepted), and the Integer range ("whole numbers
+  in the range -2^31 to 2^31-1"), as HL7 Java's Utilities.isInteger checks
+  it. A leading '+' stays accepted, as the spec's format allows (Java
+  refuses it), and leading zeros do not count against the range (Java
+  counts them, so its '0000000000001' fails).
+- **A negative index is empty, not a crash.** `Patient.name[-1]` threw a
+  RangeError. FHIRPath 3.0.0 Indexer: an index outside the collection
+  gives an empty collection; HL7 Java's funcItem checks index >= 0.
+- HL7 testStringLiteralConvertsToIntegerTooSmall and testIndexer3 now
+  pass (known failures 242 -> 240). test/integer_range_test.dart: 24
+  tests, 9 of which fail on 0.16.0.
+
 ## 0.16.0
 
 - **Breaking, for hosts only.** `IEvaluationContext.conformsToProfile` now

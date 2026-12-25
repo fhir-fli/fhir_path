@@ -1,6 +1,4 @@
 testLiterals/testLiteralUnicodeInvalid[71]	parsed; expected a syntax error
-testTypes/testStringLiteralConvertsToIntegerTooSmall[22]	item 0: expected false, got true
-testIndexer/testIndexer3[3]	evaluate: RangeError (length): Invalid value: Not in inclusive range 0..2: -1
 testLessThan/testLessThan29[29]	expected 0 items, got 1: [boolean false]
 testLargeExponents/testLargeExponentQtyToString[7]	item 0: expected 1E+999999999 'kg', got 1e999999999 'kg'
 testLargeExponents/testLargeExponentQtyToStringElement[12]	item 0: expected 1E+999999999 'kg', got 1e999999999 'kg'
