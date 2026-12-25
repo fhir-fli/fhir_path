@@ -1,3 +1,57 @@
+## 0.16.4
+
+- **A FHIR Quantity with a UCUM time code reads as the FHIRPath calendar
+  duration, everywhere it is used as a System Quantity.** FHIR
+  fhirpath.html "Use of FHIR Quantity" (R4B 2.9.1.3, R5 2.1.9.1.3):
+  "time-valued UCUM units are mapped to the calendar duration units
+  defined in FHIRPath, according to the following map: a year mo month d
+  day h hour min minute s second e.g. the FHIR Quantity 1 'a' would be
+  implicitly converted to the FHIRPath System.Quantity 1 'year'." So an
+  Age of 18 'a' is 18 years in `=`, `~`, `<` ..., `+`, `-`, date
+  arithmetic, `sum()`, `toQuantity()`, `toString()` ("18 year"),
+  `round()`, `abs()`, `lowBoundary()`, `highBoundary()` and
+  `comparable()`. Consequences, by the FHIRPath
+  3.0.0 calendar rules: `age >= 18 years` is true, `age >= 18 'a'` is
+  empty ("1 year = 1 'a' // empty"), `age ~ 18 'a'` is true. The map has
+  no 'wk', which stays UCUM. Only FHIR data maps: the literal `1 'a'` is
+  still the UCUM year, and `Age.code`, `Age.unit` and `is Age` read the
+  data unchanged. HL7 Java does not map; fhirpath.js maps in comparison
+  but not in `*` and `/`. A search of the 140 FHIR packages in the local
+  cache found no quantity literal in 'a', 'mo', 'wk' or 'd' (the same
+  search found 'mm[Hg]' literals, in CQL text in 5 files). Decided with
+  Grey 2026-12-25. Other answers that change:
+  - `toQuantity(unit)` from a FHIR 1 'a' converts the calendar year: to
+    'd' it is 365 (was 365.25, the UCUM year), to 'wk' 52.1429.
+  - A FHIR year compared with a unit of another kind (`= 1 'mg'`) is
+    empty (was false), as `1 year = 1 'mg'` is.
+  - A Range of Ages from 2 'wk' to 1 'a' has no order (`low <= high` is
+    empty), so an invariant that needs it true (R4B rng-2) fails on it.
+  - With a worker that is not a FhirWorkerContext only a JSON content
+    tree maps: such a worker cannot tell FHIR data from values the engine
+    made.
+- **`*` and `/` with a calendar unit are empty**, as FHIRPath 3.0.0 says
+  ("Multiplication involving calendar units (apart from the UCUM default
+  unit '1') will return empty", "12 day * 45 'm' // empty", and the same
+  for division). `1 year * 1 year` threw; `3 days * 2 'd'` gave a value in
+  's2'. Multiplying or dividing by a plain number still works. A calendar
+  unit is a keyword the engine made (`1 year`) or FHIR data with a mapped
+  UCUM code, never the free-text unit: {2, unit 'weeks', code 'wk'} stays
+  the UCUM week.
+- **`comparable()` accepts an Age, Duration or other Quantity
+  specialisation** (it was false for all of them) and reads the mapped
+  units, so it agrees with `=` and `<`: FHIR 1 'a' is comparable with
+  `1 year`, not with `1 'a'` (FHIRPath 3.0.0: "1 year.comparable(1 'a')
+  // false").
+- `toString()` of a FHIR Quantity takes the calendar word from the UCUM
+  code, not the free-text unit: `{3, unit 'days', code 'd'}` was "3 days"
+  from the display text.
+- Time text with an offset (`'12:22+05:00'`) stays not a Time; a test now
+  holds it, quoting both FHIRPath 3.0.0 sentences (the toTime() format
+  has an offset, the Time type has none).
+- arithmetic_test.dart and conversion_sum_log_test.dart asserted HL7
+  Java's answers for FHIR Quantities with codes a, h and d; they now
+  assert FHIR's mapping. 11 tests fail on 0.16.3.
+
 ## 0.16.3
 
 - **Every to...() and convertsTo...() function converts by the item's

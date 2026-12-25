@@ -12,6 +12,7 @@
 // "convert" to Integer, a Coding's toString() was the Dart class name, and
 // toTime() threw for a number.
 
+import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_r4/fhir_r4.dart';
 import 'package:fhir_r4_path/fhir_r4_path.dart';
 import 'package:test/test.dart';
@@ -179,11 +180,220 @@ void main() {
           for (final x in await engine.evaluate(parameters, engine.parse(e)))
             x.primitiveValue ?? x.fhirType,
         ];
+    // The Age is 1 'a', which FHIR reads as 1 year (hl7.org/fhir/R4B/fhirpath.html 2.9.1.3 and R5 2.1.9.1.3, read 2026-12-24, "Use of FHIR
+    // Quantity"). FHIRPath 3.0.0 (hl7.org/fhirpath/STU3, saved text, read 2026-12-25), verbatim: "1 year = 1 'a' // empty ({ }) ;
+    // calendar/UCUM year is not comparable", and "1 year ~ 1 'a'" is
+    // true there. Grey's decision 2026-12-25: follow FHIR in every
+    // comparison.
     const age = "Parameters.parameter.where(name='age').value";
-    expect(await eval("$age < 2 'a'"), ['true']);
-    expect(await eval("$age >= 1 'a'"), ['true']);
-    expect(await eval("$age = 1 'a'"), ['true']);
+    expect(await eval('$age < 2 years'), ['true']);
+    expect(await eval('$age >= 1 year'), ['true']);
+    expect(await eval('$age = 1 year'), ['true']);
+    expect(await eval("$age < 2 'a'"), isEmpty);
+    expect(await eval("$age = 1 'a'"), isEmpty);
     expect(await eval("$age ~ 1 'a'"), ['true']);
+    expect(await eval('$age.toString()'), ['1 year']);
+  });
+
+  test('a FHIR Quantity with a UCUM time code is the calendar duration',
+      () async {
+    // hl7.org/fhir/R4B/fhirpath.html 2.9.1.3 (and R5 2.1.9.1.3), read
+    // 2026-12-24, verbatim: "time-valued UCUM units are mapped to the
+    // calendar duration units defined in FHIRPath, according to the
+    // following map: a year mo month d day h hour min minute s second". The
+    // map has no 'wk', and a literal is not FHIR data, so neither maps.
+    final p = Resource.fromJson({
+      'resourceType': 'Parameters',
+      'parameter': [
+        for (final (code, value) in const [
+          ('a', 2),
+          ('mo', 3),
+          ('d', 4),
+          ('h', 5),
+          ('min', 6),
+          ('s', 7),
+          ('wk', 8),
+        ])
+          {
+            'name': code,
+            'valueDuration': {
+              'value': value,
+              'unit': 'free text',
+              'system': 'http://unitsofmeasure.org',
+              'code': code,
+            },
+          },
+      ],
+    });
+    Future<List<String>> eval(String e) async => [
+          for (final x in await engine.evaluate(p, engine.parse(e)))
+            x.primitiveValue ?? x.fhirType,
+        ];
+    String v(String code) => "Parameters.parameter.where(name='$code').value";
+    expect(await eval("${v('a')}.toString()"), ['2 year']);
+    expect(await eval("${v('mo')}.toString()"), ['3 month']);
+    expect(await eval("${v('d')}.toString()"), ['4 day']);
+    expect(await eval("${v('h')}.toString()"), ['5 hour']);
+    expect(await eval("${v('min')}.toString()"), ['6 minute']);
+    expect(await eval("${v('s')}.toString()"), ['7 second']);
+    expect(await eval("${v('wk')}.toString()"), ["8 'wk'"]);
+    expect(await eval("${v('a')} = 2 years"), ['true']);
+    expect(await eval("${v('mo')} = 3 months"), ['true']);
+    expect(await eval("${v('d')} = 4 days"), ['true']);
+    expect(await eval("${v('min')} < 1 hour"), ['true']);
+    expect(await eval("${v('wk')} = 8 'wk'"), ['true']);
+    expect(await eval("@2020-01-31 + ${v('mo')}"), ['2020-04-30']);
+    expect(await eval("@2020-02-29 + ${v('a')}"), ['2022-02-28']);
+    // The FHIR data itself is unchanged.
+    expect(await eval("${v('a')}.code"), ['a']);
+    expect(await eval("${v('a')}.unit"), ['free text']);
+    expect(await eval("${v('a')} is Duration"), ['true']);
+    // A literal stays the UCUM year.
+    expect(await eval("(1 'a').toString()"), ["1 'a'"]);
+    expect(await eval("1 year = 1 'a'"), isEmpty);
+    // Every function that hands the Quantity on gives the calendar form.
+    expect(await eval("${v('a')}.round().toString()"), ['2 year']);
+    expect(await eval("${v('a')}.abs().toString()"), ['2 year']);
+    expect(await eval("${v('a')}.toQuantity().toString()"), ['2 year']);
+    expect(await eval("${v('a')}.sum().toString()"), ['2 year']);
+    // comparable() agrees with = and <: FHIRPath 3.0.0 (hl7.org/fhirpath/
+    // STU3, saved text, read 2026-12-25), verbatim: "1 year.comparable(1
+    // 'a') // false".
+    expect(await eval("${v('a')}.comparable(1 'a')"), ['false']);
+    expect(await eval("${v('a')}.comparable(1 year)"), ['true']);
+    expect(await eval("${v('d')}.comparable(1 'd')"), ['true']);
+    expect(await eval("${v('wk')}.comparable(1 'wk')"), ['true']);
+  });
+
+  test('* and / with a calendar unit are empty', () async {
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3, saved text, read 2026-12-25),
+    // verbatim: "Multiplication involving calendar units (apart from the
+    // UCUM default unit '1') will return empty", "12 day * 45 'm' // empty
+    // ( { } ) ; multiplication with calendar units is not supported", and
+    // "Division involving calendar units (apart from the UCUM default unit
+    // '1') will return empty". Before 0.16.4 `1 year * 1 year` threw.
+    final p = Resource.fromJson({
+      'resourceType': 'Parameters',
+      'parameter': [
+        for (final code in const ['a', 'd'])
+          {
+            'name': code,
+            'valueAge': {
+              'value': 3,
+              'system': 'http://unitsofmeasure.org',
+              'code': code,
+            },
+          },
+      ],
+    });
+    Future<List<String>> eval(String e) async => [
+          for (final x in await engine.evaluate(p, engine.parse(e)))
+            x.primitiveValue ?? x.fhirType,
+        ];
+    String v(String code) => "Parameters.parameter.where(name='$code').value";
+    for (final e in [
+      '1 year * 1 year',
+      '1 year / 1 year',
+      "12 day * 45 'm'",
+      "2 days / 1 'h'",
+      '${v('a')} * ${v('a')}',
+      '${v('a')} / ${v('a')}',
+      "${v('a')} * 2 'a'",
+      "${v('d')} * 2 'd'",
+      "${v('d')} / 1 'h'",
+    ]) {
+      expect(await eval(e), isEmpty, reason: e);
+    }
+    // FHIR data is judged by its code, never its free-text unit: a UCUM
+    // week whose unit text is 'weeks' is not a calendar unit, nor is 'mg'
+    // written as 'hours'.
+    final q = Resource.fromJson({
+      'resourceType': 'Parameters',
+      'parameter': [
+        {
+          'name': 'wk',
+          'valueQuantity': {
+            'value': 2,
+            'unit': 'weeks',
+            'system': 'http://unitsofmeasure.org',
+            'code': 'wk',
+          },
+        },
+        {
+          'name': 'mg',
+          'valueQuantity': {
+            'value': 5,
+            'unit': 'hours',
+            'system': 'http://unitsofmeasure.org',
+            'code': 'mg',
+          },
+        },
+      ],
+    });
+    Future<List<String>> evalQ(String e) async => [
+          for (final x in await engine.evaluate(q, engine.parse(e)))
+            x.getChildByName('value')?.primitiveValue ?? '',
+        ];
+    String w(String n) => "Parameters.parameter.where(name='$n').value";
+    expect(await evalQ("${w('wk')} / 1 'd'"), ['14.0']);
+    expect(await evalQ("${w('mg')} / 1 'mg'"), ['5.0']);
+    expect(await evalQ("${w('wk')} * 1 'd'"), hasLength(1));
+    // A number is the UCUM default unit '1', so the calendar unit stays.
+    expect(await eval("(${v('d')} * 2).toString()"), ['6 days']);
+    expect(await eval("${v('a')} / 3 = 1 year"), ['true']);
+  });
+
+  test('an age range from weeks to years has no order', () async {
+    // 2 'wk' is UCUM and 1 'a' reads as 1 year; FHIRPath 3.0.0 compares a
+    // calendar year only with calendar units ("1 year = 1 'a' // empty"),
+    // so low <= high is empty. A Range invariant that needs true (R4B
+    // rng-2) then fails on such a Range; '2 wk' and '1 a' together appear
+    // in none of the 140 cached FHIR packages (search 2026-12-25).
+    final p = Resource.fromJson({
+      'resourceType': 'Parameters',
+      'parameter': [
+        {
+          'name': 'r',
+          'valueRange': {
+            'low': {
+              'value': 2,
+              'system': 'http://unitsofmeasure.org',
+              'code': 'wk',
+            },
+            'high': {
+              'value': 1,
+              'system': 'http://unitsofmeasure.org',
+              'code': 'a',
+            },
+          },
+        },
+      ],
+    });
+    final r = await engine.evaluate(
+      p,
+      engine.parse('Parameters.parameter.value.low <= '
+          'Parameters.parameter.value.high'),
+    );
+    expect(r, isEmpty);
+  });
+
+  test('FHIR data as a JSON content tree maps too', () async {
+    final obs = JsonNode.resource({
+      'resourceType': 'Condition',
+      'onsetAge': {
+        'value': 18,
+        'unit': 'years',
+        'system': 'http://unitsofmeasure.org',
+        'code': 'a',
+      },
+    });
+    Future<List<String>> eval(String e) async => [
+          for (final x in await engine.evaluate(obs, engine.parse(e)))
+            x.primitiveValue ?? x.fhirType,
+        ];
+    expect(await eval('Condition.onset >= 18 years'), ['true']);
+    expect(await eval("Condition.onset >= 18 'a'"), isEmpty);
+    expect(await eval('Condition.onset.toString()'), ['18 year']);
   });
 
   test('an empty string or a lone T is not a Time', () async {
@@ -196,6 +406,24 @@ void main() {
       expect(await eval('$text.convertsToTime()'), ['false'], reason: text);
     }
     expect(await eval("'T12:22'.toTime()"), ['12:22']);
+  });
+
+  test('a time string with an offset is not a Time', () async {
+    // FHIRPath 3.0.0 (saved text, read 2026-12-25) says both: toTime() and
+    // convertsToTime() give the format "hh:mm:ss.fff(+|-)hh:mm", and the
+    // Time type says "Time values in FHIRPath do not have a timezone or
+    // timezone offset". The only Time we could return drops the offset,
+    // and 12:22+05:00 and 12:22Z are different moments, so the offset text
+    // does not convert (Grey's decision 2026-12-25). HL7 Java, fhirpathpy
+    // and Firely accept it; fhirpath.js does not.
+    Future<List<String>> eval(String e) async => [
+          for (final x in await engine.evaluate(parameters, engine.parse(e)))
+            x.primitiveValue ?? x.fhirType,
+        ];
+    for (final text in ["'12:22+05:00'", "'12:22Z'", "'12:22:33.5-03:00'"]) {
+      expect(await eval('$text.toTime()'), isEmpty, reason: text);
+      expect(await eval('$text.convertsToTime()'), ['false'], reason: text);
+    }
   });
 
   test('a wrong argument is an error whatever the input', () async {

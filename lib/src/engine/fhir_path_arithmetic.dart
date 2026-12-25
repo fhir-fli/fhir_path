@@ -99,12 +99,15 @@ class FhirPathArithmetic {
   /// makeQuantity: a Quantity node's parts.
   ArithmeticQuantity? makeQuantity(FhirNode? base) {
     if (base == null || !isQuantityValue(base)) return null;
-    String? part(String name) => base.getChildByName(name)?.primitiveValue;
+    // Unit, system and code as a System Quantity has them: a FHIR Quantity
+    // with a UCUM time code reads as its calendar keyword
+    // (FhirPathUtilities.fhirCalendarWord).
     return ArithmeticQuantity(
-      value: JavaBigDecimal.tryParse(part('value')),
-      unit: part('unit'),
-      system: part('system'),
-      code: part('code'),
+      value:
+          JavaBigDecimal.tryParse(base.getChildByName('value')?.primitiveValue),
+      unit: utilities.qtyUnit(base),
+      system: utilities.qtySystem(base),
+      code: utilities.qtyCode(base),
     );
   }
 
@@ -199,6 +202,19 @@ class FhirPathArithmetic {
 
   /// True for a calendar duration keyword, singular or plural.
   static bool isCalendarWord(String word) => _calendarWords.contains(word);
+
+  /// A calendar duration: FHIR data with a UCUM time code
+  /// (FhirPathUtilities.fhirCalendarWord), or a value the engine made with
+  /// a calendar keyword as its unit (the literal `1 year`). Other FHIR data
+  /// is judged by its code, never by its free-text unit: {2, unit 'weeks',
+  /// code 'wk'} stays the UCUM week.
+  bool _isCalendar(FhirNode node) {
+    if (!isQuantityValue(node)) return false;
+    if (utilities.fhirCalendarWord(node) != null) return true;
+    if (utilities.isFhirData(node)) return false;
+    final unit = node.getChildByName('unit')?.primitiveValue;
+    return unit != null && isCalendarWord(unit);
+  }
 
   /// The UCUM code equal to a calendar keyword (week and less), or null
   /// (year, month, or not a keyword).
@@ -942,10 +958,16 @@ class FhirPathArithmetic {
         if (q != null) result.add(q);
         return result;
       }
+      // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3, saved text, read
+      // 2026-12-25), * (multiplication), verbatim: "Multiplication
+      // involving calendar units (apart from the UCUM default unit '1')
+      // will return empty", with "12 day * 45 'm' // empty".
+      if (_isCalendar(l) || _isCalendar(r)) return result;
       final pl = qtyToPair(lq);
       final pr = qtyToPair(rq);
+      if (pl == null || pr == null) return result;
       try {
-        final p = fpContext.worker.ucumService.multiply(pl!, pr!);
+        final p = fpContext.worker.ucumService.multiply(pl, pr);
         result.add(pairToQty(p));
       } on UcumException catch (e) {
         // Java: new PathEngineException(e.getMessage(), ...)
@@ -1019,10 +1041,15 @@ class FhirPathArithmetic {
         if (q != null) result.add(q);
         return result;
       }
+      // FHIRPath 3.0.0, / (division), verbatim: "Division involving
+      // calendar units (apart from the UCUM default unit '1') will return
+      // empty".
+      if (_isCalendar(l) || _isCalendar(r)) return result;
       final pl = qtyToPair(lq);
       final pr = qtyToPair(rq);
+      if (pl == null || pr == null) return result;
       try {
-        final p = fpContext.worker.ucumService.divideBy(pl!, pr!);
+        final p = fpContext.worker.ucumService.divideBy(pl, pr);
         result.add(pairToQty(p));
       } on UcumException {
         // just return nothing

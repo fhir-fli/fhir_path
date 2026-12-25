@@ -149,13 +149,17 @@ const _cases = <(String, String)>[
   ('component[2].value div 2', '[S.integer:3, ]'),
   ("component[3].value + 'd'", '[S.string:abcd, ]'),
   ("component[3].value & 'd'", '[S.string:abcd, ]'),
+  // component[4] and its neighbour are FHIR Quantities with UCUM codes h
+  // and d, so they read as hours and days, as the literals `24 hours` and
+  // `1.0 day` do (hl7.org/fhir/R4B/fhirpath.html 2.9.1.3 and R5 2.1.9.1.3, read 2026-12-24, "Use of FHIR Quantity"; HL7 Java keeps the UCUM
+  // unit).
   (
     "component[4].value + 1 'h'",
-    '[S.Quantity:25 u=h c=h s=http://unitsofmeasure.org, ]'
+    '[S.Quantity:25 u=hours c=h s=http://unitsofmeasure.org, ]'
   ),
   (
     'component[4].value * 2',
-    '[S.Quantity:2.0 u=d c=d s=http://unitsofmeasure.org, ]'
+    '[S.Quantity:2.0 u=days c=d s=http://unitsofmeasure.org, ]'
   ),
   ('@T10:00 + 30 minutes', '[S.time:10:30:00, ]'),
   ('@T10:00:00 - 1 hour', '[S.time:09:00:00, ]'),
@@ -290,7 +294,7 @@ void main() {
     return '[${result.map((x) => '${_show(x as FhirBase)}, ').join()}]';
   }
 
-  group('as HL7 Java computes it', () {
+  group('as HL7 Java computes it, except FHIR time-coded Quantities', () {
     for (final (expression, expected) in _cases) {
       test(expression, () async {
         expect(await run(expression), expected);
