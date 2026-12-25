@@ -213,7 +213,52 @@ class FhirPathUtilities {
 
   /// Whether [node] is a `Quantity` — the model-independent form of
   /// `node is Quantity`, decided from [FhirNode.fhirType].
-  bool isQuantityNode(FhirNode node) => node.fhirType == 'Quantity';
+  bool isQuantityNode(FhirNode node) =>
+      FhirPathArithmetic.isQuantityValue(node);
+
+  /// The FHIRPath System type of [node]: 'Boolean', 'String', 'Integer',
+  /// 'Long', 'Decimal', 'Date', 'DateTime', 'Time' or 'Quantity', or null
+  /// for any other type. A FHIR primitive maps as FHIR defines it: the
+  /// System type of its `value` element in the published StructureDefinitions
+  /// (hl7.fhir.r4b.core 4.3.0 and hl7.fhir.r5.core 5.0.0, read 2026-12-24),
+  /// and FHIR fhirpath.html's mapping table (R4B and R5, read 2026-12-24):
+  /// "FHIR.integer, FHIR.unsignedInt, FHIR.positiveInt System.Integer",
+  /// "FHIR.integer64 System.Long" (R5). The definitions type positiveInt and
+  /// unsignedInt's value as System.String; both derive from integer, the
+  /// table says Integer, and every engine reads them as numbers. A
+  /// Quantity, or one of its specialisations (Age, Duration ...), is a
+  /// Quantity.
+  String? systemTypeOf(FhirNode node) {
+    final type = node.fhirType;
+    final primitive = _systemTypeOfPrimitive[type];
+    if (primitive != null) return primitive;
+    return isQuantityNode(node) ? 'Quantity' : null;
+  }
+
+  static const Map<String, String> _systemTypeOfPrimitive = {
+    'boolean': 'Boolean',
+    'string': 'String',
+    'uri': 'String',
+    'url': 'String',
+    'canonical': 'String',
+    'code': 'String',
+    'oid': 'String',
+    'id': 'String',
+    'uuid': 'String',
+    'sid': 'String',
+    'markdown': 'String',
+    'base64Binary': 'String',
+    'xhtml': 'String',
+    'integer': 'Integer',
+    'unsignedInt': 'Integer',
+    'positiveInt': 'Integer',
+    'integer64': 'Long',
+    'decimal': 'Decimal',
+    'date': 'Date',
+    'dateTime': 'DateTime',
+    'instant': 'DateTime',
+    'time': 'Time',
+  };
 
   /// Negates a decimal STRING exactly — sign flip with the representation
   /// (scale, trailing zeros) preserved, and no negative zero. This is what

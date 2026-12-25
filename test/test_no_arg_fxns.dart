@@ -650,10 +650,18 @@ Future<void> testNoArgFxns() async {
         await testEngine.evaluate(patient3, node),
         [1.0.toFhirDecimal],
       );
+      // The text 'true' does not match (\+|-)?\d+(\.\d+)?, so it is
+      // empty (FHIRPath 3.0.0 toDecimal()); the Boolean true is 1.0.
       node = testEngine.parse("'true'.toDecimal()");
       expect(
         await testEngine.evaluate(patient3, node),
-        <FhirBase>[1.toFhirDecimal],
+        <FhirBase>[],
+      );
+      node = testEngine.parse('true.toDecimal()');
+      expect(
+        (await testEngine.evaluate(patient3, node))
+            .map((e) => e.primitiveValue),
+        ['1.0'],
       );
       node = testEngine.parse("'t'.toDecimal()");
       expect(
@@ -680,10 +688,17 @@ Future<void> testNoArgFxns() async {
         await testEngine.evaluate(patient3, node),
         [0.0.toFhirDecimal],
       );
+      // The text 'false' is empty; the Boolean false is 0.0.
       node = testEngine.parse("'false'.toDecimal()");
       expect(
         await testEngine.evaluate(patient3, node),
-        <FhirBase>[0.toFhirDecimal],
+        <FhirBase>[],
+      );
+      node = testEngine.parse('false.toDecimal()');
+      expect(
+        (await testEngine.evaluate(patient3, node))
+            .map((e) => e.primitiveValue),
+        ['0.0'],
       );
       node = testEngine.parse("'f'.toDecimal()");
       expect(

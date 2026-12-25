@@ -16,26 +16,32 @@ abstract class Utilities {
   /// sign); Java also refuses a leading '+', which the spec's format allows,
   /// and counts leading zeros against the range.
   static bool isInteger(String string) {
-    final m = _integerFormat.firstMatch(string);
-    if (m == null) {
-      return false;
+    // Read character by character: a regular expression overflows the stack
+    // on a string of millions of digits.
+    var i = string.startsWith('+') || string.startsWith('-') ? 1 : 0;
+    final negative = string.startsWith('-');
+    if (i == string.length) return false;
+    for (var k = i; k < string.length; k++) {
+      final c = string.codeUnitAt(k);
+      if (c < 0x30 || c > 0x39) return false;
     }
     // Leading zeros carry no value ('0000000000001' is 1), so they do not
     // count against the range; Java counts them.
-    final digits = m.group(2)!.replaceFirst(RegExp('^0+(?=.)'), '');
+    while (i < string.length - 1 && string.codeUnitAt(i) == 0x30) {
+      i++;
+    }
+    final digits = string.substring(i);
     if (digits.length > 10) {
       return false;
     }
     if (digits.length == 10) {
-      final limit = m.group(1) == '-' ? '2147483648' : '2147483647';
+      final limit = negative ? '2147483648' : '2147483647';
       if (digits.compareTo(limit) > 0) {
         return false;
       }
     }
     return true;
   }
-
-  static final RegExp _integerFormat = RegExp(r'^(\+|-)?([0-9]+)$');
 
   /// True when [string] parses as a decimal (Java Utilities.isDecimal).
   static bool isDecimal(String string) {
