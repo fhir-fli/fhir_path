@@ -1,3 +1,27 @@
+## 0.16.5
+
+- **`comparable()` follows the FHIRPath 3.0.0 text.** "Comparable means
+  that both have values, and the units are the same (irrespective of the
+  system), or both have code and system values, and the system is
+  recognized by the FHIRPath implementation, and the codes are comparable
+  within that system", and "If either or both inputs are empty, or either
+  input is not a single Quantity value, the result is empty ({ })".
+  Answers that change:
+  - two Quantities with the same free-text unit and no code (3 'tablets'
+    and 4 'tablets') are comparable (was false), as `<` already compared
+    them;
+  - a Quantity with no value is not comparable (was true when the codes
+    matched);
+  - an empty input or argument, more than one item, or a value that is
+    neither a Quantity nor a number gives empty (was false);
+  - a number is the Quantity of unit '1' (the Conversion table makes it
+    implicit), as the section's examples say: `2 '1'.comparable(3)` and
+    `1.comparable(2)` are true (were false).
+  HL7 Java gives false in all four cases; fhirpath.js gives false for the
+  first, an error for empty or several items, and true for the numbers;
+  Firely gives true for the first. test/comparable_test.dart: 5 tests, 4
+  fail on 0.16.4.
+
 ## 0.16.4
 
 - **A FHIR Quantity with a UCUM time code reads as the FHIRPath calendar
