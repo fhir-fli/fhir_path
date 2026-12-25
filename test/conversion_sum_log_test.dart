@@ -62,8 +62,9 @@ void main() {
   // Decimal or Quantity." Example: "( 1.0 'mg' | 2.0 'mg' | 3.0 'mg' |
   // 4.0 'mg' | 5.0 'mg' ).sum() // 15.0 'mg'".
   group('sum() of Quantities', () {
+    // The code, or for a calendar year or month (no UCUM code) the unit.
     String show(FhirBase q) => '${q.getChildByName('value')?.primitiveValue} '
-        '${q.getChildByName('code')?.primitiveValue}';
+        '${q.getChildByName('code')?.primitiveValue ?? q.getChildByName('unit')?.primitiveValue}';
 
     for (final (expression, expected) in const [
       (
@@ -110,9 +111,11 @@ void main() {
             for (final x in await engine.evaluate(bundle, engine.parse(e)))
               x as FhirBase,
           ];
+      // An Age of code 'a' reads as years (hl7.org/fhir/R4B/fhirpath.html 2.9.1.3 and R5 2.1.9.1.3, read 2026-12-24, "Use of FHIR
+      // Quantity"), so 3 'a' + 4 'a' is 7 years, as `3 years + 4 years` is.
       expect(
         show((await on('Bundle.entry.resource.onset.sum()')).single),
-        '7 a',
+        '7 years',
       );
       expect(
         show(
@@ -121,7 +124,7 @@ void main() {
           ))
               .single,
         ),
-        '7 a',
+        '7 years',
       );
     });
 
@@ -226,15 +229,24 @@ void main() {
     const a = 'Bundle.entry[0].resource.onset';
     const b = 'Bundle.entry[1].resource.onset';
     const d = 'Bundle.entry[2].resource.dispenseRequest.expectedSupplyDuration';
-    for (final (expression, expected) in const [
+    // The Ages read as years (hl7.org/fhir/R4B/fhirpath.html 2.9.1.3 and R5 2.1.9.1.3, read 2026-12-24, "Use of FHIR Quantity"), and a
+    // calendar year and the UCUM year 'a' do not combine (FHIRPath 3.0.0 (hl7.org/fhirpath/STU3, saved text, read 2026-12-25), verbatim:
+    // "1 year = 1 'a' // empty ({ }) ; calendar/UCUM year is not
+    // comparable"), so these two are empty, as `3 years - 1 'a'` is.
+    for (final (expression, expected) in const <(String, String?)>[
       ('$b - $a', '1'),
-      ("$a - 1 'a'", '2'),
-      ("5 'a' - $a", '2'),
+      ("$a - 1 'a'", null),
+      ("5 'a' - $a", null),
+      ('$a - 1 year', '2'),
       ('@2020-01-01 + $d', '2020-01-08'),
       ('@2020-01-08 - $d', '2020-01-01'),
     ]) {
       test(expression, () async {
         final r = await engine.evaluate(bundle, engine.parse(expression));
+        if (expected == null) {
+          expect(r, isEmpty);
+          return;
+        }
         final x = r.single as FhirBase;
         expect(
           x.getChildByName('value')?.primitiveValue ?? x.primitiveValue,

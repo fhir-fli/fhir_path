@@ -179,11 +179,77 @@ void main() {
           for (final x in await engine.evaluate(parameters, engine.parse(e)))
             x.primitiveValue ?? x.fhirType,
         ];
+    // The Age is 1 'a', which FHIR reads as 1 year (hl7.org/fhir/R4B/fhirpath.html 2.9.1.3 and R5 2.1.9.1.3, read 2026-12-24, "Use of FHIR
+    // Quantity"). FHIRPath 3.0.0 (hl7.org/fhirpath/STU3, saved text, read 2026-12-25), verbatim: "1 year = 1 'a' // empty ({ }) ;
+    // calendar/UCUM year is not comparable", and "1 year ~ 1 'a'" is
+    // true there. Grey's decision 2026-12-25: follow FHIR in every
+    // comparison.
     const age = "Parameters.parameter.where(name='age').value";
-    expect(await eval("$age < 2 'a'"), ['true']);
-    expect(await eval("$age >= 1 'a'"), ['true']);
-    expect(await eval("$age = 1 'a'"), ['true']);
+    expect(await eval('$age < 2 years'), ['true']);
+    expect(await eval('$age >= 1 year'), ['true']);
+    expect(await eval('$age = 1 year'), ['true']);
+    expect(await eval("$age < 2 'a'"), isEmpty);
+    expect(await eval("$age = 1 'a'"), isEmpty);
     expect(await eval("$age ~ 1 'a'"), ['true']);
+    expect(await eval('$age.toString()'), ['1 year']);
+  });
+
+  test('a FHIR Quantity with a UCUM time code is the calendar duration',
+      () async {
+    // hl7.org/fhir/R4B/fhirpath.html 2.9.1.3 (and R5 2.1.9.1.3), read
+    // 2026-12-24, verbatim: "time-valued UCUM units are mapped to the
+    // calendar duration units defined in FHIRPath, according to the
+    // following map: a year mo month d day h hour min minute s second". The
+    // map has no 'wk', and a literal is not FHIR data, so neither maps.
+    final p = Resource.fromJson({
+      'resourceType': 'Parameters',
+      'parameter': [
+        for (final (code, value) in const [
+          ('a', 2),
+          ('mo', 3),
+          ('d', 4),
+          ('h', 5),
+          ('min', 6),
+          ('s', 7),
+          ('wk', 8),
+        ])
+          {
+            'name': code,
+            'valueDuration': {
+              'value': value,
+              'unit': 'free text',
+              'system': 'http://unitsofmeasure.org',
+              'code': code,
+            },
+          },
+      ],
+    });
+    Future<List<String>> eval(String e) async => [
+          for (final x in await engine.evaluate(p, engine.parse(e)))
+            x.primitiveValue ?? x.fhirType,
+        ];
+    String v(String code) => "Parameters.parameter.where(name='$code').value";
+    expect(await eval("${v('a')}.toString()"), ['2 year']);
+    expect(await eval("${v('mo')}.toString()"), ['3 month']);
+    expect(await eval("${v('d')}.toString()"), ['4 day']);
+    expect(await eval("${v('h')}.toString()"), ['5 hour']);
+    expect(await eval("${v('min')}.toString()"), ['6 minute']);
+    expect(await eval("${v('s')}.toString()"), ['7 second']);
+    expect(await eval("${v('wk')}.toString()"), ["8 'wk'"]);
+    expect(await eval("${v('a')} = 2 years"), ['true']);
+    expect(await eval("${v('mo')} = 3 months"), ['true']);
+    expect(await eval("${v('d')} = 4 days"), ['true']);
+    expect(await eval("${v('min')} < 1 hour"), ['true']);
+    expect(await eval("${v('wk')} = 8 'wk'"), ['true']);
+    expect(await eval("@2020-01-31 + ${v('mo')}"), ['2020-04-30']);
+    expect(await eval("@2020-02-29 + ${v('a')}"), ['2022-02-28']);
+    // The FHIR data itself is unchanged.
+    expect(await eval("${v('a')}.code"), ['a']);
+    expect(await eval("${v('a')}.unit"), ['free text']);
+    expect(await eval("${v('a')} is Duration"), ['true']);
+    // A literal stays the UCUM year.
+    expect(await eval("(1 'a').toString()"), ["1 'a'"]);
+    expect(await eval("1 year = 1 'a'"), isEmpty);
   });
 
   test('an empty string or a lone T is not a Time', () async {
@@ -196,6 +262,24 @@ void main() {
       expect(await eval('$text.convertsToTime()'), ['false'], reason: text);
     }
     expect(await eval("'T12:22'.toTime()"), ['12:22']);
+  });
+
+  test('a time string with an offset is not a Time', () async {
+    // FHIRPath 3.0.0 (saved text, read 2026-12-25) says both: toTime() and
+    // convertsToTime() give the format "hh:mm:ss.fff(+|-)hh:mm", and the
+    // Time type says "Time values in FHIRPath do not have a timezone or
+    // timezone offset". The only Time we could return drops the offset,
+    // and 12:22+05:00 and 12:22Z are different moments, so the offset text
+    // does not convert (Grey's decision 2026-12-25). HL7 Java, fhirpathpy
+    // and Firely accept it; fhirpath.js does not.
+    Future<List<String>> eval(String e) async => [
+          for (final x in await engine.evaluate(parameters, engine.parse(e)))
+            x.primitiveValue ?? x.fhirType,
+        ];
+    for (final text in ["'12:22+05:00'", "'12:22Z'", "'12:22:33.5-03:00'"]) {
+      expect(await eval('$text.toTime()'), isEmpty, reason: text);
+      expect(await eval('$text.convertsToTime()'), ['false'], reason: text);
+    }
   });
 
   test('a wrong argument is an error whatever the input', () async {

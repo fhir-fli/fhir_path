@@ -240,8 +240,10 @@ class FhirPathUtilities {
     if (primitive != null) return primitive;
     if (!isQuantityNode(node)) return null;
     if (_isSystemValue(node)) return 'Quantity';
-    final code = qtyCode(node);
-    return qtySystem(node) == 'http://unitsofmeasure.org' &&
+    // The stored parts: qtyCode/qtySystem give a year's mapped parts.
+    final code = _firstChildPrimitive(node, 'code');
+    return _firstChildPrimitive(node, 'system') ==
+                'http://unitsofmeasure.org' &&
             code != null &&
             code.isNotEmpty
         ? 'Quantity'
@@ -313,11 +315,49 @@ class FhirPathUtilities {
     return children.isEmpty ? null : nodeNum(children.first);
   }
 
-  /// The `Quantity.unit` of [node], read via the node contract.
-  String? qtyUnit(FhirNode node) => _firstChildPrimitive(node, 'unit');
+  /// The `Quantity.unit` of [node] as a System Quantity has it: a FHIR
+  /// Quantity with a UCUM time code reads as its calendar keyword
+  /// ([fhirCalendarWord]).
+  String? qtyUnit(FhirNode node) =>
+      fhirCalendarWord(node) ?? _firstChildPrimitive(node, 'unit');
 
-  /// The `Quantity.code` of [node], read via the node contract.
-  String? qtyCode(FhirNode node) => _firstChildPrimitive(node, 'code');
+  /// The `Quantity.code` of [node] as a System Quantity has it: none for a
+  /// FHIR Quantity read as year or month, which have no UCUM equal
+  /// (FHIRPath 3.0.0, Time-valued Quantities table), as the literal
+  /// `1 year` has none.
+  String? qtyCode(FhirNode node) {
+    final word = fhirCalendarWord(node);
+    if (word == 'year' || word == 'month') return null;
+    return _firstChildPrimitive(node, 'code');
+  }
+
+  /// The calendar keyword a FHIR Quantity's UCUM time code maps to, or
+  /// null. FHIR fhirpath.html "Use of FHIR Quantity" (R4B 2.9.1.3 and R5
+  /// 2.1.9.1.3, read 2026-12-24), verbatim: "As part of the mapping,
+  /// time-valued UCUM units are mapped to the calendar duration units
+  /// defined in FHIRPath, according to the following map: a year mo month d
+  /// day h hour min minute s second e.g. the FHIR Quantity 1 'a' would be
+  /// implicitly converted to the FHIRPath System.Quantity 1 'year'." The
+  /// mapping applies only with a UCUM code (system
+  /// http://unitsofmeasure.org and a code), and only to FHIR data: the
+  /// literal `1 'a'` stays the UCUM year (FHIRPath 3.0.0: `1 year = 1 'a'`
+  /// is empty).
+  String? fhirCalendarWord(FhirNode node) {
+    if (!isQuantityNode(node) || _isSystemValue(node)) return null;
+    if (_firstChildPrimitive(node, 'system') != 'http://unitsofmeasure.org') {
+      return null;
+    }
+    return _fhirTimeCodeCalendarWord[_firstChildPrimitive(node, 'code')];
+  }
+
+  static const Map<String, String> _fhirTimeCodeCalendarWord = {
+    'a': 'year',
+    'mo': 'month',
+    'd': 'day',
+    'h': 'hour',
+    'min': 'minute',
+    's': 'second',
+  };
 
   /// HL7 Java core 7.0.10 sameUnit (compareQuantities), on nodes: with a
   /// code on either side the codes decide, so a FHIR Quantity's display
@@ -337,8 +377,13 @@ class FhirPathUtilities {
     return lu == ru;
   }
 
-  /// The `Quantity.system` of [node], read via the node contract.
-  String? qtySystem(FhirNode node) => _firstChildPrimitive(node, 'system');
+  /// The `Quantity.system` of [node] as a System Quantity has it: none for
+  /// a FHIR Quantity read as year or month ([qtyCode]).
+  String? qtySystem(FhirNode node) {
+    final word = fhirCalendarWord(node);
+    if (word == 'year' || word == 'month') return null;
+    return _firstChildPrimitive(node, 'system');
+  }
 
   bool isBoolean(List<FhirNode> list, bool value) {
     return list.length == 1 &&

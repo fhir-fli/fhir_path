@@ -3235,6 +3235,18 @@ class FhirPathFunctions {
     return [fpContext.factory.boolean(ok ?? false)];
   }
 
+  /// [base] as a System Quantity with [value]: a FHIR Quantity with a UCUM
+  /// time code becomes the calendar duration
+  /// (FhirPathUtilities.fhirCalendarWord), 1 'a' as 1 year; any other
+  /// Quantity keeps its unit, system and code.
+  FhirNode _systemQuantity(FhirNode base, String? value) {
+    final word = utilities.fhirCalendarWord(base);
+    return word == null
+        ? fpContext.factory.quantityWithValueString(base, value)
+        : FhirPathArithmetic(fpContext, utilities)
+            .calendarQuantity(value ?? '', word);
+  }
+
   FhirModelBinding? get _binding {
     final worker = fpContext.worker;
     return worker is FhirWorkerContext ? worker.binding : null;
@@ -3565,9 +3577,10 @@ class FhirPathFunctions {
       // other Quantity profile too.
       if (FhirPathArithmetic.isQuantityValue(item)) {
         // FHIRPath 3.0.0 `toQuantity() : Quantity`, a System Quantity: the
-        // same quantity, its value string kept.
+        // same quantity, its value string kept (a UCUM time code as its
+        // calendar duration, _systemQuantity).
         result.add(
-          fpContext.factory.quantityWithValueString(
+          _systemQuantity(
             item,
             item.getChildByName('value')?.primitiveValue,
           ),
@@ -4019,7 +4032,7 @@ class FhirPathFunctions {
     }
     return [
       if (isQuantity)
-        fpContext.factory.quantityWithValueString(base, rounded)
+        _systemQuantity(base, rounded)
       else
         fpContext.factory.decimalFromString(rounded),
     ];
@@ -4107,7 +4120,7 @@ class FhirPathFunctions {
     } else if (FhirPathArithmetic.isQuantityValue(base)) {
       final text = unsigned(base.getChildByName('value')?.primitiveValue);
       if (text != null) {
-        result.add(fpContext.factory.quantityWithValueString(base, text));
+        result.add(_systemQuantity(base, text));
       }
     } else {
       throw fpContext.makeException(expr, 'FHIRPATH_WRONG_PARAM_TYPE', [
@@ -4326,7 +4339,7 @@ class FhirPathFunctions {
       // FHIRPath 3.0.0 `sum() : ... | Quantity`: one item is still a new
       // System Quantity, as a total of several is.
       var total = <FhirNode>[
-        fpContext.factory.quantityWithValueString(
+        _systemQuantity(
           focus.first,
           focus.first.getChildByName('value')?.primitiveValue,
         ),
@@ -4660,7 +4673,7 @@ class FhirPathFunctions {
       if (_boundaryPrecisionOk(precision) &&
           FhirPathArithmetic.isNormalSizeDecimalText(value)) {
         result.add(
-          fpContext.factory.quantityWithValueString(
+          _systemQuantity(
             base,
             (value ?? '').lowBoundaryForDecimal(precision ?? 8),
           ),
@@ -4778,7 +4791,7 @@ class FhirPathFunctions {
       if (_boundaryPrecisionOk(precision) &&
           FhirPathArithmetic.isNormalSizeDecimalText(value)) {
         result.add(
-          fpContext.factory.quantityWithValueString(
+          _systemQuantity(
             base,
             (value ?? '').highBoundaryForDecimal(precision ?? 8),
           ),

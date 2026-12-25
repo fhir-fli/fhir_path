@@ -99,12 +99,15 @@ class FhirPathArithmetic {
   /// makeQuantity: a Quantity node's parts.
   ArithmeticQuantity? makeQuantity(FhirNode? base) {
     if (base == null || !isQuantityValue(base)) return null;
-    String? part(String name) => base.getChildByName(name)?.primitiveValue;
+    // Unit, system and code as a System Quantity has them: a FHIR Quantity
+    // with a UCUM time code reads as its calendar keyword
+    // (FhirPathUtilities.fhirCalendarWord).
     return ArithmeticQuantity(
-      value: JavaBigDecimal.tryParse(part('value')),
-      unit: part('unit'),
-      system: part('system'),
-      code: part('code'),
+      value:
+          JavaBigDecimal.tryParse(base.getChildByName('value')?.primitiveValue),
+      unit: utilities.qtyUnit(base),
+      system: utilities.qtySystem(base),
+      code: utilities.qtyCode(base),
     );
   }
 

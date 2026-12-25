@@ -1,3 +1,33 @@
+## 0.16.4
+
+- **A FHIR Quantity with a UCUM time code reads as the FHIRPath calendar
+  duration, everywhere it is used as a System Quantity.** FHIR
+  fhirpath.html "Use of FHIR Quantity" (R4B 2.9.1.3, R5 2.1.9.1.3):
+  "time-valued UCUM units are mapped to the calendar duration units
+  defined in FHIRPath, according to the following map: a year mo month d
+  day h hour min minute s second e.g. the FHIR Quantity 1 'a' would be
+  implicitly converted to the FHIRPath System.Quantity 1 'year'." So an
+  Age of 18 'a' is 18 years in `=`, `~`, `<` ..., `+`, `-`, date
+  arithmetic, `sum()`, `toQuantity()`, `toString()` ("18 year"),
+  `round()` and `abs()`. Consequences, by the FHIRPath
+  3.0.0 calendar rules: `age >= 18 years` is true, `age >= 18 'a'` is
+  empty ("1 year = 1 'a' // empty"), `age ~ 18 'a'` is true. The map has
+  no 'wk', which stays UCUM. Only FHIR data maps: the literal `1 'a'` is
+  still the UCUM year, and `Age.code`, `Age.unit` and `is Age` read the
+  data unchanged. HL7 Java does not map; fhirpath.js does. A search of
+  the 140 FHIR packages in the local cache found no expression comparing
+  against 'a', 'mo', 'wk' or 'd' (the same search found 'mm[Hg]' in 5).
+  Decided with Grey 2026-12-25.
+- `toString()` of a FHIR Quantity takes the calendar word from the UCUM
+  code, not the free-text unit: `{3, unit 'days', code 'd'}` was "3 days"
+  from the display text.
+- Time text with an offset (`'12:22+05:00'`) stays not a Time; a test now
+  holds it, quoting both FHIRPath 3.0.0 sentences (the toTime() format
+  has an offset, the Time type has none).
+- arithmetic_test.dart and conversion_sum_log_test.dart asserted HL7
+  Java's answers for FHIR Quantities with codes a, h and d; they now
+  assert FHIR's mapping. 8 tests fail on 0.16.3.
+
 ## 0.16.3
 
 - **Every to...() and convertsTo...() function converts by the item's
