@@ -352,27 +352,14 @@ class FhirPathFunctions {
       case FpFunction.Comparable:
         return funcComparable(execContext, focus, exp);
       case FpFunction.ToInteger:
-        return funcToInteger(execContext, focus, exp);
       case FpFunction.ToDecimal:
-        return funcToDecimal(execContext, focus, exp);
       case FpFunction.ToString:
-        return funcToString(execContext, focus, exp);
       case FpFunction.ToBoolean:
-        return funcToBoolean(execContext, focus, exp);
       case FpFunction.ToQuantity:
-        return funcToQuantity(execContext, focus, exp);
       case FpFunction.ToDateTime:
-        if (exp.parameters.isNotEmpty) {
-          return _byFormat(execContext, focus, exp, dateTime: true);
-        }
-        return funcToDateTime(execContext, focus, exp);
       case FpFunction.ToDate:
-        if (exp.parameters.isNotEmpty) {
-          return _byFormat(execContext, focus, exp, dateTime: false);
-        }
-        return funcToDate(execContext, focus, exp);
       case FpFunction.ToTime:
-        return funcToTime(execContext, focus, exp);
+        return _convert(exp.function!, execContext, focus, exp);
       case FpFunction.IsInteger:
         return operations.opIs(
           focus,
@@ -380,7 +367,7 @@ class FhirPathFunctions {
           exp,
         );
       case FpFunction.ConvertsToInteger:
-        return funcIsInteger(focus);
+        return _convertsTo(FpFunction.ToInteger, execContext, focus, exp);
       case FpFunction.IsDecimal:
         return operations.opIs(
           focus,
@@ -388,7 +375,7 @@ class FhirPathFunctions {
           exp,
         );
       case FpFunction.ConvertsToDecimal:
-        return funcIsDecimal(execContext, focus, exp);
+        return _convertsTo(FpFunction.ToDecimal, execContext, focus, exp);
       case FpFunction.IsString:
         return operations.opIs(
           focus,
@@ -396,7 +383,7 @@ class FhirPathFunctions {
           exp,
         );
       case FpFunction.ConvertsToString:
-        return funcIsString(focus);
+        return _convertsTo(FpFunction.ToString, execContext, focus, exp);
       case FpFunction.IsBoolean:
         return operations.opIs(
           focus,
@@ -404,7 +391,7 @@ class FhirPathFunctions {
           exp,
         );
       case FpFunction.ConvertsToBoolean:
-        return funcIsBoolean(focus);
+        return _convertsTo(FpFunction.ToBoolean, execContext, focus, exp);
       case FpFunction.IsQuantity:
         return operations.opIs(
           focus,
@@ -412,17 +399,11 @@ class FhirPathFunctions {
           exp,
         );
       case FpFunction.ConvertsToQuantity:
-        if (exp.parameters.isEmpty) return funcIsQuantity(focus);
-        // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, read 2026-12-19),
-        // convertsToQuantity(), verbatim: "If the unit argument is
-        // provided, it should be handled in the same way it is in the
-        // toQuantity() function above, except that where an empty result
-        // would result, false is returned."
-        return [
-          fpContext.factory.boolean(
-            (await funcToQuantity(execContext, focus, exp)).isNotEmpty,
-          ),
-        ];
+        // FHIRPath 3.0.0 convertsToQuantity(), verbatim: "If the unit
+        // argument is provided, it should be handled in the same way it is
+        // in the toQuantity() function above, except that where an empty
+        // result would result, false is returned."
+        return _convertsTo(FpFunction.ToQuantity, execContext, focus, exp);
       case FpFunction.IsDateTime:
         return operations.opIs(
           focus,
@@ -430,17 +411,7 @@ class FhirPathFunctions {
           exp,
         );
       case FpFunction.ConvertsToDateTime:
-        if (exp.parameters.isNotEmpty &&
-            focus.length == 1 &&
-            _javaStringTypeNames.contains(focus.first.fhirType)) {
-          return [
-            fpContext.factory.boolean(
-              (await _byFormat(execContext, focus, exp, dateTime: true))
-                  .isNotEmpty,
-            ),
-          ];
-        }
-        return funcIsDateTime(focus);
+        return _convertsTo(FpFunction.ToDateTime, execContext, focus, exp);
       case FpFunction.IsDate:
         return operations.opIs(
           focus,
@@ -448,17 +419,7 @@ class FhirPathFunctions {
           exp,
         );
       case FpFunction.ConvertsToDate:
-        if (exp.parameters.isNotEmpty &&
-            focus.length == 1 &&
-            _javaStringTypeNames.contains(focus.first.fhirType)) {
-          return [
-            fpContext.factory.boolean(
-              (await _byFormat(execContext, focus, exp, dateTime: false))
-                  .isNotEmpty,
-            ),
-          ];
-        }
-        return funcIsDate(focus);
+        return _convertsTo(FpFunction.ToDate, execContext, focus, exp);
       case FpFunction.IsTime:
         return operations.opIs(
           focus,
@@ -466,7 +427,7 @@ class FhirPathFunctions {
           exp,
         );
       case FpFunction.ConvertsToTime:
-        return funcIsTime(focus);
+        return _convertsTo(FpFunction.ToTime, execContext, focus, exp);
       case FpFunction.ConformsTo:
         return funcConformsTo(execContext, focus, exp);
       case FpFunction.Round:
@@ -3331,97 +3292,229 @@ class FhirPathFunctions {
     }
   }
 
-  List<FhirNode> funcToInteger(
+  /// FHIRPath 3.0.0 (hl7.org/fhirpath/STU3/en, saved text, read
+  /// 2026-12-24), Conversion: each to...() names the input types it
+  /// converts, and "If the item is not one of the above types, the result is
+  /// empty." So each conversion first reads the item's FHIRPath System type
+  /// ([FhirPathUtilities.systemTypeOf]: a uri, code or id is a String, a
+  /// positiveInt an Integer, an instant a DateTime, an Age a Quantity), and
+  /// an item of a type the function does not name is empty, whatever its
+  /// text looks like (a date 2020 is not the Integer 2020). The input types
+  /// per function, verbatim from each section.
+  static const Map<FpFunction, Set<String>> _convertsFrom = {
+    FpFunction.ToBoolean: {'Boolean', 'Integer', 'Decimal', 'String'},
+    FpFunction.ToInteger: {'Integer', 'Long', 'String', 'Boolean'},
+    FpFunction.ToDecimal: {'Integer', 'Long', 'Decimal', 'String', 'Boolean'},
+    FpFunction.ToQuantity: {
+      'Integer',
+      'Long',
+      'Decimal',
+      'Quantity',
+      'String',
+      'Boolean',
+    },
+    FpFunction.ToString: {
+      'String',
+      'Integer',
+      'Long',
+      'Decimal',
+      'Date',
+      'Time',
+      'DateTime',
+      'Quantity',
+      'Boolean',
+    },
+    FpFunction.ToDate: {'Date', 'DateTime', 'String'},
+    FpFunction.ToDateTime: {'DateTime', 'Date', 'String'},
+    FpFunction.ToTime: {'Time', 'String'},
+  };
+
+  /// The to...() function [to] on [focus] (one item at most: more is an
+  /// error before this, an item with no value is empty).
+  Future<List<FhirNode>> _convert(
+    FpFunction to,
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode exp,
-  ) {
-    final result = <FhirNode>[];
-    // FHIRPath 3.0.0 toInteger(): "the item is a Boolean, where true results
-    // in a 1 and false results in a 0"; "If the item is a String, but the
-    // string is not convertible to an integer (using the regex format
-    // (\+|-)?\d+), the result is empty." So the String 'true' is empty, as
-    // in fhirpath.js, fhirpathpy and Firely; HL7 Java gives 1, which its
-    // own convertsToInteger() (false for 'true') contradicts.
-    if (focus.length == 1 && focus.first.fhirType == 'boolean') {
-      final b = focus.first.primitiveValue;
-      if (b == 'true') {
-        result.add(fpContext.factory.integer(1));
-      } else if (b == 'false') {
-        result.add(fpContext.factory.integer(0));
+  ) async {
+    if (focus.length > 1) {
+      throw fpContext.makeException(exp, 'FHIRPATH_NO_COLLECTION', [
+        exp.name ?? '',
+        focus.length,
+      ]);
+    }
+    if (focus.isEmpty) return [];
+    final type = utilities.systemTypeOf(focus.first);
+    if (type == null || !_convertsFrom[to]!.contains(type)) {
+      // The unit of toQuantity() and the format of toDate() and
+      // toDateTime() are still read, so a wrong argument is an error
+      // whatever the input (as for an input that converts).
+      if (exp.parameters.isNotEmpty &&
+          const {
+            FpFunction.ToQuantity,
+            FpFunction.ToDate,
+            FpFunction.ToDateTime,
+          }.contains(to)) {
+        await _singleArg(
+          execContext,
+          _this(execContext),
+          exp,
+          0,
+          _ArgType.string,
+        );
       }
-      return result;
+      return [];
     }
-    final s = utilities.convertListToString(focus);
-    if (Utilities.isInteger(s)) {
-      result.add(fpContext.factory.integer(int.parse(s)));
+    switch (to) {
+      case FpFunction.ToInteger:
+        return _toInteger(focus.first, type);
+      case FpFunction.ToDecimal:
+        return _toDecimal(focus.first, type);
+      case FpFunction.ToString:
+        return [
+          fpContext.factory.string(utilities.convertToString(focus.first)),
+        ];
+      case FpFunction.ToBoolean:
+        return _toBoolean(focus.first, type);
+      case FpFunction.ToQuantity:
+        return funcToQuantity(execContext, focus, exp);
+      case FpFunction.ToDateTime:
+        if (exp.parameters.isNotEmpty) {
+          return _byFormat(execContext, focus, exp, dateTime: true);
+        }
+        return funcToDateTime(execContext, focus, exp);
+      case FpFunction.ToDate:
+        if (exp.parameters.isNotEmpty) {
+          return _byFormat(execContext, focus, exp, dateTime: false);
+        }
+        return funcToDate(execContext, focus, exp);
+      case FpFunction.ToTime:
+        return funcToTime(execContext, focus, exp);
+      // ignore: no_default_cases
+      default:
+        throw StateError('not a conversion: $to');
     }
-    return result;
   }
 
-  List<FhirNode> funcToString(
+  /// convertsTo...(): FHIRPath 3.0.0 gives each the same input types and
+  /// the same rules as its to...(), with false where to...() is empty, so
+  /// it is computed as that.
+  Future<List<FhirNode>> _convertsTo(
+    FpFunction to,
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode exp,
-  ) {
-    final result = <FhirNode>[];
-    for (final item in focus) {
-      final value = utilities.convertToString(item);
-      result.add(fpContext.factory.string(value));
-    }
-
-    if (result.length > 1) {
-      throw fpContext.makeException(
-        exp,
-        'FHIRPATH_NO_COLLECTION',
-        ['toString', result.length],
-      );
-    }
-    return result;
+  ) async {
+    final result = await _convert(to, execContext, focus, exp);
+    // A primitive with no value is not a converted value.
+    final converts = result.isNotEmpty &&
+        (!result.first.isPrimitive ||
+            (result.first.primitiveValue ?? '').isNotEmpty);
+    return [fpContext.factory.boolean(converts)];
   }
 
-  List<FhirNode> funcToBoolean(
-    ExecutionContext execContext,
-    List<FhirNode> focus,
-    ExpressionNode exp,
-  ) {
-    final result = <FhirNode>[];
-    if (focus.length == 1) {
-      final item = focus.first;
-      if (item.fhirType == 'boolean') {
-        result.add(item);
-      } else if (item.fhirType == 'integer') {
-        final i = utilities.nodeNum(item);
-        if (i == 0) {
-          result.add(fpContext.factory.boolean(false));
-        } else if (i == 1) {
-          result.add(fpContext.factory.boolean(true));
-        }
-      } else if (item.fhirType == 'decimal') {
-        final value = utilities.nodeNum(item);
-        if (value == 0) {
-          result.add(fpContext.factory.boolean(false));
-        } else if (value == 1) {
-          result.add(fpContext.factory.boolean(true));
-        }
-      } else if (item.fhirType == 'string') {
-        final primitiveValue = item.primitiveValue?.toLowerCase();
-        if (<String>['true', 't', 'yes', 'y', '1', '1.0']
-            .contains(primitiveValue)) {
-          result.add(fpContext.factory.boolean(true));
-        } else if (<String>[
-          'false',
-          'f',
-          'no',
-          'n',
-          '0',
-          '0.0',
-        ].contains(primitiveValue)) {
-          result.add(fpContext.factory.boolean(false));
-        }
-      }
+  /// toInteger(): "the item is an Integer or Long"; "the item is a String
+  /// and is convertible to an integer" (the regex format (\+|-)?\d+); "the
+  /// item is a Boolean, where true results in a 1 and false results in a
+  /// 0." A Long outside the Integer range has no Integer: empty.
+  List<FhirNode> _toInteger(FhirNode item, String type) {
+    final value = item.primitiveValue;
+    if (value == null) return [];
+    switch (type) {
+      case 'Boolean':
+        return value == 'true'
+            ? [fpContext.factory.integer(1)]
+            : value == 'false'
+                ? [fpContext.factory.integer(0)]
+                : [];
+      case 'Integer':
+      case 'Long':
+      case 'String':
+        return Utilities.isInteger(value)
+            ? [fpContext.factory.integer(int.parse(value))]
+            : [];
     }
-    return result;
+    return [];
+  }
+
+  /// toDecimal(): "the item is an Integer, Long or Decimal"; "the item is a
+  /// String and is convertible to a Decimal" (the regex format
+  /// (\+|-)?\d+(\.\d+)?); "the item is a Boolean, where true results in a
+  /// 1.0 and false results in a 0.0." The value keeps its written form
+  /// (Java: new DecimalType(s)).
+  List<FhirNode> _toDecimal(FhirNode item, String type) {
+    final value = item.primitiveValue;
+    if (value == null) return [];
+    switch (type) {
+      case 'Boolean':
+        return value == 'true'
+            ? [fpContext.factory.decimalFromString('1.0')]
+            : value == 'false'
+                ? [fpContext.factory.decimalFromString('0.0')]
+                : [];
+      case 'String':
+        return isDecimalText(value)
+            ? [fpContext.factory.decimalFromString(value)]
+            : [];
+      case 'Integer':
+      case 'Long':
+      case 'Decimal':
+        return [fpContext.factory.decimalFromString(value)];
+    }
+    return [];
+  }
+
+  /// FHIRPath 3.0.0 toDecimal(), a String's format, verbatim:
+  /// (\+|-)?\d+(\.\d+)?, the whole string. Read character by character:
+  /// a regular expression overflows the stack on a string of millions of
+  /// digits (HL7 testHackerNumberLongString).
+  static bool isDecimalText(String s) {
+    var i = s.startsWith('+') || s.startsWith('-') ? 1 : 0;
+    final whole = i;
+    while (i < s.length && _isAsciiDigit(s.codeUnitAt(i))) {
+      i++;
+    }
+    if (i == whole) return false;
+    if (i == s.length) return true;
+    if (s.codeUnitAt(i) != 0x2E) return false; // '.'
+    final fraction = ++i;
+    while (i < s.length && _isAsciiDigit(s.codeUnitAt(i))) {
+      i++;
+    }
+    return i > fraction && i == s.length;
+  }
+
+  static bool _isAsciiDigit(int c) => c >= 0x30 && c <= 0x39;
+
+  /// toBoolean(): a Boolean; an Integer or Decimal equal to 1 or 0 ("1.0
+  /// (or decimal equivalent)"); a String among 'true', 't', 'yes', 'y',
+  /// '1', '1.0' or 'false', 'f', 'no', 'n', '0', '0.0', "case is ignored".
+  List<FhirNode> _toBoolean(FhirNode item, String type) {
+    final value = item.primitiveValue;
+    if (value == null) return [];
+    switch (type) {
+      case 'Boolean':
+        return value == 'true' || value == 'false'
+            ? [fpContext.factory.boolean(value == 'true')]
+            : [];
+      case 'Integer':
+      case 'Decimal':
+        final n = utilities.nodeNum(item);
+        return n == 1
+            ? [fpContext.factory.boolean(true)]
+            : n == 0
+                ? [fpContext.factory.boolean(false)]
+                : [];
+      case 'String':
+        final lower = value.toLowerCase();
+        if (const {'true', 't', 'yes', 'y', '1', '1.0'}.contains(lower)) {
+          return [fpContext.factory.boolean(true)];
+        }
+        if (const {'false', 'f', 'no', 'n', '0', '0.0'}.contains(lower)) {
+          return [fpContext.factory.boolean(false)];
+        }
+    }
+    return [];
   }
 
   Future<List<FhirNode>> funcToQuantity(
@@ -3479,12 +3572,13 @@ class FhirPathFunctions {
             item.getChildByName('value')?.primitiveValue,
           ),
         );
-      } else if (item.fhirType == 'string') {
+      } else if (utilities.systemTypeOf(item) == 'String') {
         final q = parseQuantityString(item.primitiveValue);
         if (q != null) {
           result.add(q);
         }
-      } else if (utilities.isNumericNode(item)) {
+      } else if (const {'Integer', 'Long', 'Decimal'}
+          .contains(utilities.systemTypeOf(item))) {
         // A System Quantity, as Java funcToQuantity marks it (noExtensions,
         // core 7.0.10). A value too large to write out gives empty, as in
         // Java (isNormalSizeDecimal).
@@ -3612,7 +3706,7 @@ class FhirPathFunctions {
     final item = focus.first;
     // Every FHIR type whose value is a System.String (uri, id, canonical
     // ...) is a string here, as funcToDate reads it with no format.
-    if (!_javaStringTypeNames.contains(item.fhirType)) {
+    if (utilities.systemTypeOf(item) != 'String') {
       return dateTime
           ? funcToDateTime(execContext, focus, exp)
           : funcToDate(execContext, focus, exp);
@@ -3660,11 +3754,12 @@ class FhirPathFunctions {
     // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-13), toDateTime(),
     // verbatim: "If the item is not one of the above types, the result is
     // empty." A string converts only if it matches the Java reference's
-    // DATE_TIME_REGEX and is a real date-time (funcToDateTime). Another
-    // type threw here. Java tests `item instanceof StringType` here, as its
-    // funcIsDateTime does: string, code and markdown, not uri or id.
+    // DATE_TIME_REGEX and is a real date-time (funcToDateTime). Java tests
+    // `item instanceof StringType` (string, code and markdown, not uri or
+    // id); FHIRPath 3.0.0 converts "a String", and a uri or id is a
+    // System.String (FHIR fhirpath.html mapping), so every one converts.
     final value = item.primitiveValue;
-    if (stringClassTypeNames.contains(item.fhirType) &&
+    if (utilities.systemTypeOf(item) == 'String' &&
         value != null &&
         _javaDateTimeRegex.hasMatch(value)) {
       final dateTime = fpContext.factory.tryDateTime(value);
@@ -3727,7 +3822,7 @@ class FhirPathFunctions {
       }
       return null;
     }
-    if (type == 'date' || _javaStringTypeNames.contains(type)) {
+    if (type == 'date' || utilities.systemTypeOf(item) == 'String') {
       return _isFhirPathDate(value) ? value : null;
     }
     return null;
@@ -3757,172 +3852,31 @@ class FhirPathFunctions {
     return day >= 1 && day <= days;
   }
 
-  /// The Java reference's FHIR_TYPES_STRING (FHIRPathEngine, read
-  /// 2026-12-13).
-  static const Set<String> _javaStringTypeNames = {
-    'string',
-    'uri',
-    'code',
-    'oid',
-    'id',
-    'uuid',
-    'sid',
-    'markdown',
-    'base64Binary',
-    'canonical',
-    'url',
-    'xhtml',
-  };
-
+  /// toTime(): "the item is a Time"; "the item is a String and is
+  /// convertible to a Time". Any other type is empty (this threw for one).
   List<FhirNode> funcToTime(
     ExecutionContext execContext,
     List<FhirNode> focus,
     ExpressionNode expr,
   ) {
-    if (focus.isEmpty) {
-      return [];
-    } else if (focus.length == 1) {
-      if (utilities.isTimeNode(focus.first)) {
-        return [focus.first];
-      } else if (focus.first.fhirType == 'string') {
-        final time = fpContext.factory.tryTime(focus.first.toString());
-        if (time != null) {
-          return [time];
-        }
-        return [];
-      }
+    if (focus.length != 1) return [];
+    final item = focus.first;
+    // A System Time, as toDateTime() makes a System DateTime.
+    if (utilities.isTimeNode(item)) {
+      final value = item.primitiveValue;
+      return value == null ? [] : [fpContext.factory.time(value)];
     }
-
-    throw fpContext.makeException(
-      expr,
-      'FHIRPATH_NO_COLLECTION',
-      ['toString'],
-    );
-  }
-
-  List<FhirNode> funcToDecimal(
-    ExecutionContext execContext,
-    List<FhirNode> focus,
-    ExpressionNode expr,
-  ) {
-    final s = utilities.convertListToString(focus);
-    final result = <FhirNode>[];
-    if (Utilities.isDecimal(s)) {
-      // Preserve the source string form (Java: new DecimalType(s)).
-      result.add(fpContext.factory.decimalFromString(s));
-    } else if (s == 'true') {
-      result.add(fpContext.factory.decimal(1));
-    } else if (s == 'false') {
-      result.add(fpContext.factory.decimal(0));
+    if (utilities.systemTypeOf(item) == 'String') {
+      // A leading T, as a Time literal has (@T12:22), is read too. The spec
+      // is silent; HL7 Java, fhirpath.js and fhirpathpy accept 'T12:22',
+      // Firely does not (run 2026-12-24).
+      var value = item.primitiveValue;
+      if (value != null && value.startsWith('T')) value = value.substring(1);
+      if (value == null || value.isEmpty) return [];
+      final time = fpContext.factory.tryTime(value);
+      return time == null || (time.primitiveValue ?? '').isEmpty ? [] : [time];
     }
-    return result;
-  }
-
-  List<FhirNode> funcIsDecimal(
-    ExecutionContext execContext,
-    List<FhirNode> focus,
-    ExpressionNode exp,
-  ) {
-    final result = <FhirNode>[];
-    if (focus.length != 1) {
-      result.add(fpContext.factory.boolean(false));
-    } else if (const {'integer', 'boolean', 'decimal'}
-        .contains(focus.first.fhirType)) {
-      result.add(fpContext.factory.boolean(true));
-    } else if (focus.first.fhirType == 'string') {
-      result.add(
-        fpContext.factory.boolean(Utilities.isDecimal(focus.first.toString())),
-      );
-    } else {
-      result.add(fpContext.factory.boolean(false));
-    }
-    return result;
-  }
-
-  List<FhirNode> funcIsInteger(List<FhirNode> focus) {
-    if (focus.length != 1) {
-      return [fpContext.factory.boolean(false)];
-    } else if (focus.first.fhirType == 'integer' ||
-        focus.first.fhirType == 'boolean') {
-      return [fpContext.factory.boolean(true)];
-    } else if (focus.first.fhirType == 'string') {
-      return [
-        fpContext.factory.boolean(
-          Utilities.isInteger(focus.first.toString()),
-        ),
-      ];
-    } else {
-      return [fpContext.factory.boolean(false)];
-    }
-  }
-
-  List<FhirNode> funcIsBoolean(List<FhirNode> focus) {
-    if (focus.length != 1) {
-      return [fpContext.factory.boolean(false)];
-    } else if (focus.first.fhirType == 'integer') {
-      final value = utilities.nodeNum(focus.first);
-      return [
-        fpContext.factory.boolean(
-          value != null && value >= 0 && value <= 1,
-        ),
-      ];
-    } else if (focus.first.fhirType == 'decimal') {
-      final value = utilities.nodeNum(focus.first);
-      return [
-        fpContext.factory.boolean(
-          value != null && (value == 0 || value == 1),
-        ),
-      ];
-    } else if (focus.first.fhirType == 'boolean') {
-      return [fpContext.factory.boolean(true)];
-    } else if (focus.first.fhirType == 'string') {
-      final value = focus.first.toString().toLowerCase();
-      return [
-        fpContext.factory.boolean(
-          value == 'true' || value == 'false',
-        ),
-      ];
-    } else {
-      return [fpContext.factory.boolean(false)];
-    }
-  }
-
-  List<FhirNode> funcIsDateTime(List<FhirNode> focus) {
-    if (focus.length != 1) {
-      return [fpContext.factory.boolean(false)];
-    } else if (focus.first.fhirType == 'dateTime' ||
-        focus.first.fhirType == 'date') {
-      return [fpContext.factory.boolean(true)];
-    } else if (stringClassTypeNames.contains(focus.first.fhirType)) {
-      // FHIRPath N1 (hl7.org/fhirpath/N1, read 2026-12-14), 5.5.5
-      // convertsToDateTime(), verbatim: "If the item is not one of the above
-      // types, or is not convertible to a DateTime (using the format
-      // YYYY-MM-DDThh:mm:ss.fff(+|-)hh:mm), the result is false." A date
-      // that does not exist does not convert: '2025-02-30' was true here
-      // while toDateTime() gave empty. HL7's Java engine gives true; it
-      // tests only the regex.
-      final value = focus.first.primitiveValue;
-      return [
-        fpContext.factory.boolean(
-          value != null &&
-              _javaDateTimeRegex.hasMatch(value) &&
-              fpContext.factory.tryDateTime(value) != null,
-        ),
-      ];
-    } else {
-      return [fpContext.factory.boolean(false)];
-    }
-  }
-
-  List<FhirNode> funcIsDate(List<FhirNode> focus) {
-    // As the Java reference's funcIsDate (asFHIRPathDate != null). The
-    // string test was an unanchored regex, so 'x2025y' converted, and an
-    // instant did not.
-    return [
-      fpContext.factory.boolean(
-        focus.length == 1 && _asFhirPathDate(focus.first) != null,
-      ),
-    ];
+    return [];
   }
 
   /// conformsTo(structure) as the bound FHIR version defines it
@@ -3972,88 +3926,6 @@ class FhirPathFunctions {
     // Java 7.0.10 InstanceValidator.conformsToProfile throws
     // UNABLE_TO_RESOLVE_ for a profile it cannot find.
     throw fpContext.makeException(expr, 'UNABLE_TO_RESOLVE_', [url]);
-  }
-
-  List<FhirNode> funcIsTime(List<FhirNode> focus) {
-    if (focus.length != 1) {
-      return [fpContext.factory.boolean(false)];
-    } else if (focus.first.fhirType == 'time') {
-      return [fpContext.factory.boolean(true)];
-    } else if (stringClassTypeNames.contains(focus.first.fhirType)) {
-      final regex = RegExp(
-        r'(T)?([01]\d|2[0-3])(:[0-5]\d(:[0-5]\d(\.\d+)?)?)?(Z|([-+](0[0-9]|1[0-3]):[0-5]\d|14:00))?',
-      );
-
-      return [
-        fpContext.factory.boolean(
-          regex.hasMatch(focus.first.toString()),
-        ),
-      ];
-    } else {
-      return [fpContext.factory.boolean(false)];
-    }
-  }
-
-  List<FhirNode> funcIsString(List<FhirNode> focus) {
-    if (focus.length != 1) {
-      return [fpContext.factory.boolean(false)];
-    } else if (const {
-      'string',
-      'integer',
-      'decimal',
-      'date',
-      'dateTime',
-      'time',
-      'boolean',
-      'Quantity',
-    }.contains(focus.first.fhirType)) {
-      return [fpContext.factory.boolean(true)];
-    } else {
-      return [fpContext.factory.boolean(false)];
-    }
-  }
-
-  /// The FHIR type names whose classes derive from string in the reference
-  /// model — the model-independent equivalent of the Java reference's
-  /// `instanceof StringType` (CodeType and MarkdownType extend StringType;
-  /// id/uri kinds do not).
-  static const Set<String> stringClassTypeNames = {
-    'string',
-    'code',
-    'markdown',
-  };
-
-  List<FhirNode> funcIsQuantity(List<FhirNode> focus) {
-    if (focus.length != 1) {
-      return [fpContext.factory.boolean(false)];
-    } else if (const {
-          'integer',
-          // Java IntegerType's subclasses (core 7.0.10, R4/R5 model).
-          'unsignedInt',
-          'positiveInt',
-          'decimal',
-          'boolean',
-        }.contains(focus.first.fhirType) ||
-        // Java funcIsQuantity: `instanceof Quantity`, so an Age, Duration,
-        // Count, Distance, SimpleQuantity or MoneyQuantity too.
-        FhirPathArithmetic.isQuantityValue(focus.first)) {
-      // A number too large to write out does not convert: toQuantity()
-      // gives empty for it (Java isNormalSizeDecimal), so this agrees.
-      if (utilities.isNumericNode(focus.first) &&
-          !FhirPathArithmetic.isNormalSizeDecimalText(
-            focus.first.primitiveValue,
-          )) {
-        return [fpContext.factory.boolean(false)];
-      }
-      return [fpContext.factory.boolean(true)];
-    } else if (focus.first.fhirType == 'string') {
-      final quantity = parseQuantityString(focus.first.toString());
-      return [
-        fpContext.factory.boolean(quantity != null),
-      ];
-    } else {
-      return [fpContext.factory.boolean(false)];
-    }
   }
 
   Future<List<FhirNode>> funcRound(

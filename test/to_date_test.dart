@@ -104,14 +104,20 @@ Future<void> main() async {
     }
   });
 
-  test('toDateTime converts only a string, code or markdown', () async {
-    // Java funcToDateTime: `item instanceof StringType`. A uri is not one,
-    // and convertsToDateTime already said false for it.
+  test('toDateTime converts every FHIR type that is a System String', () async {
+    // FHIRPath 3.0.0 toDateTime(): "the item is a String and is
+    // convertible to a DateTime"; FHIR fhirpath.html maps uri, id, code
+    // ... to System.String. HL7 Java converts only `instanceof StringType`
+    // (string, code, markdown); fhirpath.js, fhirpathpy and Firely convert
+    // a uri (run 2026-12-24).
     final withUri = Patient(implicitRules: FhirUri('2015-02-04'));
-    expect(await eval(withUri, 'Patient.implicitRules.toDateTime()'), isEmpty);
+    expect(
+      await eval(withUri, 'Patient.implicitRules.toDateTime()'),
+      ['dateTime:2015-02-04'],
+    );
     expect(
       await eval(withUri, 'Patient.implicitRules.convertsToDateTime()'),
-      ['boolean:false'],
+      ['boolean:true'],
     );
   });
 }

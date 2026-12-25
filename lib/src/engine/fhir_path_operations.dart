@@ -321,7 +321,7 @@ class FhirPathOperations {
             [l.fhirType, r.fhirType],
           );
         }
-      } else if (l.fhirType == 'Quantity' && r.fhirType == 'Quantity') {
+      } else if (utilities.isQuantityNode(l) && utilities.isQuantityNode(r)) {
         // Calendar durations convert by FHIRPath 3.0.0's table first
         // (FhirPathUtilities.calendarScaled).
         final calendar = utilities.calendarScaled(l, r);
@@ -391,7 +391,7 @@ class FhirPathOperations {
             [l.fhirType, r.fhirType],
           );
         }
-      } else if (l.fhirType == 'Quantity' && r.fhirType == 'Quantity') {
+      } else if (utilities.isQuantityNode(l) && utilities.isQuantityNode(r)) {
         // Calendar durations convert by FHIRPath 3.0.0's table first
         // (FhirPathUtilities.calendarScaled).
         final calendar = utilities.calendarScaled(l, r);
@@ -463,7 +463,7 @@ class FhirPathOperations {
             [l.fhirType, r.fhirType],
           );
         }
-      } else if (l.fhirType == 'Quantity' && r.fhirType == 'Quantity') {
+      } else if (utilities.isQuantityNode(l) && utilities.isQuantityNode(r)) {
         // Calendar durations convert by FHIRPath 3.0.0's table first
         // (FhirPathUtilities.calendarScaled).
         final calendar = utilities.calendarScaled(l, r);
@@ -535,7 +535,7 @@ class FhirPathOperations {
             [l.fhirType, r.fhirType],
           );
         }
-      } else if (l.fhirType == 'Quantity' && r.fhirType == 'Quantity') {
+      } else if (utilities.isQuantityNode(l) && utilities.isQuantityNode(r)) {
         // Calendar durations convert by FHIRPath 3.0.0's table first
         // (FhirPathUtilities.calendarScaled).
         final calendar = utilities.calendarScaled(l, r);

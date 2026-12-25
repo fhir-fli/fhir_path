@@ -1,6 +1,7 @@
 // ignore_for_file: public_member_api_docs, avoid_positional_boolean_parameters
 
 import 'package:fhir_node/fhir_node.dart';
+import 'package:fhir_path/src/context/fhir_worker_context.dart';
 import 'package:fhir_path/src/internal.dart';
 import 'package:fhir_path/src/utils/path_string_extensions.dart';
 import 'package:ucum/ucum.dart';
@@ -213,7 +214,73 @@ class FhirPathUtilities {
 
   /// Whether [node] is a `Quantity` — the model-independent form of
   /// `node is Quantity`, decided from [FhirNode.fhirType].
-  bool isQuantityNode(FhirNode node) => node.fhirType == 'Quantity';
+  bool isQuantityNode(FhirNode node) =>
+      FhirPathArithmetic.isQuantityValue(node);
+
+  /// The FHIRPath System type of [node]: 'Boolean', 'String', 'Integer',
+  /// 'Long', 'Decimal', 'Date', 'DateTime', 'Time' or 'Quantity', or null
+  /// for any other type. A FHIR primitive maps as FHIR defines it: the
+  /// System type of its `value` element in the published StructureDefinitions
+  /// (hl7.fhir.r4b.core 4.3.0 and hl7.fhir.r5.core 5.0.0, read 2026-12-24),
+  /// and FHIR fhirpath.html's mapping table (R4B and R5, read 2026-12-24):
+  /// "FHIR.integer, FHIR.unsignedInt, FHIR.positiveInt System.Integer",
+  /// "FHIR.integer64 System.Long" (R5). The definitions type positiveInt and
+  /// unsignedInt's value as System.String; both derive from integer, the
+  /// table says Integer, and every engine reads them as numbers. A
+  /// Quantity the engine made (a literal, a conversion) is a Quantity. A
+  /// FHIR Quantity, or one of its specialisations (Age, Duration ...), is
+  /// one only with a UCUM code: fhirpath.html "Use of FHIR Quantity" (R4B
+  /// and R5), verbatim: "The Mapping from FHIR Quantity to FHIRPath
+  /// System.Quantity can only be applied if the FHIR Quantity has a UCUM
+  /// code - i.e. a system of http://unitsofmeasure.org, and a code is
+  /// present."
+  String? systemTypeOf(FhirNode node) {
+    final type = node.fhirType;
+    final primitive = _systemTypeOfPrimitive[type];
+    if (primitive != null) return primitive;
+    if (!isQuantityNode(node)) return null;
+    if (_isSystemValue(node)) return 'Quantity';
+    final code = qtyCode(node);
+    return qtySystem(node) == 'http://unitsofmeasure.org' &&
+            code != null &&
+            code.isNotEmpty
+        ? 'Quantity'
+        : null;
+  }
+
+  /// A value the engine made (FHIRPath System value), as the binding tells
+  /// it apart from FHIR data.
+  bool _isSystemValue(FhirNode node) {
+    final worker = fpContext.worker;
+    return node is! JsonNode &&
+        worker is FhirWorkerContext &&
+        worker.binding.isSystemValue(node);
+  }
+
+  static const Map<String, String> _systemTypeOfPrimitive = {
+    'boolean': 'Boolean',
+    'string': 'String',
+    'uri': 'String',
+    'url': 'String',
+    'canonical': 'String',
+    'code': 'String',
+    'oid': 'String',
+    'id': 'String',
+    'uuid': 'String',
+    'sid': 'String',
+    'markdown': 'String',
+    'base64Binary': 'String',
+    'xhtml': 'String',
+    'integer': 'Integer',
+    'unsignedInt': 'Integer',
+    'positiveInt': 'Integer',
+    'integer64': 'Long',
+    'decimal': 'Decimal',
+    'date': 'Date',
+    'dateTime': 'DateTime',
+    'instant': 'DateTime',
+    'time': 'Time',
+  };
 
   /// Negates a decimal STRING exactly — sign flip with the representation
   /// (scale, trailing zeros) preserved, and no negative zero. This is what

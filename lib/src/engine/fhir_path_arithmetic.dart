@@ -54,15 +54,19 @@ class FhirPathArithmetic {
   }
 
   /// isQuantityValue: a Quantity or one of its specialisations.
-  static bool isQuantityValue(FhirNode b) => hasType(b, const [
-        'Quantity',
-        'Age',
-        'Duration',
-        'Distance',
-        'Count',
-        'SimpleQuantity',
-        'MoneyQuantity',
-      ]);
+  static bool isQuantityValue(FhirNode b) =>
+      quantityTypeNames.contains(b.fhirType);
+
+  /// Quantity and the FHIR types that specialise it.
+  static const Set<String> quantityTypeNames = {
+    'Quantity',
+    'Age',
+    'Duration',
+    'Distance',
+    'Count',
+    'SimpleQuantity',
+    'MoneyQuantity',
+  };
 
   /// Base.isDateTime(): a date, dateTime or instant.
   bool _isDateTime(FhirNode b) => utilities.isDateTimeNode(b);
