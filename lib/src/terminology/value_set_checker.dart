@@ -268,10 +268,13 @@ class ValueSetChecker {
       for (final exclude in compose.getChildrenByName('exclude')) {
         final match = await _inComponent(exclude, system, code);
         if (match ?? false) return false;
-        // An exclude that can't be decided changes only an answer that is
-        // still no (HL7 Java ValueSetValidator.codeInValueSet, master
-        // 2026-12-25: "if (nok == null && result != null && result ==
-        // false) result = null"); a no has already returned above.
+        // An exclude that can't be decided leaves a yes or a "can't tell"
+        // as it is, as HL7 Java ValueSetValidator.codeInValueSet does
+        // (master 2026-12-25: "if (nok == null && result != null && result
+        // == false) result = null"). Java also turns a no into null there;
+        // this engine doesn't: a code no include admits can't become a
+        // member through an exclude, so no is already the answer (and has
+        // returned above).
       }
       return included;
     }

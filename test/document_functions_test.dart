@@ -816,6 +816,21 @@ void main() {
               ],
             },
           };
+      final exclMissing = JsonNode.resource(const {
+        'resourceType': 'ValueSet',
+        'url': 'http://example.org/vs-excl-missing',
+        'status': 'active',
+        'compose': {
+          'include': [
+            {'system': 'http://example.org/cs-ci'},
+          ],
+          'exclude': [
+            {
+              'valueSet': ['http://example.org/missing'],
+            },
+          ],
+        },
+      });
       final upperComplete = JsonNode.resource(
         listing('http://example.org/vs-upper-ci', 'http://example.org/cs-ci'),
       );
@@ -875,7 +890,8 @@ void main() {
             ..see(complete)
             ..see(completeSensitive)
             ..see(upperComplete)
-            ..see(upperSensitive),
+            ..see(upperSensitive)
+            ..see(exclMissing),
         ),
       );
       Future<List<String?>> ev(String e) async => [
@@ -901,7 +917,14 @@ void main() {
         ['false'],
       );
       // An undecidable exclude doesn't turn a yes into "can't tell" (HL7
-      // Java codeInValueSet changes only a result that is still false).
+      // Java codeInValueSet leaves a true result alone): a complete code
+      // system's include, and an exclude importing a value set that isn't
+      // here.
+      expect(
+        await ev("'abc'.memberOf('http://example.org/vs-excl-missing')"),
+        ['true'],
+      );
+      // SNOMED CT isn't here: the listed include is taken at face value.
       expect(
         await ev("'195967001'.memberOf('http://example.org/vs-excl')"),
         ['true'],
