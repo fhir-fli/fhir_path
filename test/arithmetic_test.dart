@@ -294,7 +294,7 @@ void main() {
     return '[${result.map((x) => '${_show(x as FhirBase)}, ').join()}]';
   }
 
-  group('as HL7 Java computes it', () {
+  group('as HL7 Java computes it, except FHIR time-coded Quantities', () {
     for (final (expression, expected) in _cases) {
       test(expression, () async {
         expect(await run(expression), expected);

@@ -3257,7 +3257,10 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    if (focus.length != 1 || focus.first.fhirType != 'Quantity') {
+    // A Quantity or one of its specialisations (Age, Duration ...), read
+    // as the System Quantity it is (FhirPathUtilities.qtyCode/qtySystem:
+    // FHIR 1 'a' is 1 year), so comparable() agrees with = and <.
+    if (focus.length != 1 || !utilities.isQuantityNode(focus.first)) {
       return utilities.makeBoolean(false);
     }
 
@@ -3267,7 +3270,7 @@ class FhirPathFunctions {
       exp.parameters[0],
       true,
     );
-    if (nl.length != 1 || nl.first.fhirType != 'Quantity') {
+    if (nl.length != 1 || !utilities.isQuantityNode(nl.first)) {
       return utilities.makeBoolean(false);
     }
 
@@ -3278,10 +3281,10 @@ class FhirPathFunctions {
     if (utilities.calendarScaled(focus.first, nl.first) != null) {
       return utilities.makeBoolean(true);
     }
-    final s1 = getNamedValue(focus.first, 'system');
-    final u1 = getNamedValue(focus.first, 'code');
-    final s2 = getNamedValue(nl.first, 'system');
-    final u2 = getNamedValue(nl.first, 'code');
+    final s1 = utilities.qtySystem(focus.first);
+    final u1 = utilities.qtyCode(focus.first);
+    final s2 = utilities.qtySystem(nl.first);
+    final u2 = utilities.qtyCode(nl.first);
 
     if (s1 == null || s2 == null || s1 != s2) {
       return utilities.makeBoolean(false);

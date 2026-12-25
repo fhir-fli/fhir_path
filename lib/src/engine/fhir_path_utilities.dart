@@ -250,6 +250,14 @@ class FhirPathUtilities {
         : null;
   }
 
+  /// FHIR data, not a value the engine made: a JSON content tree always; a
+  /// node the binding says is not a System value.
+  bool _isFhirData(FhirNode node) {
+    if (node is JsonNode) return true;
+    final worker = fpContext.worker;
+    return worker is FhirWorkerContext && !worker.binding.isSystemValue(node);
+  }
+
   /// A value the engine made (FHIRPath System value), as the binding tells
   /// it apart from FHIR data.
   bool _isSystemValue(FhirNode node) {
@@ -342,8 +350,12 @@ class FhirPathUtilities {
   /// http://unitsofmeasure.org and a code), and only to FHIR data: the
   /// literal `1 'a'` stays the UCUM year (FHIRPath 3.0.0: `1 year = 1 'a'`
   /// is empty).
+  ///
+  /// Telling FHIR data from a value the engine made needs the binding
+  /// (FhirWorkerContext); with any other worker only a JSON content tree is
+  /// known to be FHIR data, so nothing else maps.
   String? fhirCalendarWord(FhirNode node) {
-    if (!isQuantityNode(node) || _isSystemValue(node)) return null;
+    if (!isQuantityNode(node) || !_isFhirData(node)) return null;
     if (_firstChildPrimitive(node, 'system') != 'http://unitsofmeasure.org') {
       return null;
     }

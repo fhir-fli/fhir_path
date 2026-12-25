@@ -12,6 +12,7 @@
 // "convert" to Integer, a Coding's toString() was the Dart class name, and
 // toTime() threw for a number.
 
+import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_r4/fhir_r4.dart';
 import 'package:fhir_r4_path/fhir_r4_path.dart';
 import 'package:test/test.dart';
@@ -250,6 +251,115 @@ void main() {
     // A literal stays the UCUM year.
     expect(await eval("(1 'a').toString()"), ["1 'a'"]);
     expect(await eval("1 year = 1 'a'"), isEmpty);
+    // Every function that hands the Quantity on gives the calendar form.
+    expect(await eval("${v('a')}.round().toString()"), ['2 year']);
+    expect(await eval("${v('a')}.abs().toString()"), ['2 year']);
+    expect(await eval("${v('a')}.toQuantity().toString()"), ['2 year']);
+    expect(await eval("${v('a')}.sum().toString()"), ['2 year']);
+    // comparable() agrees with = and <: FHIRPath 3.0.0 (hl7.org/fhirpath/
+    // STU3, saved text, read 2026-12-25), verbatim: "1 year.comparable(1
+    // 'a') // false".
+    expect(await eval("${v('a')}.comparable(1 'a')"), ['false']);
+    expect(await eval("${v('a')}.comparable(1 year)"), ['true']);
+    expect(await eval("${v('d')}.comparable(1 'd')"), ['true']);
+    expect(await eval("${v('wk')}.comparable(1 'wk')"), ['true']);
+  });
+
+  test('* and / with a calendar unit are empty', () async {
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3, saved text, read 2026-12-25),
+    // verbatim: "Multiplication involving calendar units (apart from the
+    // UCUM default unit '1') will return empty", "12 day * 45 'm' // empty
+    // ( { } ) ; multiplication with calendar units is not supported", and
+    // "Division involving calendar units (apart from the UCUM default unit
+    // '1') will return empty". Before 0.16.4 `1 year * 1 year` threw.
+    final p = Resource.fromJson({
+      'resourceType': 'Parameters',
+      'parameter': [
+        for (final code in const ['a', 'd'])
+          {
+            'name': code,
+            'valueAge': {
+              'value': 3,
+              'system': 'http://unitsofmeasure.org',
+              'code': code,
+            },
+          },
+      ],
+    });
+    Future<List<String>> eval(String e) async => [
+          for (final x in await engine.evaluate(p, engine.parse(e)))
+            x.primitiveValue ?? x.fhirType,
+        ];
+    String v(String code) => "Parameters.parameter.where(name='$code').value";
+    for (final e in [
+      '1 year * 1 year',
+      '1 year / 1 year',
+      "12 day * 45 'm'",
+      "2 days / 1 'h'",
+      '${v('a')} * ${v('a')}',
+      '${v('a')} / ${v('a')}',
+      "${v('a')} * 2 'a'",
+      "${v('d')} * 2 'd'",
+      "${v('d')} / 1 'h'",
+    ]) {
+      expect(await eval(e), isEmpty, reason: e);
+    }
+    // A number is the UCUM default unit '1', so the calendar unit stays.
+    expect(await eval("(${v('d')} * 2).toString()"), ['6 days']);
+    expect(await eval("${v('a')} / 3 = 1 year"), ['true']);
+  });
+
+  test('an age range from weeks to years has no order', () async {
+    // 2 'wk' is UCUM and 1 'a' reads as 1 year; FHIRPath 3.0.0 compares a
+    // calendar year only with calendar units ("1 year = 1 'a' // empty"),
+    // so low <= high is empty. A Range invariant that needs true (R4B
+    // rng-2) then fails on such a Range; '2 wk' and '1 a' together appear
+    // in none of the 140 cached FHIR packages (search 2026-12-25).
+    final p = Resource.fromJson({
+      'resourceType': 'Parameters',
+      'parameter': [
+        {
+          'name': 'r',
+          'valueRange': {
+            'low': {
+              'value': 2,
+              'system': 'http://unitsofmeasure.org',
+              'code': 'wk',
+            },
+            'high': {
+              'value': 1,
+              'system': 'http://unitsofmeasure.org',
+              'code': 'a',
+            },
+          },
+        },
+      ],
+    });
+    final r = await engine.evaluate(
+      p,
+      engine.parse('Parameters.parameter.value.low <= '
+          'Parameters.parameter.value.high'),
+    );
+    expect(r, isEmpty);
+  });
+
+  test('FHIR data as a JSON content tree maps too', () async {
+    final obs = JsonNode.resource({
+      'resourceType': 'Condition',
+      'onsetAge': {
+        'value': 18,
+        'unit': 'years',
+        'system': 'http://unitsofmeasure.org',
+        'code': 'a',
+      },
+    });
+    Future<List<String>> eval(String e) async => [
+          for (final x in await engine.evaluate(obs, engine.parse(e)))
+            x.primitiveValue ?? x.fhirType,
+        ];
+    expect(await eval('Condition.onset >= 18 years'), ['true']);
+    expect(await eval("Condition.onset >= 18 'a'"), isEmpty);
+    expect(await eval('Condition.onset.toString()'), ['18 year']);
   });
 
   test('an empty string or a lone T is not a Time', () async {
