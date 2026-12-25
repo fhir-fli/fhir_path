@@ -203,11 +203,18 @@ class FhirPathArithmetic {
   /// True for a calendar duration keyword, singular or plural.
   static bool isCalendarWord(String word) => _calendarWords.contains(word);
 
-  /// True when either side's unit is a calendar duration keyword (a
-  /// literal `1 year`, or FHIR data read as one).
-  static bool _anyCalendar(ArithmeticQuantity l, ArithmeticQuantity r) =>
-      (l.unit != null && isCalendarWord(l.unit!)) ||
-      (r.unit != null && isCalendarWord(r.unit!));
+  /// A calendar duration: FHIR data with a UCUM time code
+  /// (FhirPathUtilities.fhirCalendarWord), or a value the engine made with
+  /// a calendar keyword as its unit (the literal `1 year`). Other FHIR data
+  /// is judged by its code, never by its free-text unit: {2, unit 'weeks',
+  /// code 'wk'} stays the UCUM week.
+  bool _isCalendar(FhirNode node) {
+    if (!isQuantityValue(node)) return false;
+    if (utilities.fhirCalendarWord(node) != null) return true;
+    if (utilities.isFhirData(node)) return false;
+    final unit = node.getChildByName('unit')?.primitiveValue;
+    return unit != null && isCalendarWord(unit);
+  }
 
   /// The UCUM code equal to a calendar keyword (week and less), or null
   /// (year, month, or not a keyword).
@@ -955,7 +962,7 @@ class FhirPathArithmetic {
       // 2026-12-25), * (multiplication), verbatim: "Multiplication
       // involving calendar units (apart from the UCUM default unit '1')
       // will return empty", with "12 day * 45 'm' // empty".
-      if (_anyCalendar(lq, rq)) return result;
+      if (_isCalendar(l) || _isCalendar(r)) return result;
       final pl = qtyToPair(lq);
       final pr = qtyToPair(rq);
       if (pl == null || pr == null) return result;
@@ -1037,7 +1044,7 @@ class FhirPathArithmetic {
       // FHIRPath 3.0.0, / (division), verbatim: "Division involving
       // calendar units (apart from the UCUM default unit '1') will return
       // empty".
-      if (_anyCalendar(lq, rq)) return result;
+      if (_isCalendar(l) || _isCalendar(r)) return result;
       final pl = qtyToPair(lq);
       final pr = qtyToPair(rq);
       if (pl == null || pr == null) return result;

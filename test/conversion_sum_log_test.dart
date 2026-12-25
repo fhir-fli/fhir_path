@@ -63,8 +63,10 @@ void main() {
   // 4.0 'mg' | 5.0 'mg' ).sum() // 15.0 'mg'".
   group('sum() of Quantities', () {
     // The code, or for a calendar year or month (no UCUM code) the unit.
-    String show(FhirBase q) => '${q.getChildByName('value')?.primitiveValue} '
-        '${q.getChildByName('code')?.primitiveValue ?? q.getChildByName('unit')?.primitiveValue}';
+    String show(FhirBase q) {
+      String? part(String name) => q.getChildByName(name)?.primitiveValue;
+      return '${part('value')} ${part('code') ?? part('unit')}';
+    }
 
     for (final (expression, expected) in const [
       (

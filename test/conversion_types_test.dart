@@ -304,6 +304,40 @@ void main() {
     ]) {
       expect(await eval(e), isEmpty, reason: e);
     }
+    // FHIR data is judged by its code, never its free-text unit: a UCUM
+    // week whose unit text is 'weeks' is not a calendar unit, nor is 'mg'
+    // written as 'hours'.
+    final q = Resource.fromJson({
+      'resourceType': 'Parameters',
+      'parameter': [
+        {
+          'name': 'wk',
+          'valueQuantity': {
+            'value': 2,
+            'unit': 'weeks',
+            'system': 'http://unitsofmeasure.org',
+            'code': 'wk',
+          },
+        },
+        {
+          'name': 'mg',
+          'valueQuantity': {
+            'value': 5,
+            'unit': 'hours',
+            'system': 'http://unitsofmeasure.org',
+            'code': 'mg',
+          },
+        },
+      ],
+    });
+    Future<List<String>> evalQ(String e) async => [
+          for (final x in await engine.evaluate(q, engine.parse(e)))
+            x.getChildByName('value')?.primitiveValue ?? '',
+        ];
+    String w(String n) => "Parameters.parameter.where(name='$n').value";
+    expect(await evalQ("${w('wk')} / 1 'd'"), ['14.0']);
+    expect(await evalQ("${w('mg')} / 1 'mg'"), ['5.0']);
+    expect(await evalQ("${w('wk')} * 1 'd'"), hasLength(1));
     // A number is the UCUM default unit '1', so the calendar unit stays.
     expect(await eval("(${v('d')} * 2).toString()"), ['6 days']);
     expect(await eval("${v('a')} / 3 = 1 year"), ['true']);

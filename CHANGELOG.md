@@ -33,7 +33,10 @@
   ("Multiplication involving calendar units (apart from the UCUM default
   unit '1') will return empty", "12 day * 45 'm' // empty", and the same
   for division). `1 year * 1 year` threw; `3 days * 2 'd'` gave a value in
-  's2'. Multiplying or dividing by a plain number still works.
+  's2'. Multiplying or dividing by a plain number still works. A calendar
+  unit is a keyword the engine made (`1 year`) or FHIR data with a mapped
+  UCUM code, never the free-text unit: {2, unit 'weeks', code 'wk'} stays
+  the UCUM week.
 - **`comparable()` accepts an Age, Duration or other Quantity
   specialisation** (it was false for all of them) and reads the mapped
   units, so it agrees with `=` and `<`: FHIR 1 'a' is comparable with
