@@ -76,6 +76,30 @@ void main() {
     });
   });
 
+  group('toInteger() on a Boolean and on the text true', () {
+    // "the item is a Boolean, where true results in a 1 and false results
+    // in a 0"; a String not of the format (\+|-)?\d+ is empty. Run
+    // 2026-12-24: fhirpath.js, fhirpathpy and Firely agree; HL7 Java gives
+    // 1 for 'true'.
+    test('a Boolean converts', () async {
+      expect(await run('true.toInteger()'), ['1']);
+      expect(await run('false.toInteger()'), ['0']);
+      final active = Resource.fromJson(const {
+        'resourceType': 'Patient',
+        'active': true,
+      });
+      final got = await engine.evaluate(
+        active,
+        engine.parse('Patient.active.toInteger()'),
+      );
+      expect([for (final x in got) x.primitiveValue], ['1']);
+    });
+    test("the text 'true' or 'false' is empty", () async {
+      expect(await run("'true'.toInteger()"), isEmpty);
+      expect(await run("'false'.toInteger()"), isEmpty);
+    });
+  });
+
   group('indexer', () {
     test('in range', () async {
       expect(await run('Patient.name[0].family'), ['A']);
