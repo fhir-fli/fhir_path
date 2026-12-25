@@ -66,12 +66,24 @@ void main() {
     for (final e in [
       "{}.comparable(1 'mg')",
       "(1 'mg').comparable({})",
-      "1.comparable(1 'mg')",
-      "(1 'mg').comparable(1)",
+      "'1'.comparable(1 'mg')",
+      "(1 'mg').comparable(true)",
       "(1 'mg' | 2 'mg').comparable(1 'mg')",
+      "(1 'mg').comparable(1 'mg' | 2 'mg')",
     ]) {
       expect(await eval(e), isEmpty, reason: e);
     }
+  });
+
+  test('a number is a Quantity of unit 1', () async {
+    // The section's examples, verbatim: "2 '1'.comparable(3) // true ; the
+    // integer will implicitly convert to a Quantity with unit `'1'`" and
+    // "1.comparable(2) // true".
+    expect(await eval("2 '1'.comparable(3)"), ['true']);
+    expect(await eval('1.comparable(2)'), ['true']);
+    expect(await eval("1.0.comparable(2 '1')"), ['true']);
+    expect(await eval("1.comparable(1 'mg')"), ['false']);
+    expect(await eval("(1 'mg').comparable(1)"), ['false']);
   });
 
   test('codes in one system compare when commensurable', () async {

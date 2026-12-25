@@ -12,10 +12,14 @@
     them;
   - a Quantity with no value is not comparable (was true when the codes
     matched);
-  - an empty input or argument, a non-Quantity, or more than one item
-    gives empty (was false).
-  HL7 Java and fhirpath.js give false in the first and third cases;
-  Firely gives true in the first. test/comparable_test.dart: 4 tests, 3
+  - an empty input or argument, more than one item, or a value that is
+    neither a Quantity nor a number gives empty (was false);
+  - a number is the Quantity of unit '1' (the Conversion table makes it
+    implicit), as the section's examples say: `2 '1'.comparable(3)` and
+    `1.comparable(2)` are true (were false).
+  HL7 Java gives false in all four cases; fhirpath.js gives false for the
+  first, an error for empty or several items, and true for the numbers;
+  Firely gives true for the first. test/comparable_test.dart: 5 tests, 4
   fail on 0.16.4.
 
 ## 0.16.4

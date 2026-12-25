@@ -3264,28 +3264,41 @@ class FhirPathFunctions {
     // is read as the System Quantity it is (FhirPathUtilities.qtyCode/
     // qtySystem: FHIR 1 'a' is 1 year), so comparable() agrees with = and
     // <.
-    if (focus.length != 1 || !utilities.isQuantityNode(focus.first)) {
-      return [];
+    // A number converts implicitly to a Quantity of the UCUM default unit
+    // '1' (Conversion table: Integer, Long and Decimal to Quantity are
+    // Implicit), as the section's own examples need: "2 '1'.comparable(3)
+    // // true" and "1.comparable(2) // true".
+    FhirNode? asQuantity(List<FhirNode> items) {
+      if (items.length != 1) return null;
+      final item = items.first;
+      if (utilities.isQuantityNode(item)) return item;
+      if (const {'Integer', 'Long', 'Decimal'}
+              .contains(utilities.systemTypeOf(item)) &&
+          FhirPathArithmetic.isNormalSizeDecimalText(item.primitiveValue)) {
+        return quantityFromUcum(item.primitiveValue ?? '', '1');
+      }
+      return null;
     }
 
-    final nl = await engine.execute(
+    final left = asQuantity(focus);
+    if (left == null) return [];
+
+    final argument = await engine.execute(
       execContext,
       _this(execContext),
       exp.parameters[0],
       true,
     );
-    if (nl.length != 1 || !utilities.isQuantityNode(nl.first)) {
-      return [];
-    }
+    final right = asQuantity(argument);
+    if (right == null) return [];
     // "Comparable means that both have values, and the units are the same
     // (irrespective of the system), or both have code and system values,
     // and the system is recognized by the FHIRPath implementation, and the
     // codes are comparable within that system".
-    if (utilities.qtyValue(focus.first) == null ||
-        utilities.qtyValue(nl.first) == null) {
+    if (utilities.qtyValue(left) == null || utilities.qtyValue(right) == null) {
       return utilities.makeBoolean(false);
     }
-    if (utilities.sameQuantityUnit(focus.first, nl.first)) {
+    if (utilities.sameQuantityUnit(left, right)) {
       return utilities.makeBoolean(true);
     }
 
@@ -3293,13 +3306,13 @@ class FhirPathFunctions {
     // (FhirPathUtilities.calendarScaled), so they are comparable: the spec
     // says "Returning true from this function indicates that a result from
     // equality or comparison functions will succeed".
-    if (utilities.calendarScaled(focus.first, nl.first) != null) {
+    if (utilities.calendarScaled(left, right) != null) {
       return utilities.makeBoolean(true);
     }
-    final s1 = utilities.qtySystem(focus.first);
-    final u1 = utilities.qtyCode(focus.first);
-    final s2 = utilities.qtySystem(nl.first);
-    final u2 = utilities.qtyCode(nl.first);
+    final s1 = utilities.qtySystem(left);
+    final u1 = utilities.qtyCode(left);
+    final s2 = utilities.qtySystem(right);
+    final u2 = utilities.qtyCode(right);
 
     if (s1 == null || s2 == null || s1 != s2) {
       return utilities.makeBoolean(false);
