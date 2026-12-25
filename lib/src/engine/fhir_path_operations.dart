@@ -616,7 +616,6 @@ class FhirPathOperations {
     List<FhirNode> right,
     ExpressionNode expr,
   ) async {
-    var ans = false;
     final url = right.first.primitiveValue.toString();
     final vs = fpContext.hostServices != null
         ? await fpContext.hostServices!
@@ -634,45 +633,20 @@ class FhirPathOperations {
       );
     }
 
-    // Membership in the value set is the whole question — see `funcMemberOf`
-    // for why the wider "and valid in its code system" reading answers `false`
-    // offline for a code the value set plainly lists.
-    final options = fpContext.terminologyServiceOptions.withCheckValueSetOnly();
-
+    // As HL7 Java's opMemberOf: true if any item is a member; otherwise,
+    // if it couldn't be decided for any of them, empty; otherwise false
+    // (FhirPathUtilities.membership).
+    var unknown = false;
     for (final l in left) {
-      // As org.hl7.fhir.core 7.0.10 opMemberOf.
       fpContext.checkLimits(expr, null);
-      if (['code', 'string', 'uri'].contains(l.fhirType)) {
-        final result = await fpContext.worker.validateCodeForCodingValue(
-          options.withGuessSystem(),
-          l,
-          vs,
-        );
-        if (result.isOk) {
-          ans = true;
-        }
-      } else if (l.fhirType == 'Coding') {
-        final result = await fpContext.worker.validateCodeForCodingValue(
-          options,
-          l,
-          vs,
-        );
-        if (result.isOk) {
-          ans = true;
-        }
-      } else if (l.fhirType == 'CodeableConcept') {
-        final vr = await fpContext.worker.validateCodeForCodeableConceptValue(
-          options,
-          l,
-          vs,
-        );
-        if (vr.isOk) {
-          ans = true;
-        }
+      final member = await utilities.membership(l, vs);
+      if (member == null) {
+        unknown = true;
+      } else if (member) {
+        return utilities.makeBoolean(true);
       }
     }
-
-    return utilities.makeBoolean(ans);
+    return unknown ? [] : utilities.makeBoolean(false);
   }
 
   List<FhirNode> opContains(

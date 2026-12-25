@@ -2259,50 +2259,29 @@ class FhirPathFunctions {
       );
     }
 
-    // `memberOf` asks one question: is this code IN this value set. The spec
-    // is worded as membership throughout — "returns true if the code is a
-    // member of the given valueset", "returns true if any code in the concept
-    // is a member of the given valueset" — and says nothing about the code
-    // also being valid in its own code system.
+    // `memberOf` asks one question: is this code IN this value set. The
+    // FHIR definition (hl7.org/fhir/R4B/fhirpath.html, memberOf, read
+    // 2026-12-25) is worded as membership throughout — "returns true if the
+    // code is a member of the given valueset", "returns true if any code in
+    // the concept is a member of the given valueset" — and says nothing
+    // about the code also being valid in its own code system.
     //
     // That difference decides real answers. A value set enumerating SNOMED
     // concepts is answerable from the enumeration alone, and SNOMED is
     // licensed, so no offline deployment has the code system to hand. Asking
     // the wider question there produces `false` for a code that is plainly
     // listed in the value set — a confident wrong answer, and silent.
-    final options = fpContext.terminologyServiceOptions.withCheckValueSetOnly();
-
+    //
+    // As HL7 Java's funcMemberOf: a value that isn't a code, string, uri,
+    // Coding or CodeableConcept gives empty, and so does a membership that
+    // couldn't be decided (FhirPathUtilities.membership).
     final l = focus.first;
-    if (['code', 'string', 'uri'].contains(l.fhirType)) {
-      final result = await fpContext.worker.validateCodeForCodingValue(
-        // A bare code carries no system, so the system is taken from the value
-        // set — which is why the spec qualifies this case with "so long as the
-        // valueset only contains one codesystem".
-        options.withGuessSystem(),
-        l,
-        vs,
-      );
-      return utilities.makeBoolean(
-        result.isOk,
-      );
-    } else if (l.fhirType == 'Coding') {
-      final result = await fpContext.worker.validateCodeForCodingValue(
-        options,
-        l,
-        vs,
-      );
-      return utilities.makeBoolean(
-        result.isOk,
-      );
-    } else if (l.fhirType == 'CodeableConcept') {
-      final result = await fpContext.worker.validateCodeForCodeableConceptValue(
-        options,
-        l,
-        vs,
-      );
-      return utilities.makeBoolean(result.isOk);
+    if (!['code', 'string', 'uri', 'Coding', 'CodeableConcept']
+        .contains(l.fhirType)) {
+      return [];
     }
-    return [];
+    final member = await utilities.membership(l, vs);
+    return member == null ? [] : utilities.makeBoolean(member);
   }
 
   Future<List<FhirNode>> funcTrace(

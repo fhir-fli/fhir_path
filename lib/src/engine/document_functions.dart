@@ -2,7 +2,6 @@ import 'dart:collection';
 
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/src/internal.dart';
-import 'package:fhir_path/src/validation/terminology_service_error_class.dart';
 import 'package:fhir_path/src/validation/validation_result.dart';
 
 /// Functions for FHIR documents: section(), entry(), entryIn(), resources(),
@@ -851,11 +850,11 @@ class DocumentFunctions {
   /// FhirPathFunctions.funcMemberOf). A membership the terminology services
   /// can't decide is an error: the documentFunctions notes and Java's class
   /// comment both say "A value set that can't be found, or a membership the
-  /// terminology services can't decide, is an error". Java's cantTell counts
-  /// an infrastructure error, VALUESET_UNKNOWN, TOO_COSTLY and
-  /// INTERNAL_ERROR; this engine's own checker answers a code it can't check
-  /// for want of the code system with codeSystemUnsupported (as Java's
-  /// ValueSetValidator does), which is undecided too, so it counts here.
+  /// terminology services can't decide, is an error". Undecided is what
+  /// memberOf() reads as undecided (FhirPathUtilities.isUndecided, Java's
+  /// membership list); Java's DocumentFunctions.cantTell leaves out
+  /// CODESYSTEM_UNSUPPORTED, which this engine's checker answers when a code
+  /// system the value set needs isn't available, so the notes decide here.
   Future<bool> _inValueSet(
     String fn,
     String url,
@@ -870,7 +869,8 @@ class DocumentFunctions {
       final vr = await fpContext.worker
           .validateCodeForCodeableConceptValue(options, cc, vs);
       if (vr.isOk) return true;
-      if (vr is ValidationResult && _cantTell(vr.errorClass)) {
+      if (vr is ValidationResult &&
+          FhirPathUtilities.isUndecided(vr.errorClass)) {
         throw fpContext.makeException(
           exp,
           'FHIRPATH_DOC_VALUESET_NO_ANSWER',
@@ -880,14 +880,6 @@ class DocumentFunctions {
     }
     return false;
   }
-
-  static bool _cantTell(TerminologyServiceErrorClass? ec) =>
-      ec != null &&
-      (ec.isInfrastructure() ||
-          ec == TerminologyServiceErrorClass.valueSetUnknown ||
-          ec == TerminologyServiceErrorClass.tooCostly ||
-          ec == TerminologyServiceErrorClass.internalError ||
-          ec == TerminologyServiceErrorClass.codeSystemUnsupported);
 
   // --- access -------------------------------------------------------------
 

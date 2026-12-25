@@ -4,6 +4,8 @@ import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/src/context/fhir_worker_context.dart';
 import 'package:fhir_path/src/internal.dart';
 import 'package:fhir_path/src/utils/path_string_extensions.dart';
+import 'package:fhir_path/src/validation/terminology_service_error_class.dart';
+import 'package:fhir_path/src/validation/validation_result.dart';
 import 'package:ucum/ucum.dart';
 
 /// Internal utilities class for FHIRPath engine.
@@ -310,6 +312,50 @@ class FhirPathUtilities {
     }
     return negative ? v : '-$v';
   }
+
+  /// Whether [item] is in the value set [vs]: true or false, or null when
+  /// that couldn't be decided. A port of HL7 Java's FHIRPathEngine
+  /// .membership (org.hl7.fhir.core master, read 2026-12-25): a code,
+  /// string or uri is checked with the system guessed from the value set, a
+  /// Coding or CodeableConcept as itself, anything else is never a member;
+  /// a check the options blocked, or one that failed for want of a code
+  /// system or a service (an infrastructure error, CODESYSTEM_UNSUPPORTED,
+  /// CODESYSTEM_UNSUPPORTED_VERSION, INTERNAL_ERROR, TOO_COSTLY,
+  /// VALUESET_UNKNOWN), is undecided. Membership is the question asked
+  /// (checkValueSetOnly): see FhirPathFunctions.funcMemberOf.
+  Future<bool?> membership(FhirNode item, FhirNode vs) async {
+    final options = fpContext.terminologyServiceOptions.withCheckValueSetOnly();
+    final IValidationOutcome vr;
+    if (['code', 'string', 'uri'].contains(item.fhirType)) {
+      vr = await fpContext.worker
+          .validateCodeForCodingValue(options.withGuessSystem(), item, vs);
+    } else if (item.fhirType == 'Coding') {
+      vr = await fpContext.worker.validateCodeForCodingValue(options, item, vs);
+    } else if (item.fhirType == 'CodeableConcept') {
+      vr = await fpContext.worker
+          .validateCodeForCodeableConceptValue(options, item, vs);
+    } else {
+      return false;
+    }
+    final ec = vr is ValidationResult ? vr.errorClass : null;
+    if (ec == TerminologyServiceErrorClass.blockedByOptions) return null;
+    if (vr.isOk) return true;
+    if (isUndecided(ec)) return null;
+    return false;
+  }
+
+  /// Whether a failed terminology check couldn't decide, rather than said
+  /// no: HL7 Java's FHIRPathEngine.membership list.
+  static bool isUndecided(TerminologyServiceErrorClass? ec) =>
+      ec != null &&
+      (ec.isInfrastructure() ||
+          const {
+            TerminologyServiceErrorClass.codeSystemUnsupported,
+            TerminologyServiceErrorClass.codeSystemUnsupportedVersion,
+            TerminologyServiceErrorClass.internalError,
+            TerminologyServiceErrorClass.tooCostly,
+            TerminologyServiceErrorClass.valueSetUnknown,
+          }.contains(ec));
 
   String? _firstChildPrimitive(FhirNode node, String name) {
     final children = node.getChildrenByName(name);

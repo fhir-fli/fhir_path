@@ -21,12 +21,26 @@
   tests already did). The 17 that fail all expect `.id` typed `id`:
   fhir_r4 types Resource.id as `string`, where R4B says `id` (as
   `testContainedId` already showed). HL7 known failures: 240 → 119.
-  test/document_functions_test.dart: 51 tests; every one fails on 0.16.5.
-- **`memberOf()` on a CodeableConcept is true when any of its codings is
-  in the value set** (FHIRPath 3.0.0: "returns true if any code in the
-  concept is a member of the given valueset"). A coding that wasn't in the
-  value set made the whole concept false even when another coding was in
-  it. The same check serves the validator's code bindings.
+  test/document_functions_test.dart: 54 tests (on 0.16.5 the file doesn't
+  compile: the functions don't exist there).
+- **`memberOf()` follows HL7 Java's FHIRPathEngine.membership.** Answers
+  that change:
+  - a CodeableConcept is a member when any of its codings is (FHIR's
+    definition, hl7.org/fhir/R4B/fhirpath.html: "returns true if any code
+    in the concept is a member of the given valueset"); a coding outside
+    the value set made the whole concept false even when another coding
+    was in it;
+  - a CodeableConcept with no coding (text only) is not a member (was
+    true);
+  - a membership that can't be decided (a code system the value set needs
+    isn't available, or the check needed a server the options don't allow)
+    is empty (was false); the `memberOf` operator is true when any item is
+    a member, else empty when any was undecided, else false;
+  - a value that isn't a code, string, uri, Coding or CodeableConcept gives
+    empty, as before.
+  fhir_validation's required-binding slice discriminators
+  (`memberOf '<valueSet>'`) go through this check; its binding checks
+  don't.
 - `memberOf()` on a JSON Coding or CodeableConcept (fhir_node's JsonNode,
   the model fhir_validation evaluates on) no longer throws in the R4, R5
   and R6 bindings ("type 'JsonNode' is not a subtype of type 'FhirBase'").

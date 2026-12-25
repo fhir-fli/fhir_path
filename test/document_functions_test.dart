@@ -435,7 +435,7 @@ void main() {
       'CodeableConcept.coding': 'Coding',
     };
 
-    // FHIRPath 3.0.0 memberOf (hl7.org/fhirpath/STU3, saved text, read
+    // FHIR memberOf (hl7.org/fhir/R4B/fhirpath.html, read
     // 2026-12-25): "returns true if any code in the concept is a member of
     // the given valueset". Before 0.16.6 the coding z made it false, and a
     // JSON CodeableConcept threw in the R4 binding.
@@ -466,6 +466,94 @@ void main() {
         );
       });
     }
+
+    // A concept with no coding is not in a value set (Java's
+    // ValueSetValidator starts from false and adds an error when no coding
+    // matched); before this, the checker found nothing wrong and said true.
+    for (final (label, node) in [
+      (
+        'as JSON',
+        JsonNode.resource(
+          {
+            'resourceType': 'Observation',
+            'status': 'final',
+            'code': {'text': 'chest pain'},
+          },
+          elementTypes: types,
+        ),
+      ),
+      (
+        'as fhir_r4 classes',
+        Observation.fromJson(const {
+          'resourceType': 'Observation',
+          'status': 'final',
+          'code': {'text': 'chest pain'},
+        }),
+      ),
+    ]) {
+      test('memberOf: a concept with only text is not a member, $label',
+          () async {
+        expect(
+          await eval(
+            node,
+            "Observation.code.memberOf('http://example.org/vs')",
+          ),
+          ['false'],
+        );
+        expect(
+          await eval(node, "Observation.code memberOf 'http://example.org/vs'"),
+          ['false'],
+        );
+      });
+    }
+
+    // HL7 Java FHIRPathEngine.membership: a membership that couldn't be
+    // decided (here SNOMED CT is-a, without SNOMED CT) is empty, not false;
+    // the operator is true when any item is a member, else empty when any
+    // was undecided, else false.
+    test('memberOf: undecided is empty', () async {
+      final condition = Bundle.fromJson({
+        'resourceType': 'Bundle',
+        'type': 'collection',
+        'entry': [
+          {'resource': _condition('c1', '38341003')},
+          {
+            'resource': observation(['a']),
+          },
+        ],
+      });
+      const snomed = "'http://example.org/vs-snomed'";
+      const listed = "'http://example.org/vs'";
+      const conditionCode = 'Bundle.entry.resource.ofType(Condition).code';
+      const observationCode = 'Bundle.entry.resource.ofType(Observation).code';
+      expect(
+        await eval(condition, '$conditionCode.memberOf($snomed)'),
+        <String>[],
+      );
+      expect(
+        await eval(condition, '$conditionCode.coding.memberOf($snomed)'),
+        <String>[],
+      );
+      expect(
+        await eval(
+          condition,
+          '($conditionCode | $observationCode) memberOf $listed',
+        ),
+        ['true'],
+      );
+      expect(
+        await eval(
+          condition,
+          '($conditionCode | $observationCode) memberOf $snomed',
+        ),
+        <String>[],
+      );
+      // Not a code, Coding or CodeableConcept: empty, as Java's funcMemberOf.
+      expect(
+        await eval(condition, 'Bundle.type.extension.memberOf($listed)'),
+        <String>[],
+      );
+    });
 
     test('resourcesIn and entryIn on a JSON document', () async {
       final doc = JsonNode.resource(

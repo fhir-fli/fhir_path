@@ -194,18 +194,24 @@ class ValueSetChecker {
   }
 
   /// Whether [code] is in the value set: it is when any of its codings is
-  /// (FHIRPath 3.0.0 memberOf, hl7.org/fhirpath/STU3, saved text, read
-  /// 2026-12-25: "returns true if any code in the concept is a member of
-  /// the given valueset", as HL7 Java's ValueSetValidator checks a
-  /// CodeableConcept coding by coding). Until 0.16.6 a coding that wasn't
-  /// in the value set made the whole concept fail even when another coding
-  /// was in it. When no coding is in it and the checker couldn't decide for
-  /// one (a code system it needs isn't available), the answer is undecided,
-  /// not no.
+  /// (FHIR's memberOf, hl7.org/fhir/R4B/fhirpath.html, read 2026-12-25:
+  /// "returns true if any code in the concept is a member of the given
+  /// valueset", as HL7 Java's ValueSetValidator checks a CodeableConcept
+  /// coding by coding; a concept with no codings, text only, is not).
+  /// Until 0.16.6 a coding that wasn't in the value set made the whole
+  /// concept fail even when another coding was in it. When no coding is in
+  /// it and the checker couldn't decide for one (a code system it needs
+  /// isn't available), the answer is undecided, not no.
   Future<CodeInValueSetResult> _validateCodeInValueSet(
     ConceptValue code,
     List<String> warnings,
   ) async {
+    if (code.coding.isEmpty) {
+      return CodeInValueSetResult(
+        errors: const ['No coding to check in the value set'],
+        warnings: warnings,
+      );
+    }
     final errors = <String>[];
     var undecided = false;
     for (final coding in code.coding) {
