@@ -3257,11 +3257,15 @@ class FhirPathFunctions {
     List<FhirNode> focus,
     ExpressionNode exp,
   ) async {
-    // A Quantity or one of its specialisations (Age, Duration ...), read
-    // as the System Quantity it is (FhirPathUtilities.qtyCode/qtySystem:
-    // FHIR 1 'a' is 1 year), so comparable() agrees with = and <.
+    // FHIRPath 3.0.0 (hl7.org/fhirpath/STU3, saved text, read 2026-12-25),
+    // comparable(), verbatim: "If either or both inputs are empty, or
+    // either input is not a single Quantity value, the result is empty
+    // ({ })." A Quantity or one of its specialisations (Age, Duration ...)
+    // is read as the System Quantity it is (FhirPathUtilities.qtyCode/
+    // qtySystem: FHIR 1 'a' is 1 year), so comparable() agrees with = and
+    // <.
     if (focus.length != 1 || !utilities.isQuantityNode(focus.first)) {
-      return utilities.makeBoolean(false);
+      return [];
     }
 
     final nl = await engine.execute(
@@ -3271,7 +3275,18 @@ class FhirPathFunctions {
       true,
     );
     if (nl.length != 1 || !utilities.isQuantityNode(nl.first)) {
+      return [];
+    }
+    // "Comparable means that both have values, and the units are the same
+    // (irrespective of the system), or both have code and system values,
+    // and the system is recognized by the FHIRPath implementation, and the
+    // codes are comparable within that system".
+    if (utilities.qtyValue(focus.first) == null ||
+        utilities.qtyValue(nl.first) == null) {
       return utilities.makeBoolean(false);
+    }
+    if (utilities.sameQuantityUnit(focus.first, nl.first)) {
+      return utilities.makeBoolean(true);
     }
 
     // Two calendar durations compare by FHIRPath 3.0.0's conversion table
