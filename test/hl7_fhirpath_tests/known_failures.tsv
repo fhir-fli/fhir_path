@@ -10,24 +10,6 @@ testConformsTo/testConformsTo1[1]	evaluate: PathEngineException: Message: FHIRPA
 testConformsTo/testConformsTo2[2]	evaluate: PathEngineException: Message: FHIRPATH_HO_HOST_SERVICES Arguments: [0]: (String) conformsTo Location: (@char 1)
 HighBoundary/HighBoundaryDateTimeMillisecond1[30]	item 0: expected @2014-01-01T08:00:59.999-12:00, got @2014-01-01T08:59:59.999-12:00
 HighBoundary/HighBoundaryDateTimeMillisecond3[32]	item 0: expected @2014-01-01T08:00:59.999-12:00, got @2014-01-01T08:59:59.999-12:00
-miscEngineTests/testContainedId[1]	item 0: type string, expected id
-documentFunctions/testEntry1[22]	item 0: type string, expected id
-documentFunctions/testEntry4[25]	item 0: type string, expected id
-documentFunctions/testEntry5[26]	item 0: type string, expected id
-documentFunctions/testEntry6[27]	item 0: type string, expected id
-documentFunctions/testEntry8[29]	item 0: type string, expected id
-documentFunctions/testEntry13[34]	item 0: type string, expected id
-documentFunctions/testEntry14[35]	item 0: type string, expected id
-documentFunctions/testEntryIn1[42]	item 0: type string, expected id
-documentFunctions/testEntryIn8[49]	item 0: type string, expected id
-documentFunctions/testResources1[51]	item 0: type string, expected id
-documentFunctions/testResources2[52]	item 0: type string, expected id
-documentFunctions/testResources4[54]	item 0: type string, expected id
-documentFunctions/testResources5[55]	item 0: type string, expected id
-documentFunctions/testResources8[58]	item 0: type string, expected id
-documentFunctions/testResources10[60]	item 0: type string, expected id
-documentFunctions/testResourcesIn1[63]	item 0: type string, expected id
-documentFunctions/testResourcesIn5[67]	item 0: type string, expected id
 testFunctionArgumentContext/testFunctionArgumentContext5[5]	expected 2 items, got 5: [string Peter, string James, string Jim, string Peter, string James]
 testQuantityArithmetic/testQuantityArithmetic30[30]	expected 1 items, got 0: []
 testQuantityArithmetic/testQuantityArithmetic34[34]	expected 1 items, got 0: []

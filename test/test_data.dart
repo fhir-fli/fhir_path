@@ -144,11 +144,11 @@ final patient2 = Patient(
       period: Period(
         extension_: [
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             valueX: Count(unit: 'Mg'.toFhirString),
           ),
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             valueX: Count(unit: 'mL'.toFhirString),
           ),
         ],
@@ -158,11 +158,11 @@ final patient2 = Patient(
       period: Period(
         extension_: [
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             valueX: Count(unit: 'Kg'.toFhirString),
           ),
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             valueX: Count(unit: 'Km'.toFhirString),
           ),
         ],
@@ -172,11 +172,11 @@ final patient2 = Patient(
       period: Period(
         extension_: [
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             valueX: Count(unit: 'Feet'.toFhirString),
           ),
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             valueX: Count(unit: 'inches'.toFhirString),
           ),
         ],
@@ -210,7 +210,7 @@ final patient2 = Patient(
 );
 
 final patient3 = Patient(
-  id: 'example'.toFhirString,
+  id: 'example'.toFhirId,
   active: true.toFhirBoolean,
   telecom: [
     ContactPoint(
@@ -224,11 +224,11 @@ final patient3 = Patient(
       period: Period(
         extension_: [
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             valueX: Count(unit: 'Mg'.toFhirString),
           ),
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             valueX: Count(unit: 'mL'.toFhirString),
           ),
         ],
@@ -238,41 +238,41 @@ final patient3 = Patient(
       period: Period(
         extension_: [
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             extension_: [
               FhirExtension(
-                url: 'www.mayjuun.com'.toFhirString,
+                url: 'www.mayjuun.com'.toFhirUri,
                 extension_: [
                   FhirExtension(
-                    url: 'www.mayjuun.com'.toFhirString,
+                    url: 'www.mayjuun.com'.toFhirUri,
                     extension_: [
                       FhirExtension(
-                        url: 'www.mayjuun.com'.toFhirString,
+                        url: 'www.mayjuun.com'.toFhirUri,
                         valueX: Count(unit: 'Kg'.toFhirString),
                       ),
                       FhirExtension(
-                        url: 'www.mayjuun.com'.toFhirString,
+                        url: 'www.mayjuun.com'.toFhirUri,
                         valueX: Count(unit: 'Km'.toFhirString),
                       ),
                     ],
                     valueX: Count(unit: 'Kg'.toFhirString),
                   ),
                   FhirExtension(
-                    url: 'www.mayjuun.com'.toFhirString,
+                    url: 'www.mayjuun.com'.toFhirUri,
                     valueX: Count(unit: 'Km'.toFhirString),
                   ),
                 ],
                 valueX: Count(unit: 'Kg'.toFhirString),
               ),
               FhirExtension(
-                url: 'www.mayjuun.com'.toFhirString,
+                url: 'www.mayjuun.com'.toFhirUri,
                 valueX: Count(unit: 'Km'.toFhirString),
               ),
             ],
             valueX: Count(unit: 'Kg'.toFhirString),
           ),
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             valueX: Count(unit: 'Km'.toFhirString),
           ),
         ],
@@ -282,11 +282,11 @@ final patient3 = Patient(
       period: Period(
         extension_: [
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             valueX: Count(unit: 'Feet'.toFhirString),
           ),
           FhirExtension(
-            url: 'www.mayjuun.com'.toFhirString,
+            url: 'www.mayjuun.com'.toFhirUri,
             valueX: Count(unit: 'inches'.toFhirString),
           ),
         ],
@@ -825,13 +825,13 @@ final questionnaireResponse4 = QuestionnaireResponse.fromJson({
 final bundle = Bundle(
   type: BundleType.transaction,
   entry: [
-    BundleEntry(resource: Patient(id: '1'.toFhirString)),
-    BundleEntry(resource: Practitioner(id: '2'.toFhirString)),
-    BundleEntry(resource: Patient(id: '3'.toFhirString)),
-    BundleEntry(resource: Practitioner(id: '4'.toFhirString)),
-    BundleEntry(resource: Practitioner(id: '5'.toFhirString)),
-    BundleEntry(resource: Patient(id: '6'.toFhirString)),
-    BundleEntry(resource: Patient(id: '7'.toFhirString)),
+    BundleEntry(resource: Patient(id: '1'.toFhirId)),
+    BundleEntry(resource: Practitioner(id: '2'.toFhirId)),
+    BundleEntry(resource: Patient(id: '3'.toFhirId)),
+    BundleEntry(resource: Practitioner(id: '4'.toFhirId)),
+    BundleEntry(resource: Practitioner(id: '5'.toFhirId)),
+    BundleEntry(resource: Patient(id: '6'.toFhirId)),
+    BundleEntry(resource: Patient(id: '7'.toFhirId)),
   ],
 );
 
