@@ -1,6 +1,6 @@
 // Converted from Java to Dart
 
-// ignore_for_file: public_member_api_docs, avoid_positional_boolean_parameters
+// ignore_for_file: public_member_api_docs
 
 class SourceLocation {
   SourceLocation(this.line, this.column);
