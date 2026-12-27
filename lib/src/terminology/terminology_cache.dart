@@ -125,7 +125,6 @@ class TerminologyCache {
   void cacheValidation(
     CacheToken cacheToken,
     ValidationResult result,
-    // ignore: avoid_positional_boolean_parameters
     bool persistent,
   ) {
     final nc = _getNamedCache(cacheToken);

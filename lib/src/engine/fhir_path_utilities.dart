@@ -1,4 +1,4 @@
-// ignore_for_file: public_member_api_docs, avoid_positional_boolean_parameters
+// ignore_for_file: public_member_api_docs
 
 import 'package:fhir_node/fhir_node.dart';
 import 'package:fhir_path/src/context/fhir_worker_context.dart';

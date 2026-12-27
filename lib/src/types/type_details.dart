@@ -361,7 +361,7 @@ class TypeDetails {
         collectionStatus != CollectionStatus.singleton;
   }
 
-  // ignore: avoid_positional_boolean_parameters, use_setters_to_change_properties
+  // ignore: use_setters_to_change_properties
   void setChoice(bool b) {
     choice = b;
   }

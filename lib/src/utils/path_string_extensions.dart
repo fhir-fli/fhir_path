@@ -124,7 +124,6 @@ extension PathStringExtensions on String {
 
   /// Checks if the string is an absolute URL, if not, returns the string
   String escapeJson([
-    // ignore: avoid_positional_boolean_parameters
     bool escapeUnicodeWhitespace = true,
   ]) {
     final b = StringBuffer();
@@ -227,7 +226,6 @@ extension PathStringExtensions on String {
 
   /// Returns true if the string matches another string
   bool regionMatches(
-    // ignore: avoid_positional_boolean_parameters
     bool ignoreCase,
     int toffset,
     String other,

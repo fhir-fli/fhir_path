@@ -19,7 +19,6 @@ class FHIRLexer {
   FHIRLexer.fromPosition(String source, int cursor)
       : this(source: source, cursor: cursor);
 
-  // ignore: avoid_positional_boolean_parameters
   FHIRLexer.withDoubleQuotes(String source, int cursor, bool allowDoubleQuotes)
       : this(
           source: source,
